@@ -1,0 +1,99 @@
+// Author: Claude Opus 5.6 Low
+// Date: 22-December-2026
+// PURPOSE: A plain-text box built on the Mac's own text view, so right-click, paste, undo, find and services
+//          all work. SwiftUI's TextEditor is not used because it applies smart quotes, smart dashes and
+//          autocorrect, which would silently change text that has to be exact.
+// SRP/DRY check: Pass - the one text box used for input, output and notes.
+import AppKit
+import SwiftUI
+
+struct ExactTextView: NSViewRepresentable {
+    @Binding var text: String
+    let editable: Bool
+    let font: NSFont
+    /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
+    /// those. A different length tells it to look.
+    private let length: Int
+
+    init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular)) {
+        (_text, self.editable, self.font, length) = (text, editable, font, text.wrappedValue.utf8.count)
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        // The older text engine, on purpose: with the newer one, Undo and Redo change the box without telling
+        // its delegate, so the app would keep working on text that is no longer on screen.
+        let view = NSTextView(usingTextLayoutManager: false)
+        view.autoresizingMask = [.width]
+        view.isVerticallyResizable = true
+        view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.documentView = view
+        view.delegate = context.coordinator
+        view.isRichText = false
+        view.importsGraphics = false
+        view.allowsUndo = true
+        view.isEditable = editable
+        view.isSelectable = true
+        view.usesFindBar = true
+        view.isIncrementalSearchingEnabled = true
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.isAutomaticTextCompletionEnabled = false
+        view.isAutomaticLinkDetectionEnabled = false
+        view.isAutomaticDataDetectionEnabled = false
+        view.isContinuousSpellCheckingEnabled = false
+        view.isGrammarCheckingEnabled = false
+        view.smartInsertDeleteEnabled = false
+        view.inlinePredictionType = .no
+        view.writingToolsBehavior = .none
+        view.font = font
+        view.textColor = .textColor
+        view.drawsBackground = false
+        view.textContainerInset = NSSize(width: 6, height: 8)
+        view.string = text
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let view = scroll.documentView as? NSTextView else { return }
+        // Never overwrite while an accent or Asian-language character is half typed. Compare exactly: Swift's ==
+        // treats differently composed accents as equal, and here that difference matters.
+        guard !view.hasMarkedText(), !(view.string as NSString).isEqual(to: text) else { return }
+        let whole = NSRange(location: 0, length: (view.string as NSString).length)
+        if editable, view.window != nil {
+            // Go through the text system so Undo can bring back what Clear or a tag button replaced.
+            context.coordinator.updating = true
+            if view.shouldChangeText(in: whole, replacementString: text) {
+                view.textStorage?.replaceCharacters(in: whole, with: text)
+                view.didChangeText()
+            }
+            context.coordinator.updating = false
+            view.font = font
+            view.textColor = .textColor
+        } else {
+            view.string = text
+        }
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: ExactTextView
+        var updating = false
+        /// Each box has its own history. Shared, Undo in Notes could change the Transform input off screen.
+        private let undo = UndoManager()
+        func undoManager(for view: NSTextView) -> UndoManager? { undo }
+        init(_ parent: ExactTextView) { self.parent = parent }
+        func textDidChange(_ notification: Notification) {
+            guard !updating, let view = notification.object as? NSTextView else { return }
+            var text = view.string
+            text.makeContiguousUTF8()   // a copy Swift can count quickly
+            parent.text = text
+        }
+    }
+}

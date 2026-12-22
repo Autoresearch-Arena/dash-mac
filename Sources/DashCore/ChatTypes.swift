@@ -1,0 +1,82 @@
+// Author: Claude Opus 5.6 Low
+// Date: 22-December-2026
+// PURPOSE: The shapes shared by both chat connections (local servers and OpenCode) and the small HTTP helper
+//          they use.
+// SRP/DRY check: Pass - no connection-specific code here.
+import Foundation
+
+/// Where a model lives and how to ask for it.
+public struct ModelChoice: Codable, Sendable, Hashable, Identifiable {
+    public enum Route: Codable, Sendable, Hashable {
+        /// A server on your own machines, spoken to directly.
+        case local(server: URL)
+        /// Through OpenCode, with its tools and its own list of providers.
+        case openCode(provider: String)
+    }
+    public let route: Route
+    public let model: String
+    public let name: String
+    /// The server or provider name shown beside the model.
+    public let source: String
+    /// True when OpenCode lists a price for it.
+    public let costsMoney: Bool
+
+    public var id: String {
+        switch route {
+        case .local(let server): "local|\(server.absoluteString)|\(model)"
+        case .openCode(let provider): "opencode|\(provider)|\(model)"
+        }
+    }
+}
+
+public struct ChatMessage: Codable, Sendable, Hashable, Identifiable {
+    public enum Role: String, Codable, Sendable { case user, assistant }
+    public var id: String
+    public var role: Role
+    public var text: String
+    public var reasoning: String
+    /// One line per tool OpenCode used, such as "read (completed)".
+    public var tools: [String]
+    public var problem: String?
+
+    public init(id: String = UUID().uuidString, role: Role, text: String, reasoning: String = "",
+                tools: [String] = [], problem: String? = nil) {
+        (self.id, self.role, self.text) = (id, role, text)
+        (self.reasoning, self.tools, self.problem) = (reasoning, tools, problem)
+    }
+}
+
+/// Refuses redirects, which would otherwise resend a whole conversation to an address nobody chose.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? { nil }
+}
+
+/// Collects a byte stream into lines, splitting only at a real line feed. Foundation's own `lines` also splits at
+/// rarer Unicode line characters, which are legal inside JSON text and would silently lose part of a reply.
+struct LineCollector {
+    private var pending = Data()
+
+    mutating func add(_ byte: UInt8) -> Data? {
+        guard byte == 0x0A else { pending.append(byte); return nil }
+        return finish()
+    }
+
+    /// Whatever is left, for a stream that ends without a final line feed.
+    mutating func finish() -> Data? {
+        defer { pending = Data() }
+        return pending.last == 0x0D ? pending.dropLast() : pending
+    }
+}
+
+enum HTTP {
+    /// Keeps nothing on disk. The shared session would write chats and login headers to a cache file.
+    static let session = URLSession(configuration: .ephemeral)
+
+    /// Turns a refusal from a server into a sentence, using the server's own words where it gives any.
+    static func check(_ response: URLResponse, body: Data = Data()) throws {
+        guard let code = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(code) else { return }
+        let detail = String(decoding: body.prefix(400), as: UTF8.self)
+        throw EngineError(message: "The server answered with error \(code). \(detail)")
+    }
+}

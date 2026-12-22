@@ -1,0 +1,111 @@
+// Author: Claude Opus 5.6 Low
+// Date: 22-December-2026
+// PURPOSE: App entry: one window with Transform, Tape, Chat, Results and Notes in the sidebar, plus the menu commands.
+// SRP/DRY check: Pass - wiring only; each section lives in its own file.
+import AppKit
+import SwiftUI
+
+enum Section: String, CaseIterable, Identifiable {
+    case transform = "Transform", tape = "Tape", chat = "Chat", results = "Results", notes = "Notes"
+    var id: Self { self }
+    var icon: String {
+        switch self {
+        case .transform: "wand.and.rays"
+        case .tape: "recordingtape"
+        case .chat: "bubble.left.and.bubble.right"
+        case .results: "list.bullet.rectangle"
+        case .notes: "note.text"
+        }
+    }
+    var shortcut: KeyEquivalent {
+        switch self {
+        case .transform: "1"
+        case .tape: "2"
+        case .chat: "3"
+        case .results: "4"
+        case .notes: "5"
+        }
+    }
+}
+
+@main
+struct DashApp: App {
+    @State private var section: Section? = .transform
+    @State private var transform = TransformModel()
+    @State private var tape = TapeModel()
+    @State private var chat = ChatModel()
+    @State private var results = ResultsModel()
+    @State private var notes = NotesModel()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        Window("DASH", id: "main") {
+            RootView(section: $section, transform: transform, tape: tape, chat: chat,
+                     results: results, notes: notes)
+                .frame(minWidth: 960, minHeight: 560)
+                // Catches words typed in the half second before Quit.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    notes.save()
+                    chat.save()
+                }
+        }
+        .defaultSize(width: 1320, height: 820)
+        .onChange(of: phase) { _, now in if now != .active { notes.save() } }
+        .commands {
+            CommandGroup(before: .sidebar) {
+                ForEach(Section.allCases) { item in
+                    Button(item.rawValue) { section = item }.keyboardShortcut(item.shortcut)
+                }
+                Divider()
+            }
+            CommandMenu("Transform") {
+                Button("Copy Output") { transform.copyOutput() }
+                    .keyboardShortcut("c", modifiers: [.command, .shift]).disabled(!transform.hasOutput)
+                Button("Use Output as Input") { transform.useOutputAsInput() }
+                    .keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!transform.hasOutput)
+                Button(transform.chaining ? "Stop Chaining" : "Start Chaining") { transform.chaining.toggle() }
+                    .keyboardShortcut("k")
+                Button("Clear Chain") { transform.clearChain() }.disabled(transform.steps.count < 2)
+            }
+        }
+    }
+}
+
+struct RootView: View {
+    @Binding var section: Section?
+    let transform: TransformModel
+    let tape: TapeModel
+    let chat: ChatModel
+    let results: ResultsModel
+    let notes: NotesModel
+
+    var body: some View {
+        NavigationSplitView {
+            List(Section.allCases, selection: $section) { item in
+                Label(item.rawValue, systemImage: item.icon)
+            }
+            .navigationSplitViewColumnWidth(min: 150, ideal: 170, max: 220)
+        } detail: {
+            switch section ?? .transform {
+            case .transform: TransformView(model: transform, sendToChat: draft)
+            case .tape: TapeView(model: tape, sendToChat: draft) { transform.input = $0; section = .transform }
+            case .chat: ChatView(model: chat) { transform.input = $0; section = .transform }
+            case .results: ResultsView(model: results, sendToChat: draft)
+            case .notes: NotesView(model: notes)
+            }
+        }
+    }
+
+    /// Puts text in the chat box for you to look over; nothing is sent until you press Send.
+    private func draft(_ text: String) {
+        chat.addToDraft(text)
+        section = .chat
+    }
+}
+
+enum Clipboard {
+    @MainActor static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
