@@ -1,3 +1,9 @@
+<!--
+Author: Claude Opus 5.6 Low
+Date: 22-December-2026
+PURPOSE: What changed in each version of DASH for Mac, newest first, and why.
+SRP/DRY check: Pass - the only file of its kind here.
+-->
 # Changelog
 
 ## 0.2.0 - 22-December-2026 (Claude Opus 5.6 Low)

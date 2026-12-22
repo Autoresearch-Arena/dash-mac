@@ -120,6 +120,7 @@ The Boss is a non-technical executive. Everything reply and documentation artifa
 
 ## Applies here: dash-mac
 
-- This file was added automatically because the repo had no coding standards. Replace this section with
-  the repo's own file types and rules the first time you work here.
-- Keep sections 1 to 12 as they are.
+- Swift in `Sources/` and `Tests/`, TypeScript in `engine/`, shell and Node scripts in `scripts/`. All carry the header.
+- Never edit `Sources/DashCore/Resources/dash-engine.js`, `prelude.js` or the test's `golden.json` by hand. `scripts/build-engine.sh` generates them.
+- This repo is public. No private server names, addresses, keys or real people's usernames.
+- Before pushing: `swift test`, then `scripts/build-app.sh`, both without warnings.

@@ -1,6 +1,12 @@
 <!--
 Author: Claude Opus 5.6 Low
 Date: 22-December-2026
+PURPOSE: What DASH for Mac is, how to install it, and what it sends where. For anyone who finds the repo.
+SRP/DRY check: Pass - the only file of its kind here.
+-->
+<!--
+Author: Claude Opus 5.6 Low
+Date: 22-December-2026
 PURPOSE: What the DASH Mac app does, how to build it, how to connect models and results, and who to credit.
 SRP/DRY check: Pass - the only guide; details live in each file's header.
 -->
