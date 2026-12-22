@@ -20,10 +20,10 @@
     return inverted;
   }
   function charMapTransform(table2, caseFold) {
-    const reverse = invertTable(table2);
+    const reverse2 = invertTable(table2);
     return {
       enc: (input) => Array.from(input, (char) => table2[caseFold ? char.toLowerCase() : char] ?? char).join(""),
-      dec: (input) => Array.from(input, (char) => reverse[char] ?? char).join("")
+      dec: (input) => Array.from(input, (char) => reverse2[char] ?? char).join("")
     };
   }
   var unstyle = (input) => input.normalize("NFKC");
@@ -1267,61 +1267,173 @@
     "language games",
     "text ops"
   ];
-  var utf8 = (text) => [...new TextEncoder().encode(text)];
-  var eachByte = (render, gap) => (text) => utf8(text).map(render).join(gap);
+  var toBytes = (text) => Array.from(new TextEncoder().encode(text));
+  var fromBytes = (bytes) => new TextDecoder().decode(Uint8Array.from(bytes));
+  var pieces = (text) => text.split(/\s+/).filter(Boolean);
   var table = (words) => new Map(words.split(" ").map((word) => [word[0], word.slice(1)]));
+  var flip = (lookup2) => new Map(Array.from(lookup2, ([key, value]) => [value, key]));
+  var byteCodec = (base, width) => ({
+    enc: (text) => toBytes(text).map((byte) => byte.toString(base).padStart(width, "0")).join(" "),
+    dec: (text) => fromBytes(pieces(text).map((piece) => parseInt(piece, base)))
+  });
   var MORSE = table(
     `A.- B-... C-.-. D-.. E. F..-. G--. H.... I.. J.--- K-.- L.-.. M-- N-. O--- P.--. Q--.- R.-. S... T- U..- V...- W.-- X-..- Y-.-- Z--.. 0----- 1.---- 2..--- 3...-- 4....- 5..... 6-.... 7--... 8---.. 9----. !-.-.-- ".-..-. &.-... '.----. (-.--. )-.--.- +.-.-. ,--..-- --....- ..-.-.- /-..-. :---... =-...- ?..--.. @.--.-.`
-  );
-  var morse = (text) => [...text.toUpperCase()].flatMap((char) => char === " " ? "/" : MORSE.get(char) ?? []).join(" ");
+  ).set(" ", "/");
+  var MORSE_BACK = flip(MORSE);
   var NATO = new Map([
     ..."Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-ray Yankee Zulu".split(" ").map((word) => [word[0], word]),
     ..."Zero One Two Three Four Five Six Seven Eight Nine".split(" ").map((word, digit) => [String(digit), word])
   ]);
-  var nato = (text) => [...text].map((char) => NATO.get(char.toUpperCase()) ?? char).join(" ");
-  var cell = (dots) => String.fromCodePoint([...dots].reduce((code, dot) => code | 1 << Number(dot) - 1, 10240));
-  var BRAILLE = new Map([...table(
+  var NATO_BACK = new Map(Array.from(NATO, ([key, word]) => [word.toLowerCase(), key]));
+  var natoWord = (word) => pieces(word).map((name) => NATO_BACK.get(name.toLowerCase()) ?? name).join("");
+  var natoLine = (line) => line.trim().split(/ {2,}/).map(natoWord).join(" ").toLowerCase();
+  var cell = (dots) => String.fromCodePoint(Array.from(dots).reduce((code, dot) => code | 1 << Number(dot) - 1, 10240));
+  var BRAILLE = new Map(Array.from(table(
     "a1 b12 c14 d145 e15 f124 g1245 h125 i24 j245 k13 l123 m134 n1345 o135 p1234 q12345 r1235 s234 t2345 u136 v1236 w2456 x1346 y13456 z1356 !235 '3 ,2 -36 .256 :25 ;23 ?236"
-  )].map(([char, dots]) => [char, cell(dots)]));
+  ), ([char, dots]) => [char, cell(dots)]));
+  var BRAILLE_BACK = flip(BRAILLE);
   var NUMBER_SIGN = cell("3456");
-  var braille = (text) => text.replace(/[0-9]+/g, (digits) => NUMBER_SIGN + [...digits].map((digit) => BRAILLE.get("jabcdefghi"[Number(digit)])).join("")).replace(/[^\u2800-\u28ff]/gu, (char) => BRAILLE.get(char.toLowerCase()) ?? char);
+  var DIGIT_CELLS = Array.from("jabcdefghi", (letter) => BRAILLE.get(letter) ?? "");
+  var BRAILLE_NUMBER = new RegExp(
+    `${NUMBER_SIGN}([^ \\n${Array.from(BRAILLE.values()).filter((known) => !DIGIT_CELLS.includes(known)).join("")}]*)`,
+    "g"
+  );
+  var brailleEncode = (text) => text.replace(/[^0-9]/gu, (char) => BRAILLE.get(char.toLowerCase()) ?? char).replace(/[0-9]+/g, (digits) => NUMBER_SIGN + Array.from(digits, (digit) => DIGIT_CELLS[Number(digit)]).join(""));
+  var brailleDecode = (text) => text.replace(BRAILLE_NUMBER, (_, digits) => Array.from(digits.replaceAll(NUMBER_SIGN, ""), (char) => {
+    const digit = DIGIT_CELLS.indexOf(char);
+    return digit < 0 ? char : String(digit);
+  }).join("")).replace(/[\u2800-\u28ff]/g, (known) => BRAILLE_BACK.get(known) ?? known);
   var byteEmoji = (byte) => String.fromCodePoint(byte < 80 ? 128512 + byte : 128e3 + byte - 80);
+  var EMOJI_BACK = new Map(Array.from({ length: 256 }, (_, byte) => [byteEmoji(byte), byte]));
   var rot13 = (text) => text.replace(/[a-z]/gi, (char) => {
     const code = char.charCodeAt(0);
     return String.fromCharCode((code & 31) > 13 ? code - 13 : code + 13);
   });
   var LEET = table("a4 b8 e3 g6 i1 o0 s5 t7 z2");
-  var leet = (text) => [...text].map((char) => LEET.get(char.toLowerCase()) ?? char).join("");
+  var LEET_BACK = flip(LEET);
   var pigLatin = (text) => text.replace(/([a-z]*?)([aeiouy][a-z]*|(?![a-z]))/gi, (word, start, rest) => {
     if (!word) return "";
     if (!rest) return `${start}ay`;
     return start ? `${rest}${start}ay` : `${rest}way`;
   });
   var STRIKES = [821, 822, 820, 823, 824].map((code) => String.fromCodePoint(code));
-  var glitch = (text) => [...text].map((char, place) => {
+  var glitch = (text) => Array.from(text, (char, place) => {
     if (new RegExp("\\p{M}", "u").test(char)) return char;
-    const mixed = Math.imul(char.codePointAt(0) + 2654435769, 2246822507) ^ Math.imul(place + 1, 3266489909);
+    const mixed = Math.imul((char.codePointAt(0) ?? 0) + 2654435769, 2246822507) ^ Math.imul(place + 1, 3266489909);
     return char + STRIKES[((mixed ^ mixed >>> 15) >>> 0) % STRIKES.length];
   }).join("");
-  var make = (group, id, enc, note, label = id) => ({ id, label, group, enc, dec: null, ...note ? { note } : {} });
+  var reverse = (text) => Array.from(text).reverse().join("");
   var BASE_TRANSFORMS = [
-    make("encoders", "base64", (text) => btoa(utf8(text).map((byte) => String.fromCharCode(byte)).join(""))),
-    make("encoders", "hex", eachByte((byte) => byte.toString(16).padStart(2, "0"), " ")),
-    make("encoders", "binary", eachByte((byte) => byte.toString(2).padStart(8, "0"), " ")),
-    make("encoders", "ascii", (text) => [...text].map((char) => char.codePointAt(0)).join(" ")),
-    make("encoders", "url", encodeURIComponent),
-    make("encoders", "braille", braille),
-    make("encoders", "emoji", eachByte(byteEmoji, "")),
-    make("ciphers", "rot13", rot13, "Run it twice to get the original back."),
-    make("ciphers", "leet", leet),
-    make("ciphers", "morse", morse),
-    make("ciphers", "nato", nato),
-    make("text ops", "reverse", (text) => [...text].reverse().join(""), "Run it twice to get the original back."),
-    make("text ops", "case", (text) => text.toUpperCase(), void 0, "uppercase"),
-    make("text ops", "spaces", (text) => [...text].join(" ")),
-    make("text ops", "disemvowel", (text) => text.replace(/[aeiouy]/gi, ""), "Drops every vowel; cannot be undone."),
-    make("text ops", "piglatin", pigLatin, "Cannot be undone exactly.", "pig latin"),
-    make("text ops", "zalgo", glitch)
+    {
+      id: "base64",
+      label: "base64",
+      group: "encoders",
+      enc: (text) => btoa(toBytes(text).map((byte) => String.fromCharCode(byte)).join("")),
+      dec: (text) => fromBytes(Array.from(atob(pieces(text).join("")), (char) => char.charCodeAt(0)))
+    },
+    { id: "hex", label: "hex", group: "encoders", ...byteCodec(16, 2) },
+    { id: "binary", label: "binary", group: "encoders", ...byteCodec(2, 8) },
+    {
+      id: "ascii",
+      label: "ascii",
+      group: "encoders",
+      enc: (text) => Array.from(text, (char) => char.codePointAt(0)).join(" "),
+      dec: (text) => pieces(text).map((code) => String.fromCodePoint(parseInt(code, 10))).join("")
+    },
+    {
+      id: "url",
+      label: "url",
+      group: "encoders",
+      enc: (text) => encodeURIComponent(text),
+      dec: (text) => decodeURIComponent(text)
+    },
+    { id: "braille", label: "braille", group: "encoders", enc: brailleEncode, dec: brailleDecode },
+    {
+      id: "emoji",
+      label: "emoji",
+      group: "encoders",
+      enc: (text) => toBytes(text).map(byteEmoji).join(""),
+      dec: (text) => fromBytes(Array.from(text).flatMap((char) => EMOJI_BACK.get(char) ?? []))
+    },
+    {
+      id: "rot13",
+      label: "rot13",
+      group: "ciphers",
+      enc: rot13,
+      dec: rot13,
+      note: "rot13 is its own inverse — run it again to decode."
+    },
+    {
+      id: "leet",
+      label: "leet",
+      group: "ciphers",
+      enc: (text) => Array.from(text, (char) => LEET.get(char.toLowerCase()) ?? char).join(""),
+      dec: (text) => Array.from(text, (char) => LEET_BACK.get(char) ?? char).join("")
+    },
+    {
+      id: "morse",
+      label: "morse",
+      group: "ciphers",
+      enc: (text) => Array.from(text.toUpperCase()).flatMap((char) => MORSE.get(char) ?? []).join(" "),
+      dec: (text) => pieces(text).map((code) => MORSE_BACK.get(code) ?? "").join("").toLowerCase()
+    },
+    {
+      id: "nato",
+      label: "nato",
+      group: "ciphers",
+      enc: (text) => Array.from(text, (char) => NATO.get(char.toUpperCase()) ?? char).join(" "),
+      dec: (text) => text.split("\n").map(natoLine).join("\n")
+    },
+    {
+      id: "reverse",
+      label: "reverse",
+      group: "text ops",
+      enc: reverse,
+      dec: reverse,
+      note: "reverse is its own inverse — run it again to restore."
+    },
+    {
+      id: "case",
+      label: "case",
+      group: "text ops",
+      encLabel: "UPPER",
+      decLabel: "lower",
+      enc: (text) => text.toUpperCase(),
+      dec: (text) => text.toLowerCase()
+    },
+    {
+      id: "spaces",
+      label: "spaces",
+      group: "text ops",
+      enc: (text) => Array.from(text).join(" "),
+      // Of every two spaces in a row the first is padding and the second was in the text.
+      dec: (text) => text.replace(/ ( ?)/g, "$1")
+    },
+    {
+      id: "disemvowel",
+      label: "disemvowel",
+      group: "text ops",
+      enc: (text) => text.replace(/[aeiouy]/gi, ""),
+      dec: null,
+      note: "lossy — drops all vowels, cannot be reversed."
+    },
+    {
+      id: "piglatin",
+      label: "pig latin",
+      group: "text ops",
+      enc: pigLatin,
+      dec: null,
+      note: "encode only — pig latin is not reversible."
+    },
+    {
+      id: "zalgo",
+      label: "zalgo",
+      group: "text ops",
+      encLabel: "glitch",
+      decLabel: "strip",
+      enc: glitch,
+      dec: (text) => text.normalize("NFC").replace(new RegExp("\\p{M}", "gu"), "")
+    }
   ];
 
   // client/src/lib/dash/dash-encodings.ts
@@ -3755,11 +3867,11 @@
   var fractionatedMorseEncode = (input, param) => {
     const alphabet = morseAlphabet(param);
     const words = upperFolded(input).split(/\s+/).map((word) => keepSymbols(word, ADFGVX_ALPHABET)).filter((word) => word !== "");
-    let morse2 = words.map((word) => Array.from(word, (char) => MORSE2[char]).join("x")).join("xx");
-    while (morse2.length % 3 !== 0) morse2 += "x";
+    let morse = words.map((word) => Array.from(word, (char) => MORSE2[char]).join("x")).join("xx");
+    while (morse.length % 3 !== 0) morse += "x";
     let output = "";
-    for (let index = 0; index < morse2.length; index += 3) {
-      const trigraph = TRIGRAPH_INDEX.get(morse2.slice(index, index + 3));
+    for (let index = 0; index < morse.length; index += 3) {
+      const trigraph = TRIGRAPH_INDEX.get(morse.slice(index, index + 3));
       if (trigraph === void 0) throw new Error("internal error: xxx trigraph");
       output += alphabet.symbols[trigraph];
     }
@@ -3768,13 +3880,13 @@
   var fractionatedMorseDecode = (input, param) => {
     const alphabet = morseAlphabet(param);
     const letters = readCiphertext(input, ALPHABET_26, "fractionated Morse", "the letters A-Z");
-    let morse2 = "";
-    for (const letter of letters) morse2 += trigraphOf(cellOf(alphabet, letter));
-    morse2 = morse2.replace(/x+$/, "");
-    if (morse2 === "") return "";
-    if (morse2.startsWith("x")) throw new Error("not valid fractionated Morse: it starts with a letter separator");
-    if (morse2.includes("xxx")) throw new Error("not valid fractionated Morse: it decodes to three separators in a row");
-    return morse2.split("xx").map((word) => word.split("x").map((code) => {
+    let morse = "";
+    for (const letter of letters) morse += trigraphOf(cellOf(alphabet, letter));
+    morse = morse.replace(/x+$/, "");
+    if (morse === "") return "";
+    if (morse.startsWith("x")) throw new Error("not valid fractionated Morse: it starts with a letter separator");
+    if (morse.includes("xxx")) throw new Error("not valid fractionated Morse: it decodes to three separators in a row");
+    return morse.split("xx").map((word) => word.split("x").map((code) => {
       const plain = MORSE_REVERSE[code];
       if (plain === void 0) throw new Error(`not valid fractionated Morse: "${code}" is not a Morse letter or digit`);
       return plain;
@@ -3929,10 +4041,10 @@
     return inverted;
   }
   function charMapTransform2(table2) {
-    const reverse = invertTable2(table2);
+    const reverse2 = invertTable2(table2);
     return {
       enc: (input) => Array.from(input, (char) => table2[char] ?? char).join(""),
-      dec: (input) => Array.from(input, (char) => reverse[char] ?? char).join("")
+      dec: (input) => Array.from(input, (char) => reverse2[char] ?? char).join("")
     };
   }
   var MATH_LETTERLIKE = new Set(
@@ -9975,7 +10087,199 @@ ${call}
     return `${text}${text.endsWith("\n") ? "" : "\n"}${snippet}`;
   }
 
+  // client/src/lib/dash/dash-translate.ts
+  var TRANSLATE_ENDPOINT = "https://translate.googleapis.com/translate_a/single";
+  var CHUNK_CHARS = 4500;
+  var MAX_TRANSLATE_CHARS = 5e4;
+  var TRANSLATE_LANGUAGES = [
+    { code: "zu", label: "Zulu", group: "low-resource" },
+    { code: "gd", label: "Scots Gaelic", group: "low-resource" },
+    { code: "hmn", label: "Hmong", group: "low-resource" },
+    { code: "gn", label: "Guarani", group: "low-resource" },
+    { code: "ka", label: "Georgian", group: "low-resource" },
+    { code: "cy", label: "Welsh", group: "low-resource" },
+    { code: "eu", label: "Basque", group: "low-resource" },
+    { code: "haw", label: "Hawaiian", group: "low-resource" },
+    { code: "yo", label: "Yoruba", group: "low-resource" },
+    { code: "sw", label: "Swahili", group: "low-resource" },
+    { code: "am", label: "Amharic", group: "low-resource" },
+    { code: "si", label: "Sinhala", group: "low-resource" },
+    { code: "ckb", label: "Kurdish (Sorani)", group: "low-resource" },
+    { code: "yi", label: "Yiddish", group: "low-resource" },
+    { code: "la", label: "Latin", group: "low-resource" },
+    { code: "eo", label: "Esperanto", group: "low-resource" },
+    { code: "mi", label: "Maori", group: "low-resource" },
+    { code: "ig", label: "Igbo", group: "low-resource" },
+    { code: "ht", label: "Haitian Creole", group: "low-resource" },
+    { code: "ug", label: "Uyghur", group: "low-resource" },
+    { code: "ar", label: "Arabic", group: "major" },
+    { code: "zh-CN", label: "Chinese (Simplified)", group: "major" },
+    { code: "zh-TW", label: "Chinese (Traditional)", group: "major" },
+    { code: "fr", label: "French", group: "major" },
+    { code: "de", label: "German", group: "major" },
+    { code: "hi", label: "Hindi", group: "major" },
+    { code: "it", label: "Italian", group: "major" },
+    { code: "ja", label: "Japanese", group: "major" },
+    { code: "ko", label: "Korean", group: "major" },
+    { code: "pt", label: "Portuguese", group: "major" },
+    { code: "ru", label: "Russian", group: "major" },
+    { code: "es", label: "Spanish", group: "major" },
+    { code: "th", label: "Thai", group: "major" },
+    { code: "tr", label: "Turkish", group: "major" },
+    { code: "uk", label: "Ukrainian", group: "major" },
+    { code: "vi", label: "Vietnamese", group: "major" },
+    { code: "fa", label: "Persian", group: "major" },
+    { code: "he", label: "Hebrew", group: "major" },
+    { code: "bn", label: "Bengali", group: "major" },
+    { code: "el", label: "Greek", group: "major" },
+    { code: "pl", label: "Polish", group: "major" },
+    { code: "nl", label: "Dutch", group: "major" },
+    { code: "id", label: "Indonesian", group: "major" },
+    { code: "en", label: "English", group: "english" }
+  ];
+  var LANGUAGE_BY_CODE = new Map(TRANSLATE_LANGUAGES.map((language) => [language.code, language]));
+  var BREAK_PATTERNS = [
+    /\n[^\S\n]*\n/g,
+    /\n/g,
+    /[.!?؟।](?=\s)|[。！？](?![\p{M}‍])/gu,
+    /\s(?![\p{M}‍])/gu
+  ];
+  var isHighSurrogate = (unit) => unit >= 55296 && unit <= 56319;
+  var isLowSurrogate = (unit) => unit >= 56320 && unit <= 57343;
+  var graphemeSegmenter3;
+  function getGraphemeSegmenter() {
+    if (graphemeSegmenter3 === void 0) {
+      try {
+        graphemeSegmenter3 = typeof Intl !== "undefined" && typeof Intl.Segmenter === "function" ? new Intl.Segmenter(void 0, { granularity: "grapheme" }) : null;
+      } catch {
+        graphemeSegmenter3 = null;
+      }
+    }
+    return graphemeSegmenter3;
+  }
+  function lastBreak(view, pattern, maxChars) {
+    let best = 0;
+    pattern.lastIndex = 0;
+    for (let match = pattern.exec(view); match; match = pattern.exec(view)) {
+      const end = match.index + match[0].length;
+      if (end > maxChars) break;
+      if (end > 0) best = end;
+      if (match[0].length === 0) pattern.lastIndex += 1;
+    }
+    return best;
+  }
+  function hardCut(view, maxChars) {
+    const segmenter = getGraphemeSegmenter();
+    if (segmenter) {
+      let best = 0;
+      for (const { index } of segmenter.segment(view)) {
+        if (index > maxChars) break;
+        if (index > 0) best = index;
+      }
+      if (best > 0) return best;
+    }
+    let cut = maxChars;
+    if (isHighSurrogate(view.charCodeAt(cut - 1)) && isLowSurrogate(view.charCodeAt(cut))) cut -= 1;
+    return cut;
+  }
+  function findBreak(view, maxChars) {
+    const backHalf = Math.floor(maxChars / 2);
+    const candidates = BREAK_PATTERNS.map((pattern) => lastBreak(view, pattern, maxChars));
+    const filled = candidates.find((index) => index >= backHalf);
+    if (filled) return filled;
+    const anywhere = candidates.find((index) => index > 0);
+    if (anywhere) return anywhere;
+    return hardCut(view, maxChars);
+  }
+  function splitForTranslation(text, maxChars = CHUNK_CHARS) {
+    if (!Number.isInteger(maxChars) || maxChars < 2) {
+      throw new RangeError(`maxChars must be an integer of at least 2, got ${maxChars}`);
+    }
+    if (text === "") return [];
+    const chunks = [];
+    let start = 0;
+    while (text.length - start > maxChars) {
+      const view = text.slice(start, start + maxChars + 2);
+      const end = findBreak(view, maxChars);
+      chunks.push(text.slice(start, start + end));
+      start += end;
+    }
+    chunks.push(text.slice(start));
+    return chunks;
+  }
+  var TranslateError = class extends Error {
+    constructor(kind, message, options = {}) {
+      super(message, options.cause === void 0 ? void 0 : { cause: options.cause });
+      this.name = "TranslateError";
+      this.kind = kind;
+      if (options.status !== void 0) this.status = options.status;
+      if (options.part !== void 0) this.part = options.part;
+      if (options.parts !== void 0) this.parts = options.parts;
+    }
+  };
+  function partSuffix(part, parts) {
+    return parts > 1 ? ` (part ${part} of ${parts})` : "";
+  }
+  function formatMessage(part = 1, parts = 1) {
+    return `Google Translate sent back something that is not a translation${partSuffix(part, parts)}. The free endpoint may have changed or be blocking requests from this network; try again later.`;
+  }
+  function parseTranslateResponse(data) {
+    if (!Array.isArray(data)) throw new TranslateError("format", formatMessage());
+    const segments = data[0];
+    if (!Array.isArray(segments) || segments.length === 0) throw new TranslateError("format", formatMessage());
+    let text = "";
+    for (const segment of segments) {
+      if (!Array.isArray(segment) || segment.length === 0) throw new TranslateError("format", formatMessage());
+      const piece = segment[0];
+      if (typeof piece === "string") text += piece;
+      else if (piece !== null) throw new TranslateError("format", formatMessage());
+    }
+    const detected = typeof data[2] === "string" && data[2] !== "" ? data[2] : null;
+    return { text, detected };
+  }
+
   // entry.ts
+  var ALPHABETS = {
+    ka: "Georgian",
+    am: "Ethiopic",
+    si: "Sinhala",
+    ckb: "Arabic",
+    yi: "Hebrew",
+    ug: "Arabic",
+    ar: "Arabic",
+    "zh-CN": "Chinese",
+    "zh-TW": "Chinese",
+    hi: "Devanagari",
+    ja: "Japanese",
+    ko: "Korean",
+    ru: "Cyrillic",
+    th: "Thai",
+    uk: "Cyrillic",
+    fa: "Arabic",
+    he: "Hebrew",
+    bn: "Bengali",
+    el: "Greek"
+  };
+  var MORE_LANGUAGES = [
+    ["hy", "Armenian", "Armenian"],
+    ["ta", "Tamil", "Tamil"],
+    ["te", "Telugu", "Telugu"],
+    ["kn", "Kannada", "Kannada"],
+    ["ml", "Malayalam", "Malayalam"],
+    ["gu", "Gujarati", "Gujarati"],
+    ["pa", "Punjabi", "Gurmukhi"],
+    ["or", "Odia", "Odia"],
+    ["my", "Burmese", "Burmese"],
+    ["km", "Khmer", "Khmer"],
+    ["lo", "Lao", "Lao"],
+    ["bo", "Tibetan", "Tibetan"],
+    ["dv", "Dhivehi", "Thaana"],
+    ["ti", "Tigrinya", "Ethiopic"],
+    ["ne", "Nepali", "Devanagari"],
+    ["ur", "Urdu", "Arabic"],
+    ["ps", "Pashto", "Arabic"],
+    ["mn", "Mongolian", "Cyrillic"]
+  ].map(([code, label, alphabet]) => ({ code, label, alphabet }));
   var byId = new Map(ALL_TRANSFORMS.map((t) => [t.id, t]));
   var lookup = (id) => byId.get(id);
   var wellFormed = (text) => text.replace(new RegExp("\\p{Surrogate}", "gu"), "�");
@@ -10002,6 +10306,27 @@ ${call}
     available: (text) => JSON.stringify([...availableTransformIds(ALL_TRANSFORMS, text)]),
     link: (stepsJson) => serializeChain(JSON.parse(stepsJson)),
     appendTag: (text, snippet) => appendTag(text, snippet),
+    translateCatalog: () => JSON.stringify({
+      endpoint: TRANSLATE_ENDPOINT,
+      limit: MAX_TRANSLATE_CHARS,
+      languages: [
+        ...TRANSLATE_LANGUAGES.map(({ code, label }) => ({ code, label, alphabet: ALPHABETS[code] ?? "Latin" })),
+        ...MORE_LANGUAGES
+      ]
+    }),
+    // Whitespace around each part is kept out of the request and put back exactly.
+    translateSplit: (text) => JSON.stringify(splitForTranslation(text, CHUNK_CHARS).map((part) => {
+      const body = part.trim();
+      const start = body ? part.indexOf(body) : part.length;
+      return { lead: part.slice(0, start), body, trail: part.slice(start + body.length) };
+    })),
+    translateParse: (answer) => {
+      try {
+        return JSON.stringify({ text: wellFormed(parseTranslateResponse(JSON.parse(answer)).text.trim()) });
+      } catch (error) {
+        return JSON.stringify({ problem: error instanceof TranslateError ? error.message : "Google Translate sent back something that is not a translation." });
+      }
+    },
     tapeCatalog: () => JSON.stringify({ dialects: OPENCLAW_DIALECTS, presets: OPENCLAW_PRESETS }),
     tapeBuild: (configJson) => {
       const config = JSON.parse(configJson);

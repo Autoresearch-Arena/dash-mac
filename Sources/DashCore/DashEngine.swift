@@ -111,6 +111,12 @@ public actor DashEngine {
         try call("appendTag", text, snippet)
     }
 
+    // MARK: Translate
+
+    public func translateCatalog() throws -> TranslateCatalog { try decode(call("translateCatalog")) }
+    func translateSplit(_ text: String) throws -> [TranslatePart] { try decode(call("translateSplit", text)) }
+    func translateParse(_ answer: String) throws -> TranslateAnswer { try decode(call("translateParse", answer)) }
+
     // MARK: Tape
 
     public func tapeCatalog() throws -> TapeCatalog { try decode(call("tapeCatalog")) }

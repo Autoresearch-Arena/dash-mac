@@ -1,16 +1,17 @@
 // Author: Claude Opus 5.6 Low
 // Date: 22-December-2026
-// PURPOSE: App entry: one window with Transform, Tape, Chat, Results and Notes in the sidebar, plus the menu commands.
+// PURPOSE: App entry: one window with Transform, Translate, Tape, Chat, Results and Notes in the sidebar, plus the menu commands.
 // SRP/DRY check: Pass - wiring only; each section lives in its own file.
 import AppKit
 import SwiftUI
 
 enum Section: String, CaseIterable, Identifiable {
-    case transform = "Transform", tape = "Tape", chat = "Chat", results = "Results", notes = "Notes"
+    case transform = "Transform", translate = "Translate", tape = "Tape", chat = "Chat", results = "Results", notes = "Notes"
     var id: Self { self }
     var icon: String {
         switch self {
         case .transform: "wand.and.rays"
+        case .translate: "globe"
         case .tape: "recordingtape"
         case .chat: "bubble.left.and.bubble.right"
         case .results: "list.bullet.rectangle"
@@ -20,10 +21,11 @@ enum Section: String, CaseIterable, Identifiable {
     var shortcut: KeyEquivalent {
         switch self {
         case .transform: "1"
-        case .tape: "2"
-        case .chat: "3"
-        case .results: "4"
-        case .notes: "5"
+        case .translate: "2"
+        case .tape: "3"
+        case .chat: "4"
+        case .results: "5"
+        case .notes: "6"
         }
     }
 }
@@ -32,6 +34,7 @@ enum Section: String, CaseIterable, Identifiable {
 struct DashApp: App {
     @State private var section: Section? = .transform
     @State private var transform = TransformModel()
+    @State private var translate = TranslateModel()
     @State private var tape = TapeModel()
     @State private var chat = ChatModel()
     @State private var results = ResultsModel()
@@ -40,7 +43,7 @@ struct DashApp: App {
 
     var body: some Scene {
         Window("DASH", id: "main") {
-            RootView(section: $section, transform: transform, tape: tape, chat: chat,
+            RootView(section: $section, transform: transform, translate: translate, tape: tape, chat: chat,
                      results: results, notes: notes)
                 .frame(minWidth: 960, minHeight: 560)
                 // Catches words typed in the half second before Quit.
@@ -74,6 +77,7 @@ struct DashApp: App {
 struct RootView: View {
     @Binding var section: Section?
     let transform: TransformModel
+    let translate: TranslateModel
     let tape: TapeModel
     let chat: ChatModel
     let results: ResultsModel
@@ -88,6 +92,10 @@ struct RootView: View {
         } detail: {
             switch section ?? .transform {
             case .transform: TransformView(model: transform, sendToChat: draft)
+            case .translate:
+                TranslateView(model: translate, localModels: chat.models.filter { !ChatModel.isOpenCode($0) },
+                              loadModels: chat.loadModels,
+                              sendToTransform: { transform.input = $0; section = .transform }, sendToChat: draft)
             case .tape: TapeView(model: tape, sendToChat: draft) { transform.input = $0; section = .transform }
             case .chat: ChatView(model: chat) { transform.input = $0; section = .transform }
             case .results: ResultsView(model: results, sendToChat: draft)

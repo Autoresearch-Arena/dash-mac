@@ -88,3 +88,15 @@ private struct Golden: Decodable { let inputs: [String]; let results: [String: [
                                    ChatMessage(role: .user, text: "b"), ChatMessage(role: .assistant, text: "c")])
     #expect(turns == [.init(role: "user", content: "a\n\nb"), .init(role: "assistant", content: "c")])
 }
+
+@Test func translationPartsRejoinAndAnswersAreChecked() async throws {
+    let engine = try DashEngine()
+    let text = "  Hello there.\n\n" + String(repeating: "Some words. ", count: 900)
+    let parts = try await engine.translateSplit(text)
+    #expect(parts.count > 1)
+    #expect(parts.map { $0.lead + $0.body + $0.trail }.joined() == text)
+    #expect(try await engine.translateParse(#"[[["Bonjour. ","Hello. "],["Oui","Yes"]],null,"en"]"#).text == "Bonjour. Oui")
+    #expect(try await engine.translateParse("<html>").problem != nil)
+    let languages = try await engine.translateCatalog().languages
+    #expect(Set(languages.map(\.code)).count == languages.count)
+}

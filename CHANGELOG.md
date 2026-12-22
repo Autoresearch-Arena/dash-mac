@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 - 22-December-2026 (Claude Opus 5.6 Low)
+
+- What: a Translate screen that puts one text into many languages at once, picked by alphabet. Screens after it move down one keyboard shortcut.
+- Why: to get text in many writing systems without leaving the app.
+- How: the website's language list, splitting and answer checks (`dash-translate.ts`) plus 18 more languages; Google's free web service one language at a time, or any model on your own network (`Sources/DashCore/Translator.swift`).
+- Also: `engine/basics.ts` is gone, because the website now uses the rewritten transforms itself. Results are unchanged.
+
 ## 0.1.0 - 22-December-2026 (Claude Opus 5.6 Low)
 
 First public version.

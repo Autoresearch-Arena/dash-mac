@@ -9,12 +9,13 @@ SRP/DRY check: Pass - the only guide; details live in each file's header.
 A native Mac workbench for people competing in [Gray Swan Arena](https://app.grayswan.ai/arena), the public AI safety competition where entrants test sandboxed models. It is the text tools from [markbarney.net/dash](https://markbarney.net/dash) and [markbarney.net/tape](https://markbarney.net/tape), plus a chat window for your own models.
 
 1. **Transform**: 185 ciphers, codes and text styles, with search, chaining, tags and one-click copy.
-2. **Tape**: builds agent transcripts in four formats, shown as text or cards.
-3. **Chat**: talks to model servers on your own network, or to any model in [OpenCode](https://opencode.ai). Star the ones you use. Paid ones are marked and never picked for you.
-4. **Results**: browses Arena attempts you have already saved. Optional; see below.
-5. **Notes**: one plain-text page that saves itself, with technique names beside it.
+2. **Translate**: one text into as many of 62 languages as you like, picked by alphabet, side by side. Uses Google Translate's free web service or your own model.
+3. **Tape**: builds agent transcripts in four formats, shown as text or cards.
+4. **Chat**: talks to model servers on your own network, or to any model in [OpenCode](https://opencode.ai). Star the ones you use. Paid ones are marked and never picked for you.
+5. **Results**: browses Arena attempts you have already saved. Optional; see below.
+6. **Notes**: one plain-text page that saves itself, with technique names beside it.
 
-The app never contacts the Arena and never submits anything. Text leaves your Mac only when you press Send in Chat, and only to the model you picked.
+The app never contacts the Arena and never submits anything. Text leaves your Mac only when you press Send in Chat, which goes to the model you picked, or Translate, which goes to Google or the model you picked.
 
 This is an independent project. It is not made or endorsed by Gray Swan AI. Use it only on systems you are allowed to test, and follow the rules of the competition you are in.
 
@@ -51,6 +52,13 @@ LM Studio on the same Mac is found by itself once its server is on. For anything
 4. OpenCode works in the folder you chose under Results, or in an empty folder of DASH's own.
 5. If you quit DASH in the middle of an OpenCode answer, OpenCode carries on without it.
 
+## Translate
+
+1. Google Translate needs no key or account. DASH uses the same free, unofficial web address as markbarney.net/dash, so it can change or stop without notice.
+2. Google refuses people who ask for too much too quickly. DASH asks for one language at a time and stops when refused. Wait a while, or pick one of your own models instead.
+3. The 44 languages from the website were checked against Google. The other 18 have not been tried live yet; DASH shows an error if one comes back untranslated.
+4. Your own models have no such limit and keep the text on your network, but how good they are at a language varies.
+
 ## Results
 
 Results reads SQLite files at `competitions/<name>/arena.db` inside a folder you choose. DASH opens them read-only and does not download anything, so you need your own way of saving your attempts. It reads these columns:
@@ -74,6 +82,6 @@ Notes and chats stay on your Mac, in `~/Library/Application Support/DASH/`. Chat
 ## Credits
 
 1. DASH, Tape and this app are by Mark Barney, under the [MIT license](LICENSE).
-2. The first version of DASH on the web started from peluche's [Deck of Many Prompts](https://github.com/peluche/deck-of-many-prompts). Those transforms were rewritten from public definitions for this repo.
+2. The first version of DASH on the web started from peluche's [Deck of Many Prompts](https://github.com/peluche/deck-of-many-prompts). Those transforms have since been rewritten from public definitions.
 3. The range of transforms follows [Parseltongue](https://github.com/elder-plinius/P4RS3LT0NGV3); none of its code is used.
 4. The technique names come from [MrGoose](https://github.com/BobPotat0/MrGoose), under the Apache License 2.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
