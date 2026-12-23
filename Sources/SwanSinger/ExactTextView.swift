@@ -52,6 +52,8 @@ struct ExactTextView: NSViewRepresentable {
             // What you select here is what is lit, so it has that colour, also after a click elsewhere on the screen.
             view.selectedTextAttributes = [.backgroundColor: NSColor(Palette.lit.opacity(0.4))]
         }
+        // Boxes you type in keep the usual drawing, because the insertion point and typing depend on it.
+        if !editable { view.textContainer?.replaceLayoutManager(SolidBlocks()) }
         view.autoresizingMask = [.width]
         view.isVerticallyResizable = true
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
@@ -86,6 +88,10 @@ struct ExactTextView: NSViewRepresentable {
         view.textContainerInset = NSSize(width: 6, height: 8)
         view.string = text
         setDirection(of: view)
+        if !editable {
+            let font = font
+            scroll.onResize = { Self.fitCode(in: $0, font: font) }
+        }
         if let opensAt, opensAt > 0 {
             // A moment later, because a box without a size has nothing to scroll.
             Task { Self.show(from: opensAt, in: view) }
@@ -121,10 +127,28 @@ struct ExactTextView: NSViewRepresentable {
         view.font = font
         view.textColor = .textColor
         setDirection(of: view)
+        if !editable { Self.fitCode(in: scroll, font: font) }
         guard editable, !singleLine else { return }
         let end = NSRange(location: (view.string as NSString).length, length: 0)
         view.setSelectedRange(start == 0 ? NSRange(location: 0, length: 0) : end)
         Self.show(from: start, in: view)
+    }
+
+    /// A code drawn in block characters is only of use as a whole, so its letters shrink until all of it is in view.
+    private static func fitCode(in scroll: NSScrollView, font: NSFont) {
+        guard let view = scroll.documentView as? NSTextView, let layout = view.layoutManager, scroll.bounds.width > 40, scroll.bounds.height > 40,
+              view.string.contains("\u{2588}"), view.string.unicodeScalars.allSatisfy({ $0 == " " || $0 == "\n" || SolidBlocks.blocks.contains($0) }) else { return }
+        let lines = view.string.split(separator: "\n", omittingEmptySubsequences: false)
+        let columns = CGFloat(lines.map(\.count).max() ?? 0), rows = CGFloat(lines.count)
+        let edge = 2 * (view.textContainer?.lineFragmentPadding ?? 0)
+        let room = NSSize(width: scroll.bounds.width - 2 * view.textContainerInset.width - edge, height: scroll.bounds.height - 2 * view.textContainerInset.height)
+        // Line heights come in whole points, so sizes are tried and not worked out.
+        let size = stride(from: font.pointSize, to: 1.5, by: -0.25).first { size in
+            let smaller = font.withSize(size)
+            return smaller.maximumAdvancement.width * columns <= room.width && layout.defaultLineHeight(for: smaller) * rows <= room.height
+        }
+        let fitting = font.withSize(size ?? 1.5)
+        if view.font != fitting { view.font = fitting }
     }
 
     /// Coming up from the end puts this place at the top of the box, not at the bottom.
@@ -152,6 +176,13 @@ struct ExactTextView: NSViewRepresentable {
 
     /// Passes the scroll wheel on to the page around it while all of its own text is in view.
     private final class PassingScrollView: NSScrollView {
+        var onResize: ((NSScrollView) -> Void)?
+
+        override func setFrameSize(_ size: NSSize) {
+            super.setFrameSize(size)
+            onResize?(self)
+        }
+
         override func scrollWheel(with event: NSEvent) {
             if let document = documentView, document.frame.height <= contentView.bounds.height + 1 {
                 nextResponder?.scrollWheel(with: event)
@@ -159,6 +190,56 @@ struct ExactTextView: NSViewRepresentable {
                 super.scrollWheel(with: event)
             }
         }
+    }
+
+    /// Draws block characters as shapes that fill their whole place and touch, as terminals do. In most fonts they leave
+    /// thin gaps between lines, and then no scanner reads a code made of them. Everything else is drawn as usual.
+    private final class SolidBlocks: NSLayoutManager {
+        override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
+            guard let storage = textStorage, let page = NSGraphicsContext.current?.cgContext else { return super.drawGlyphs(forGlyphRange: glyphs, at: origin) }
+            let text = storage.string as NSString
+            let end = NSMaxRange(characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+            var next = characterIndexForGlyph(at: glyphs.location), drawn = glyphs.location
+            func drawText(upTo glyph: Int) {
+                if glyph > drawn { super.drawGlyphs(forGlyphRange: NSRange(location: drawn, length: glyph - drawn), at: origin) }
+            }
+            while next < end {
+                let at = text.rangeOfCharacter(from: Self.blocks, range: NSRange(location: next, length: end - next)).location
+                guard at != NSNotFound else { break }
+                next = at + 1
+                let glyph = glyphIndexForCharacter(at: at)
+                guard let shapes = Self.shapes[text.character(at: at)], let font = storage.attribute(.font, at: at, effectiveRange: nil) as? NSFont else { continue }
+                drawText(upTo: glyph)
+                drawn = glyph + 1
+                let line = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                let left = line.minX + location(forGlyphAt: glyph).x + origin.x
+                let width = font.advancement(forCGGlyph: cgGlyph(at: glyph)).width
+                (storage.attribute(.foregroundColor, at: at, effectiveRange: nil) as? NSColor ?? .textColor).setFill()
+                for shape in shapes {
+                    let place = NSRect(x: left + shape.minX * width, y: line.minY + origin.y + shape.minY * line.height,
+                                       width: shape.width * width, height: shape.height * line.height)
+                    // Whole pixels, or a pale seam shows where two shapes meet.
+                    let (start, end) = (page.convertToDeviceSpace(place.origin), page.convertToDeviceSpace(CGPoint(x: place.maxX, y: place.maxY)))
+                    let pixels = CGRect(x: start.x.rounded(), y: start.y.rounded(), width: end.x.rounded() - start.x.rounded(),
+                                        height: end.y.rounded() - start.y.rounded()).standardized
+                    page.convertToUserSpace(pixels).fill()
+                }
+            }
+            drawText(upTo: NSMaxRange(glyphs))
+        }
+
+        static let blocks = CharacterSet(charactersIn: "\u{2580}\u{2584}\u{2588}\u{258C}\u{2590}").union(CharacterSet(charactersIn: "\u{2596}"..."\u{259F}"))
+        /// What each one covers of its place, as shares of its width and height from the top left.
+        private static let shapes: [unichar: [CGRect]] = {
+            let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+            let top = CGRect(x: 0, y: 0, width: 1, height: 0.5), bottom = CGRect(x: 0, y: 0.5, width: 1, height: 0.5)
+            let left = CGRect(x: 0, y: 0, width: 0.5, height: 1), right = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
+            let topLeft = top.intersection(left), topRight = top.intersection(right)
+            let bottomLeft = bottom.intersection(left), bottomRight = bottom.intersection(right)
+            return [0x2580: [top], 0x2584: [bottom], 0x2588: [whole], 0x258C: [left], 0x2590: [right],
+                    0x2596: [bottomLeft], 0x2597: [bottomRight], 0x2598: [topLeft], 0x2599: [left, bottomRight], 0x259A: [topLeft, bottomRight],
+                    0x259B: [top, bottomLeft], 0x259C: [top, bottomRight], 0x259D: [topRight], 0x259E: [topRight, bottomLeft], 0x259F: [bottom, topRight]]
+        }()
     }
 
     /// Tells a click from the insertion point moving for any other reason.

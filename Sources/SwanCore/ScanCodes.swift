@@ -60,11 +60,11 @@ public enum ScanCodes {
     public static let prefix = "code:"
 
     public static let all: [ScanCode] = [
-        ScanCode(id: "small-qr", label: "small qr", note: "The same kind of code as qr code, in about half the characters. Every phone reads it.", param: size),
+        ScanCode(id: "small-qr", label: "small qr", note: "The same kind of code as qr code, in about a third of the characters. Every phone reads it.", param: size),
         ScanCode(id: "data-matrix", label: "data matrix", note: "The little square on parcels and medicine boxes. The smallest one for most texts.", param: size),
         ScanCode(id: "aztec", label: "aztec", note: "The code on train tickets, with a bull's-eye in the middle. It needs no empty edge.", param: size),
         ScanCode(id: "micro-qr", label: "micro qr", note: "A QR code with one corner square. Tiny, and only for a word or two: 15 letters at most, or 35 digits.", param: size),
-        ScanCode(id: "barcode", label: "barcode", note: "Stripes, as on a shipping label (Code 128). Plain English letters, digits and signs, 80 at most.",
+        ScanCode(id: "barcode", label: "barcode", note: "Stripes, as on a shipping label (Code 128). Plain English letters, digits and signs, 30 at most.",
                  param: TransformParam(label: "lines", default: "2", hint: "how many lines tall, 1 to 10")),
     ]
     private static let size = TransformParam(label: "size", default: "small", hint: "small, or large for twice the width")
@@ -90,7 +90,8 @@ public enum ScanCodes {
 
     private static func barcode(_ text: String, _ setting: String) throws -> String {
         guard let lines = Int(setting), (1...10).contains(lines) else { throw EngineError(message: "lines must be a number from 1 to 10") }
-        guard text.utf8.count <= 80 else { throw EngineError(message: "a barcode holds 80 characters at most") }
+        // It could hold more, but then the stripes are too thin to scan, or the line breaks.
+        guard text.utf8.count <= 30 else { throw EngineError(message: "a barcode holds 30 characters at most") }
         guard text.unicodeScalars.allSatisfy(\.isASCII) else { throw EngineError(message: "a barcode holds only plain English letters, digits and signs") }
         let squares = try pattern("CICode128BarcodeGenerator", text, ["inputQuietSpace": 0]).framed(by: 10)
         // Every row is the same, so one line of quarter characters is the whole barcode.
