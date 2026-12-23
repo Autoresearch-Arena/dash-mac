@@ -153,7 +153,8 @@ private struct Speller {
                   latin.unicodeScalars.allSatisfy({ !Self.isLetter($0) || Self.isLatin($0) }) else { return word }
             // The accents of romanised words say exactly which letter of an Indian script, or which Chinese tone, is meant.
             // Elsewhere macOS reads them as something else.
-            if let transform, id == "Bopo" || Self.isIndic(blocks[0].lowerBound), let exact = latin.lowercased().applyingTransform(transform, reverse: false).map(tidy), isClean(exact) {
+            if let transform, id == "Bopo" || Self.isIndic(blocks[0].lowerBound),
+               let exact = latin.lowercased().applyingTransform(transform, reverse: false).map(tidy), isClean(exact) {
                 respelled = exact
             } else {
                 let indic = word.unicodeScalars.contains { Self.isIndic($0.value) }
