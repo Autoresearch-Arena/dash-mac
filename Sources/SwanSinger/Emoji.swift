@@ -40,14 +40,10 @@ enum Emoji {
     static func reading(_ reading: Reading) -> String {
         switch reading {
         case .rightToLeft: "⬅️"
-        case .topToBottom: "↘️"
+        case .topToBottom: "⬇️"
         case .leftToRight: "➡️"
         }
     }
-
-    /// Directions only some scripts have: columns moving left (traditional Chinese and Japanese), upward (ogham on stone),
-    /// and lines that alternate, "as the ox turns".
-    static let columnsLeft = "↙️", upward = "⬆️", alternating = "🐂"
 
     // MARK: Tags
 
