@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
 // PURPOSE: The Models screen: every model on every server you have in one table, loading and unloading in LM Studio,
-//          picking the main model and the fallback, finding servers on your Tailscale network, and adding one by
+//          picking the main model, the fallback and the translator, finding servers on your Tailscale network, and adding one by
 //          address. Your own Tailscale machines are looked at once per launch, the others only when you ask.
 // SRP/DRY check: Pass - the work is in SwanCore (LocalModels, LMStudio, Tailscale, ServerList); the picks are ModelRoles.
 import SwanCore
@@ -380,19 +380,19 @@ private struct ModelLine: View {
                     RoleButton(emoji: Emoji.main, title: "Main", chosen: desk.roles.main?.id == choice.id) { desk.roles.setMain($0 ? choice : nil) }
                 }
             }
-            .frame(width: 96)
+            .frame(width: 68)
             ZStack {
                 if let choice = row.choice {
                     RoleButton(emoji: Emoji.fallback, title: "Fallback", chosen: desk.roles.fallback?.id == choice.id) { desk.roles.setFallback($0 ? choice : nil) }
                 }
             }
-            .frame(width: 112)
+            .frame(width: 88)
             ZStack {
                 if let choice = row.choice {
                     RoleButton(emoji: Emoji.translator, title: "Translator", chosen: desk.roles.translator?.id == choice.id) { desk.roles.translator = $0 ? choice : nil }
                 }
             }
-            .frame(width: 124)
+            .frame(width: 98)
         }
         .controlSize(.small)
         .padding(.horizontal, 12)
@@ -413,7 +413,8 @@ private struct RoleButton: View {
             }
             .buttonStyle(.plain).help("In use. Click to stop using it as the \(title.lowercased()) model.")
         } else {
-            Button("Make \(title)") { pick(true) }
+            Button(title) { pick(true) }.help("Use it as the \(title.lowercased()) model.")
+                .accessibilityLabel("Make \(title)")
         }
     }
 }

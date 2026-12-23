@@ -52,8 +52,6 @@ final class TransformModel {
     @ObservationIgnored private var beforeSetting: Chain?
     /// What the last past submission put in the box, to tell it from text you typed.
     @ObservationIgnored private var pulled: String?
-    /// The attempt that text is from. Nil for a text sent here from another screen.
-    private(set) var pulledFrom: RunSummary.ID?
     @ObservationIgnored private var engine: DashEngine?
     @ObservationIgnored private var runner: ChainRunner?
     @ObservationIgnored private let finder = IdleFinder()
@@ -347,14 +345,11 @@ final class TransformModel {
 }
 
 extension TransformModel: TextScreen {
-    func take(_ text: String) {
-        fill(text)
-        pulledFrom = nil
-    }
+    func take(_ text: String) { fill(text) }
     func take(_ past: PastInHand) {
         guard let field = past.field else { return }
         fill(field.text)
-        (pulled, pulledFrom) = (field.text, past.summary.id)
+        pulled = field.text
     }
     var isUntouched: Bool { input.isEmpty || pulled.map { input.utf8.elementsEqual($0.utf8) } ?? false }
 }

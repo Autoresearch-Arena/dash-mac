@@ -69,6 +69,9 @@ extension NotesModel: TextScreen {
         guard text.utf8.starts(with: beforeLast.utf8) else { return "" }
         return String(decoding: text.utf8.dropFirst(beforeLast.utf8.count), as: UTF8.self)
     }
+
+    /// Where that starts, so that opening Notes shows it instead of the top of a long file.
+    var lastStart: Int? { lastBroughtIn.isEmpty ? nil : beforeLast.utf16.count }
 }
 
 struct NotesView: View {
@@ -86,7 +89,7 @@ struct NotesView: View {
                 Palette.line.frame(height: 1)
                 PastStrip(screen: .notes)
                 ProblemBar(text: model.problem)
-                ExactTextView(text: $model.text)
+                ExactTextView(text: $model.text, opensAt: model.lastStart)
                     .background(Color(nsColor: .textBackgroundColor))
                 Palette.line.frame(height: 1)
                 TextCounts(text: model.text)

@@ -1,6 +1,6 @@
 // Author: Claude Opus 5.6 (Max, later High)
 // Date: 23-December-2026
-// PURPOSE: The card at the foot of the sidebar: your main model and its fallback, whether each is there, and a way to
+// PURPOSE: The card at the foot of the sidebar: your main model, its fallback and the translator, whether each is there, and a way to
 //          pick them.
 // SRP/DRY check: Pass - which models are picked is ModelRoles, whether they are there is ModelsModel, and the full list
 //          is the Models screen.

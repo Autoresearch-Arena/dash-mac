@@ -159,6 +159,7 @@ final class Desk {
         stuck = nil
         var changed = past
         changed.detail = PastLayout.changed(past.detail, texts)
+        changed.ticked = Set(texts.flatMap { PastLayout.twins(of: $0.field, in: past.detail) + [$0.field.spot].compactMap(\.self) })
         bring(changed, to: .arena)
     }
 

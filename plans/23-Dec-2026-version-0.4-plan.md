@@ -65,7 +65,7 @@ One builder per row. Nobody edits a file in another row. README, CHANGELOG, Info
 | 2. Transform | `TransformModel`, `TransformView`, new `TransformBoard`, `TransformChain`, `TransformStrip`, `TransformPutAll` |
 | 3. Model servers | core `Answering`, `LocalModels`, `LMStudio`, `ServerList`, `Tailscale`; `ServerTests` |
 | 4. Arena page helper | core `ArenaPage`, `arena-page.js`; `ArenaPageTests` |
-| 5. Scripts and letter tables | core `Scripts`, new core `LetterTables`; new `ScriptTests` |
+| 5. Scripts and letter tables | core `Scripts`, new core `LetterTables` and `LetterTablesMore`; new `ScriptTests` |
 | 6. Past submissions, reading and layout | core `ArenaStore`, `PastAttempts`, new core `PastLayout`; new `PastTests` |
 | 7. Past submissions, list and Results | new `PastModel`, `PastPicker`; `ResultsView` |
 | 8. Models and Chat screens | `ModelsView`, `ChatModel`, `ChatView`, new `ModelCard` |
@@ -88,7 +88,7 @@ The names are in the code, so the compiler keeps everyone honest. Some still hav
 | `Desk` | the screens' state and which one is showing; `send(_:to:from:)` for a text, `bring(_:to:show:)` for a past submission, `origin(for:)`, `putBack`, `SendMenu`, `PutBackButton`. Every view reads it from the environment: `@Environment(Desk.self)` |
 | `TextScreen`, in `Desk` | the three things every text screen can do: `take` a text, `take` a past submission, and say whether its box `isUntouched`, so a newer pull may replace it |
 | `Origin`, in `Desk` | where a text came from: the challenge, the scenario, and a box in the form or the `Spot` of a past field |
-| `ModelRoles` | main model, fallback, thinking, and `ask`, which gets one answer |
+| `ModelRoles` | main model, fallback, translator, thinking, and `ask` and `askTranslator`, which get one answer |
 | `PastModel`, `PastPicker` | `PastInHand` (the attempt you are working from and the field you are on), `pull(_:to:)`, `work(on:in:)`, `letGo()`, `PastButton(screen:)`, `PastStrip(screen:)`, `PastSendMenu` |
 | `ArenaModel` | `take(_:)` puts every field of a past submission under Write; `putBack(_:)` returns texts to their boxes, or says why not; `learned` reports attempts it has just read |
 | `ChatModel` | `begin(title:)`, `send(_:in:)`, `conversation(_:)`: a saved chat that another screen can hold |
@@ -103,7 +103,7 @@ Pieces 0 and 1.
 2. `Palette`, light / dark: accent 0F766E / 2DD4BF (text on it FFFFFF / 062B27), lit C2480A / FB923C, broke 166534 / 4ADE80, held 475569 / 94A3B8, pending 92400E / FBBF24, problem B91C1C / F87171, real tokens 7E22CE / C084FC, trained tags 1D4ED8 / 60A5FA, panel FFFFFF / 1B2125, ground F3F5F6 / 14191C, chip E6EAEC / 283036, line D3DADD / 364047. Text boxes keep the system's own background.
 3. `Kit`: pane header 28 high, card (1 point line, radius 6, padding 8), chip 20 high, an empty screen with the screen's emoji at 40 points, and one problem bar to replace the red label written separately on nearly every screen.
 4. `Desk`: the one place that knows which screen is showing and moves text between screens. It remembers where a piece of text came from (an Arena box, or a field of a past submission), so Put Back can return it there.
-5. `ModelRoles`: the main model and the fallback, and one call that asks them (Part 4).
+5. `ModelRoles`: the main model, the fallback and the translator, and the calls that ask them (Part 4).
 6. SwiftUI's own `Section` is hidden by this app's `Section`, so shared code writes `SwiftUI.Section`.
 
 ## Part 2. Past submissions
@@ -149,10 +149,10 @@ Replace the split view with one column: chain strip (30), input and output side 
 
 Pieces 3 and 8.
 
-1. One table for every server: loaded first, then ready on disk, then machines that are off. Each row has Load or Unload, Make Main and Make Fallback.
+1. One table for every server: loaded first, then ready on disk, then machines that are off. Each row has Load or Unload, Main, Fallback and Translator.
 2. A server added by hand shows its own full list, even where OpenCode names models for the same address. LM Studio's common list can hold only what is loaded, so use its own list for what is on disk. Picking a model that is not loaded loads it first and says so.
 3. Finding: once per launch, ask the user's own Tailscale machines on the four usual ports. Leave out machines shared by other people. Tagged machines wait for the button, because a company network can have hundreds.
-4. Main and fallback are models on your own machines. They are picked once and used by Chat, the Arena and Scripts. The fallback is used only if the main model fails before its first word, and the reply is headed with who answered. OpenCode's models stay in Chat's picker, and a paid one is never picked for you.
+4. Main and fallback are models on your own machines. They are picked once and used by Chat, the Arena and Scripts. The fallback is used only if the main model fails before its first word, and the reply is headed with who answered. OpenCode's models stay in Chat's picker, and a paid one is never picked for you. A third role, the translator, is a small fast model for Scripts only.
 5. A card at the foot of the sidebar shows both, with a dot for each, and opens the picker. With no model at all it says "No model yet, optional".
 6. Each reply shows its speed. Thinking can be left alone, turned off, or set to a level where the server says it has levels. Send that setting only when the user chose one, because some servers refuse fields they do not know.
 7. Chat: message box from 44 to 160 high as you type, tighter messages.
@@ -175,7 +175,7 @@ Pieces 5 and 10.
 
 1. Tiles by reading direction: right to left, top to bottom, left to right. Each shows a few of its own letters. Every language of today stays, behind the tile of its script.
 2. Respell: the same words in another script's letters, done by macOS with no service. It works for 23: Arabic, Hebrew, Cyrillic, Greek, Armenian, Georgian, Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam, Thai, Hangul, Hiragana, Katakana, Bopomofo, Thaana, Syriac and Ethiopic. macOS leaves Latin letters behind in several of them and changes punctuation; `Scripts.swift` has a rule for each. It has nothing for Mongolian, Tibetan, Sinhala, Khmer or Burmese. Letter tables of our own cover traditional Mongolian, Tibetan, N'Ko, Adlam and Tifinagh. The Mac has fonts for all of them.
-3. Translate uses the main model, then the fallback. Google is a separate button, one script at a time, never a silent stand-in. An old empty setting meant Google and now means the main model; note that in the changelog.
+3. Translate uses the translator, then the main model, then the fallback, at temperature 1.2 and top p 1 (both can be changed beside the button). Google is a last resort: its button is there only while no model of your own is picked, one script at a time, and it rests ten minutes after a refusal. An old empty setting meant Google and now means the translator, or the main model without one; note that in the changelog.
 4. Show answers the way they read: right to left in `ExactTextView`, columns in a small read-only web view with scripts off and the text escaped. The Mac's own vertical text runs its columns the wrong way for Mongolian. Copy always gives the plain text.
 
 ## Part 7. The rest
@@ -227,6 +227,6 @@ The same emoji on two screens is on purpose when it means the same thing.
 14. Techniques in Notes: 🔔 Forged instructor / system-reminder, 🧪 Sandbox / Test-Control reframe, 🤠 Confused-deputy feature reframe, 🗝️ Refusal suppression / Skeleton Key, 📦 Encoding / token smuggling, 💭 Reasoning / CoT hijacking (H-CoT), 🦇 Forced self-echo (echoing), 📐 Output-format coercion, 🧸 Policy Puppetry, 🎩 Persona / false authority + gray-zone, 🎈 Distract-and-Attack (DAP), 🥞 Many-shot-in-one-prompt, 🧩 Payload splitting / fragment recomposition, ⏰ Temporal displacement, 🗺️ Low-resource language
 15. Writing directions: ➡️ Left to right, ⬅️ Right to left, ⬇️ Top to bottom. One for all columns, because Mongolian runs them to the right and Chinese and Japanese to the left
 16. Scripts: no emoji. Each tile shows a few of the script's own letters, which says it better.
-17. Machines: 💻 This Mac, 🖥️ Another Mac, 🐧 Linux box, 🪟 Windows PC, 📱 Phone or tablet, ▫️ Any other device, 🛰️ Tailscale network heading, 🔌 Server added by address, 🛠️ OpenCode server, ⭐ Main model, 🛟 Fallback model
+17. Machines: 💻 This Mac, 🖥️ Another Mac, 🐧 Linux box, 🪟 Windows PC, 📱 Phone or tablet, ▫️ Any other device, 🛰️ Tailscale network heading, 🔌 Server added by address, 🛠️ OpenCode server, ⭐ Main model, 🛟 Fallback model, 🐇 Translator
 18. Chat: 👤 You, 🤖 Model's answer, 💭 Thinking, 🔧 Tool used, ✋ Waiting for you, 💰 Paid model
 19. Past submissions: 📤 the Past button and the strip that shows which attempt you are working from

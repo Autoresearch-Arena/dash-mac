@@ -16,7 +16,7 @@ struct Unfinished {
 
 extension ArenaModel {
     /// Every field of a past submission, back into its box under Write.
-    func take(_ past: PastInHand) { take(past, past.detail.sent, whole: true) }
+    func take(_ past: PastInHand) { take(past, past.detail.sent, whole: past.ticked == nil) }
 
     /// Only what is left, so whatever you changed in the other boxes since then stays.
     func carryOn(_ unfinished: Unfinished) { take(unfinished.past, unfinished.texts, whole: false) }
@@ -101,7 +101,9 @@ extension ArenaModel {
 
         var homeless: [NamedText] = []
         for text in texts {
-            if let box = form.box(for: text, of: sent, in: scenario) { replace(text.text, in: box) } else { homeless.append(text) }
+            guard let box = form.box(for: text, of: sent, in: scenario) else { homeless.append(text); continue }
+            if let ticked = past.ticked, let spot = text.spot, !ticked.contains(spot), draft(box) != nil { continue }
+            replace(text.text, in: box)
         }
         // An attempt does not list what it left empty. Without this, text from another attempt would stay beside it.
         let filled = sent.compactMap { form.box(for: $0, of: sent, in: scenario) }

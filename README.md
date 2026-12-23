@@ -15,7 +15,7 @@ A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.
 4. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
 5. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
 6. 💬 **Chat**: talks to models on your own machines, or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
-7. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model and a fallback for the whole app.
+7. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
 8. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
 9. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
 
@@ -75,12 +75,13 @@ scripts/build-app.sh --install
 1. LM Studio on this Mac: open Models and press Start Server if it is off. Load and Unload work there too.
 2. LM Studio on another machine: turn on Serve on Local Network in LM Studio there. Then add its address, or find it through Tailscale.
 3. Tailscale: once as it opens, Swan Singer asks your own machines that are online whether they run LM Studio, Ollama, llama.cpp or vLLM, on the usual four ports. Machines that other people share with you are left out, and tagged machines, which are common in company networks, are only asked when you press Look for Models. A server you removed is not added again by the look at the start.
-4. Pick a main model and a fallback, under Models or on the card at the foot of the sidebar. Chat, the Arena and Scripts use them. The fallback answers only if the main model fails before its first word, and the answer says who wrote it.
-5. Picking a model that LM Studio has on disk but not in memory loads it first, which can take a minute.
-6. Any other server that speaks the common OpenAI-style format can be added by address. Only private network addresses, `.local` names and Tailscale names are accepted.
-7. Keys are kept in your Mac's Keychain and sent only to the server they belong to. After an update, macOS asks once whether the new version may read them.
-8. Servers in OpenCode's settings file, `~/.config/opencode/opencode.jsonc`, are listed too, with the models that file names for them. A key there has to be typed in full; placeholders such as `{env:NAME}` are not filled in.
-9. OpenCode's own models appear when its background service is running. The agent starts on Plan, which is meant to look without changing files. Every permission it asks for is shown to you to allow once or refuse. It works in the folder you chose under Results, or in an empty folder of Swan Singer's own, and carries on if you quit in the middle of an answer.
+4. Pick a main model and a fallback, under Models or on the card at the foot of the sidebar. Chat, the Arena and Scripts use them. The fallback answers only if the main model fails before its first word, and the answer says who wrote it. Hold the pointer over that note to read why.
+5. The translator is for Scripts alone. Pick the smallest, fastest model you have. Without one, your main model translates.
+6. Picking a model that LM Studio has on disk but not in memory loads it first, which can take a minute.
+7. Any other server that speaks the common OpenAI-style format can be added by address. Only private network addresses, `.local` names and Tailscale names are accepted.
+8. Keys are kept in your Mac's Keychain and sent only to the server they belong to. After an update, macOS asks once whether the new version may read them.
+9. Servers in OpenCode's settings file, `~/.config/opencode/opencode.jsonc`, are listed too, with the models that file names for them. A key there has to be typed in full; placeholders such as `{env:NAME}` are not filled in.
+10. OpenCode's own models appear when its background service is running. The agent starts on Plan, which is meant to look without changing files. Every permission it asks for is shown to you to allow once or refuse. It works in the folder you chose under Results, or in an empty folder of Swan Singer's own, and carries on if you quit in the middle of an answer.
 
 ## Scripts
 
@@ -90,8 +91,8 @@ scripts/build-app.sh --install
 4. Rare and ancient scripts, such as Cherokee and Linear B, are folded into one row under the others. Click it to open it. It stays the way you leave it.
 5. Respelling is not translation. A reader sounds out your own words in other letters. English is respelled by sound, so turning the result back does not give the original spelling. Numbers, web and mail addresses and anything between double braces stay as they are; HTML tags and code do not.
 6. Vietnamese marks is a style and not a script: English that still reads as English, with stacked marks on every vowel and a bar through every d.
-7. Translate asks your main model, then the fallback. Small models are poor at rare languages.
-8. Google Translate is a separate button, for one language at a time. It needs no key or account. Swan Singer uses the same free, unofficial web address as markbarney.net/dash, so it can change or stop without notice, and it refuses people who ask for too much too quickly.
+7. Translate asks your translator, then the main model, then the fallback. It runs hot on purpose, at temperature 1.2 and top p 1: livelier wording, and a wrong word now and then. Both numbers are beside the button. Small models are poor at rare languages.
+8. Google Translate is the last resort. Its button is there only while you have no model of your own picked, asks for one language at a time, and rests ten minutes after Google refuses. It needs no key or account. Swan Singer uses the same free, unofficial web address as markbarney.net/dash, so it can change or stop without notice, and it refuses people who ask for too much too quickly.
 9. Answers are shown the way they are read, right to left or in columns. Copy gives the plain text.
 
 ## Tags
@@ -118,7 +119,7 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 
 1. Arena: what any browser would send to the site, plus the data requests described above.
 2. Chat, and the model under the Arena's boxes: your text goes to the model you picked, when you press Send or Ask. If the main model fails, the same text goes to the fallback you picked.
-3. Scripts: Translate sends your text to your own model, and the Google button sends it to Google. Respell sends nothing.
+3. Scripts: Translate sends your text to your own model. With no model picked there is a Google button instead, which sends it to Google. Respell sends nothing.
 4. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
 5. Nothing else. There is no tracking and no account.
 

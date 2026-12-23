@@ -66,9 +66,9 @@ private struct PutAllList: View {
     /// Typed messages have no box to go back to. The field you are on counts as you have changed it in Input.
     private var fields: [NamedText] {
         // Another attempt at the same scenario has the same spots, and Input may still hold that one's text.
-        let isOther = model.pulledFrom.map { $0 != past.summary.id } ?? false
+        let origin = desk.origin(for: .transform).flatMap { $0.attempt == past.summary.id ? $0 : nil }
         return PastLayout.fields(past.detail).filter { $0.spot != nil }.map { field in
-            guard !isOther, field.spot == past.field?.spot, let spot = field.spot, desk.origin(for: .transform)?.box == .spot(spot), !model.input.isEmpty else { return field }
+            guard field.spot == past.field?.spot, let spot = field.spot, origin?.box == .spot(spot), !model.input.isEmpty else { return field }
             return NamedText(name: field.name, text: model.input, spot: spot)
         }
     }

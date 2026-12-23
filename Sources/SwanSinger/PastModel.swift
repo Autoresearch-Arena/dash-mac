@@ -14,6 +14,8 @@ struct PastInHand: Equatable, Sendable {
     var detail: RunDetail
     /// Nil only when the attempt holds no text at all.
     var field: NamedText?
+    /// Set by Put Every Box Back: the boxes you ticked. In the Arena the other fields then leave what you typed alone.
+    var ticked: Set<Spot>?
 }
 
 @MainActor @Observable

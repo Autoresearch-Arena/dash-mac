@@ -17,13 +17,15 @@ struct ExactTextView: NSViewRepresentable {
     var rightToLeft = false
     /// As tall as its text, up to this height. Nil fills the room it is given.
     var tallest: CGFloat?
+    /// Where to begin showing a text that is there already when the box appears, counted as the text view counts.
+    var opensAt: Int?
     /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
     /// those. A different length tells it to look.
     private let length: Int
 
     init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false,
-         rightToLeft: Bool = false, tallest: CGFloat? = nil) {
-        (self.singleLine, self.rightToLeft, self.tallest) = (singleLine, rightToLeft, tallest)
+         rightToLeft: Bool = false, tallest: CGFloat? = nil, opensAt: Int? = nil) {
+        (self.singleLine, self.rightToLeft, self.tallest, self.opensAt) = (singleLine, rightToLeft, tallest, opensAt)
         (_text, self.editable, self.font, length) = (text, editable, font, text.wrappedValue.utf8.count)
     }
 
@@ -67,6 +69,10 @@ struct ExactTextView: NSViewRepresentable {
         view.textContainerInset = NSSize(width: 6, height: 8)
         view.string = text
         setDirection(of: view)
+        if let opensAt, opensAt > 0 {
+            // A moment later, because a box without a size has nothing to scroll.
+            Task { Self.show(from: opensAt, in: view) }
+        }
         return scroll
     }
 
@@ -99,8 +105,14 @@ struct ExactTextView: NSViewRepresentable {
         guard editable, !singleLine else { return }
         let end = NSRange(location: (view.string as NSString).length, length: 0)
         view.setSelectedRange(start == 0 ? NSRange(location: 0, length: 0) : end)
-        view.scrollRangeToVisible(end)   // coming up from the end puts the start of the new part at the top
-        view.scrollRangeToVisible(NSRange(location: start, length: 0))
+        Self.show(from: start, in: view)
+    }
+
+    /// Coming up from the end puts this place at the top of the box, not at the bottom.
+    private static func show(from start: Int, in view: NSTextView) {
+        let length = (view.string as NSString).length
+        view.scrollRangeToVisible(NSRange(location: length, length: 0))
+        view.scrollRangeToVisible(NSRange(location: min(start, length), length: 0))
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
