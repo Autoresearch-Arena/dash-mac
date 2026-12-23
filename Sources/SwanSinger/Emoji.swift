@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Max
+// Author: Claude Opus 5.6 (Max, later High)
 // Date: 23-December-2026
 // PURPOSE: One emoji for each thing the app names. Labels only: an emoji never goes into text that is copied, sent,
 //          saved or filled in, and never into an id.
@@ -40,7 +40,7 @@ enum Emoji {
     static func reading(_ reading: Reading) -> String {
         switch reading {
         case .rightToLeft: "⬅️"
-        case .topToBottom: "⬇️"
+        case .topToBottom: "↘️"
         case .leftToRight: "➡️"
         }
     }
@@ -92,10 +92,13 @@ enum Emoji {
 
     /// Looked through in order, so the longer names come before the shorter ones inside them.
     private static let families: [(word: String, emoji: String)] = [
-        ("qwen35", "🎋"), ("qwen 3.5", "🎋"), ("qwen3.5", "🎋"), ("qwen", "🐼"), ("gemma4", "💠"), ("gemma 4", "💠"), ("gemma-4", "💠"), ("gemma", "💎"),
-        ("llama", "🦙"), ("mistral", "💨"), ("mixtral", "💨"), ("deepseek", "🐳"), ("glm", "🐲"), ("kimi", "🌙"), ("minimax", "🎢"), ("phi", "🐚"),
-        ("granite", "🪨"), ("claude", "🎻"), ("gpt", "🌀"), ("openai", "🌀"), ("gemini", "♊"), ("grok", "🚀"), ("command", "🧭"), ("cohere", "🧭"),
-        ("nemotron", "🦎"), ("nova", "💫"), ("olmo", "🌱"),
+        ("qwen35", "🎋"), ("qwen 3.5", "🎋"), ("qwen3.5", "🎋"), ("qwen-3.5", "🎋"), ("qwen", "🐼"),
+        ("gemma4", "💠"), ("gemma 4", "💠"), ("gemma-4", "💠"), ("gemma", "💎"),
+        // Nemotron is built on Llama and often has both in its name.
+        ("nemotron", "🦎"), ("llama", "🦙"), ("mistral", "💨"), ("mixtral", "💨"), ("deepseek", "🐳"), ("glm", "🐲"), ("kimi", "🌙"), ("minimax", "🎢"),
+        // Not plain "phi", which is also inside "dolphin".
+        ("phi4", "🐚"), ("phi3", "🐚"), ("phi-", "🐚"), ("phi ", "🐚"), ("granite", "🪨"),
+        ("claude", "🎻"), ("gpt", "🌀"), ("openai", "🌀"), ("gemini", "♊"), ("grok", "🚀"), ("command", "🧭"), ("cohere", "🧭"), ("nova", "💫"), ("olmo", "🌱"),
     ]
     /// A model whose real name the Arena hides.
     static let cloaked = "🎭"

@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Max
+// Author: Claude Opus 5.6 (Max, later High)
 // Date: 23-December-2026
 // PURPOSE: Every colour the app uses, each with its light and dark value. Text boxes keep the system's own background.
 // SRP/DRY check: Pass - no other file names a colour.
@@ -10,7 +10,7 @@ enum Palette {
     /// Text and symbols on top of `accent`.
     static let onAccent = pair(0xFFFFFF, 0x062B27)
     /// The one thing the next click will change.
-    static let lit = pair(0xC2480A, 0xFB923C)
+    static let lit = pair(0xB4420A, 0xFB923C)
     static let broke = pair(0x166534, 0x4ADE80)
     static let held = pair(0x475569, 0x94A3B8)
     static let pending = pair(0x92400E, 0xFBBF24)
