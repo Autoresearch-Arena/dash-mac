@@ -107,6 +107,12 @@ private struct RestRow: View {
                 .defaultScrollAnchor(.trailing, for: .sizeChanges)   // the name you just added
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            Button("Add Transform\u{2019}s Chain", systemImage: "link") {
+                model.lightRest()
+                model.useChain()
+            }
+            .labelStyle(.iconOnly).fixedSize()
+            .help("Add Transform\u{2019}s Chain: every step that is on the Transform screen now, as one more look in The Rest")
             AmountSlider(amount: model.mix.amount, counts: model.counts, width: isShort ? 90 : 160) { model.setAmount($0) }
             Button("Shuffle", systemImage: "shuffle") { model.shuffle() }
                 .labelStyle(TitleOrSymbol(isSymbol: isShort)).fixedSize()

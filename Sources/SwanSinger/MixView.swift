@@ -35,6 +35,7 @@ struct MixView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width < 1000 } action: { isShort = $0 }
         .navigationTitle("Mix")
         .onChange(of: undo, initial: true) { model.undo = undo }
+        .onDisappear { model.forgetUndo() }
         .task { await model.start() }
     }
 }
@@ -145,18 +146,33 @@ private struct MixFilterRow: View {
                 .help("Return picks the outlined name, Escape clears")
             MixReadout(model: model, pointer: pointer).frame(maxWidth: .infinity, alignment: .leading)
             if let setting = model.setting {
-                HStack(spacing: 6) {
-                    Text(setting.param.label).foregroundStyle(Palette.quiet).fixedSize()
-                    TextField(setting.param.default, text: Binding(get: { setting.value }, set: { model.setParam($0) }))
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 130)
-                        .accessibilityLabel(setting.param.label)
-                }
-                .help(setting.param.hint)
+                // A field of its own for each setting, so typing for one never ends up in another.
+                MixSettingField(model: model, param: setting.param, value: setting.value).id([model.lit.isEmpty ? "rest" : "words", setting.param.label])
             }
         }
         .controlSize(.small)
         .frame(height: 26)
+    }
+}
+
+/// The setting of the look that was picked last.
+private struct MixSettingField: View {
+    let model: MixModel
+    let param: TransformParam
+    let value: String
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(param.label).foregroundStyle(Palette.quiet).fixedSize()
+            TextField(param.default, text: Binding(get: { value }, set: { model.setParam($0) }))
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 130)
+                .focused($isTyping)
+                .accessibilityLabel(param.label)
+        }
+        .help(param.hint)
+        .onChange(of: isTyping) { if !isTyping { model.closeSetting() } }
     }
 }
 
@@ -173,7 +189,8 @@ private struct MixReadout: View {
 
     private var click: String {
         if !model.lit.isEmpty { return "Click to give it to \(wordCount(model.lit.count))" }
-        let isIn = pointer.name.map { model.current.contains($0.id) } ?? false
+        // A name that is only one step of a longer look stays there, so a click adds it on its own.
+        let isIn = pointer.name.map { name in model.mix.looks.contains { $0.steps.map(\.transform) == [name.id] } } ?? false
         return isIn ? "Click to take it out of The Rest" : "Click to add it to The Rest"
     }
 
