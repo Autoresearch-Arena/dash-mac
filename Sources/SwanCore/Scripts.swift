@@ -26,13 +26,17 @@ public struct Script: Sendable, Hashable, Identifiable {
     }
 }
 
-/// Stand-ins: piece 5 fills these in.
+/// Only Cyrillic so far; the other scripts are still to be filled in.
 public enum Scripts {
-    public static let all: [Script] = []
+    public static let all: [Script] = [
+        Script(id: "Cyrl", name: "Cyrillic", sample: "Жд Юя", reading: .leftToRight, alphabets: ["Cyrillic"], respells: true),
+    ]
     public static func script(_ id: String) -> Script? { all.first { $0.id == id } }
 
     /// The same words in that script's letters. Text it has no letters for stays as it is.
-    public static func respell(_ text: String, in script: Script) -> String { text }
+    public static func respell(_ text: String, in script: Script) -> String {
+        LetterTables.all[script.id]?.respell(text) ?? text
+    }
 
     /// How a chain step names a script, such as "script:Arab". These steps are run by the app, not the website's engine.
     public static let prefix = "script:"
