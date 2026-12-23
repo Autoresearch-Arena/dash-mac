@@ -22,7 +22,9 @@ struct Conversation: Codable, Identifiable {
 final class ChatModel {
     private(set) var conversations: [Conversation] = []
     var selection: UUID?
-    var draft = ""
+    var draft = "" {
+        didSet { if draft.isEmpty { (pulled, broughtText) = ("", false) } }
+    }
     var agent = "plan" { didSet { UserDefaults.standard.set(agent, forKey: "agent") } }
 
     /// Every model on your own machines, also those that are only on disk.
@@ -195,7 +197,7 @@ final class ChatModel {
         guard canSend, let id = current?.id else { return }
         let text = draft
         if broughtText { brought = (id, current?.messages.count ?? 0) }
-        (draft, pulled, broughtText) = ("", "", false)
+        draft = ""
         send(text, in: id)
     }
 
