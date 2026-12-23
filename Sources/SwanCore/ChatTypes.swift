@@ -21,11 +21,19 @@ public struct ModelChoice: Codable, Sendable, Hashable, Identifiable {
     /// True when OpenCode lists a price for it.
     public let costsMoney: Bool
 
+    /// One address written two ways, such as localhost and 127.0.0.1, is one model.
     public var id: String {
         switch route {
-        case .local(let server): "local|\(server.absoluteString)|\(model)"
+        case .local(let server): "local|\(LocalServer.address(server))|\(model)"
         case .openCode(let provider): "opencode|\(provider)|\(model)"
         }
+    }
+
+    /// An id saved by an older version, written the way ids are now. Before 0.4 the address stood in it as it was typed.
+    public static func renewed(_ id: String) -> String {
+        let parts = id.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, parts[0] == "local", let server = URL(string: parts[1]) else { return id }
+        return "local|\(LocalServer.address(server))|\(parts[2])"
     }
 }
 

@@ -14,6 +14,7 @@ final class ModelRoles {
     var thinking: Thinking { didSet { UserDefaults.standard.set(thinking.rawValue, forKey: "thinking") } }
 
     init() {
+        Self.renewIDs()
         main = Self.kept("mainModel")
         fallback = Self.kept("fallbackModel")
         thinking = UserDefaults.standard.string(forKey: "thinking").flatMap(Thinking.init) ?? .automatic
@@ -29,6 +30,13 @@ final class ModelRoles {
     /// Gets one answer. The first thing that arrives says who is answering.
     func ask(_ messages: [ChatMessage], first: ModelChoice? = nil) -> AsyncThrowingStream<Answer, Error> {
         LocalModels().answer(from: line(first: first), to: messages, thinking: thinking)
+    }
+
+    /// Chat's stars and the Scripts choice are kept as ids. This has to run before either screen reads them.
+    private static func renewIDs() {
+        let saved = UserDefaults.standard
+        if let stars = saved.stringArray(forKey: "favorites") { saved.set(stars.map(ModelChoice.renewed), forKey: "favorites") }
+        if let service = saved.string(forKey: "translateService") { saved.set(ModelChoice.renewed(service), forKey: "translateService") }
     }
 
     private static func keep(_ model: ModelChoice?, _ key: String) {

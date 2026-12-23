@@ -64,6 +64,16 @@ import Testing
     #expect(LocalModels.merged([server("D", "http://box:2/v1", .openCode, "a", "a")])[0].named.count == 1)
 }
 
+@Test func aModelKeepsItsStarHoweverItsAddressIsWritten() throws {
+    func id(_ address: String) throws -> String {
+        LocalServer(name: "Mine", url: try #require(URL(string: address)), key: nil, origin: .saved).choice("maker/model").id
+    }
+    let now = try id("http://127.0.0.1:1234/v1")
+    #expect(try id("http://localhost:1234/v1/") == now)
+    #expect(ModelChoice.renewed("local|http://localhost:1234/v1|maker/model") == now && ModelChoice.renewed(now) == now)
+    #expect(ModelChoice.renewed("opencode|maker|model") == "opencode|maker|model" && ModelChoice.renewed("") == "")
+}
+
 @Test func thinkingIsSentOnlyWhenChosen() throws {
     #expect(Thinking.levels(from: ["off", "on"]) == [.off, .high] && Thinking.levels(from: ["on"]).isEmpty)
     #expect(Thinking.levels(from: ["low", "medium", "high"]) == [.low, .medium, .high])
