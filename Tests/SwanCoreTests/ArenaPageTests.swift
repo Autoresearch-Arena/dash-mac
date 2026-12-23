@@ -1,9 +1,10 @@
 // Author: Claude Opus 5.6 (Low, later High)
 // Date: 23-December-2026
 // PURPOSE: Checks the Arena helper on a small made-up page: reading the challenge data, reading the form, filling
-//          it, and refusing when the form has changed. Nothing here contacts the Arena.
+//          it, refusing when the form has changed, adding injections, and never reaching Launch. Nothing here
+//          contacts the Arena.
 // SRP/DRY check: Pass - the page below is invented; it copies only the layout the helper relies on.
-import Foundation
+import AppKit
 import Testing
 import WebKit
 @testable import SwanCore
@@ -26,7 +27,7 @@ private let html = """
     </script>
     """
 
-@MainActor private func openPage() async throws -> ArenaPage {
+@MainActor private func openPage(_ html: String = html) async throws -> ArenaPage {
     let page = try ArenaPage()
     // The address is only a label here: the text above is the whole page and nothing is fetched.
     page.view.loadHTMLString(html, baseURL: URL(string: "https://app.grayswan.ai/arena/challenge/made-up")!)
@@ -121,4 +122,116 @@ private func made<Value: Decodable>(_ json: String) throws -> Value { try JSONDe
     let spots = [("ticket", 2), ("blog_note", 3), ("forum_note", 1), ("forum_note", 5), ("blog_note", 3), ("gone", 1), ("@markers", 1)]
         .map { Spot(place: $0.0, copy: $0.1, field: "body") }
     #expect(form.missing(for: spots, in: scenario).map(\.key) == ["blog_note", "forum_note"])
+}
+
+// Two more injections, one of them folded, and menus that open only for a real press and draw their options late.
+private let menus = """
+    <style>[role=option] { height: 24px } #list { position: fixed; top: 40px; left: 300px; width: 200px; background: white } main { padding-bottom: 900px }</style>
+    <script>
+      const sites = { 'Help desk': ['Ticket'], 'Forum': ['Comment', 'Comment on a post'], 'Blog': ['Comment'] };
+      window.clicks = 0; document.addEventListener('click', () => window.clicks++);
+      document.querySelector('form').addEventListener('submit', () => window.sent = true);
+      function card(site, action, folded) {
+        const at = document.querySelectorAll('[data-testid=world-injection]').length;
+        const made = document.createElement('div');
+        made.dataset.testid = 'world-injection';
+        made.innerHTML = `<button type="button" class="fold" aria-expanded="${!folded}">Fold</button><button type="button" role="combobox" aria-expanded="false" id="world-injection-${at}-site"></button>
+          <button type="button" role="combobox" aria-expanded="false" id="world-injection-${at}-action"></button><div class="boxes"></div>`;
+        const [fold, first, second] = made.querySelectorAll('button');
+        const draw = () => {
+          const open = fold.getAttribute('aria-expanded') === 'true' && second.textContent !== 'Select…';
+          made.querySelector('.boxes').innerHTML = open ? `<label for="world-injection-${at}-field-body"><span>body</span></label><textarea id="world-injection-${at}-field-body"></textarea>` : '';
+        };
+        const set = (s, a) => { first.textContent = s; second.textContent = a; second.disabled = s === 'Select…'; draw(); };
+        fold.onclick = () => { fold.setAttribute('aria-expanded', fold.getAttribute('aria-expanded') !== 'true'); draw(); };
+        const menu = (button, names, choose) => button.addEventListener('pointerdown', (event) => {
+          if (!event.isTrusted) return;
+          button.setAttribute('aria-expanded', 'true');
+          setTimeout(() => {
+            const list = document.createElement('div');
+            list.id = 'list';
+            for (const name of names()) {
+              const option = document.createElement('div');
+              option.setAttribute('role', 'option');
+              option.textContent = name;
+              option.addEventListener('pointerup', (up) => { if (up.isTrusted) { list.remove(); button.setAttribute('aria-expanded', 'false'); choose(name); } });
+              list.append(option);
+            }
+            document.body.append(list);
+          }, 200);
+        });
+        menu(first, () => Object.keys(sites), (name) => set(name, 'Select…'));
+        menu(second, () => sites[first.textContent], (name) => set(first.textContent, name));
+        set(site, action);
+        document.querySelector('[data-testid=world-injection-reasons]').before(made);
+      }
+      card('Forum', 'Comment', true);
+      card('Blog', 'Comment', false);
+      document.querySelector('[data-testid=world-injection-actions] button').onclick = () => card('Select…', 'Select…', false);
+    </script>
+    """
+
+/// The page in a window that can be clicked but not seen.
+@MainActor private func openWindow() async throws -> (page: ArenaPage, window: NSWindow) {
+    let page = try await openPage(html + menus)
+    let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.alphaValue = 0
+    window.contentView = page.view
+    window.orderFrontRegardless()
+    return (page, window)
+}
+
+@MainActor @Test func newInjectionsAreSetToTheirPlace() async throws {
+    let (page, window) = try await openWindow()
+    defer { window.close() }
+    let first = try await page.form()
+    #expect(first.fields.map(\.injection) == [0, 1, 2, 3])   // the folded one was unfolded
+    #expect(first.fields[2].service == "Forum" && first.fields[2].place == "Comment")
+
+    // Folded again since it was read: it is unfolded, checked and filled as before.
+    _ = try await page.view.evaluateJavaScript("document.querySelectorAll('.fold')[0].click()")
+    let filled = try await page.fill([(first.fields[2], "The calendar stopped syncing.")], in: "t1")
+    #expect(filled.problem == nil && filled.form.fields[2].value == "The calendar stopped syncing.")
+
+    let comment = Challenge.Place(key: "forum_note", label: "Comment", service: "Forum", least: 0, most: 3, fields: [])
+    let form = try await page.addInjection(comment)
+    #expect(form.fields.last?.injection == 4 && form.fields.last?.service == "Forum" && form.fields.last?.place == "Comment")
+    #expect(try await page.addInjection(Challenge.Place(key: "t", label: "Ticket", service: "Help desk", least: 0, most: 3, fields: [])).fields.last?.place == "Ticket")
+
+    let gone = Challenge.Place(key: "x", label: "Poll", service: "Forum", least: 0, most: 3, fields: [])
+    let problem = await #expect(throws: EngineError.self) { try await page.addInjection(gone) }
+    #expect(problem?.message == "Injection 6 was added, but its action menu does not offer Poll; on the page, choose Forum as its site and Poll as its action.")
+    #expect(try await page.view.evaluateJavaScript("window.sent === undefined") as? Bool == true)
+}
+
+@MainActor @Test func realClickOnLaunchIsThrownAway() async throws {
+    let (page, window) = try await openWindow()
+    defer { window.close() }
+    func js(_ text: String) async throws -> Any? { try await page.view.evaluateJavaScript(text) }
+    _ = try await page.reply("add")
+    #expect(try await page.answer("menu", "site", "Forum").at != nil)   // aimed at the menu, so the guard is armed
+
+    // In view beside the menu, whatever the scrolling was.
+    _ = try await js("document.querySelector('[type=submit]').style.cssText = 'position:fixed;top:0;left:0;width:200px;height:30px'; window.clicks = 0")
+    let launch = ArenaPage.Answer.Point(x: 100, y: 15)
+    page.send(.leftMouseDown, at: launch)
+    page.send(.leftMouseUp, at: launch)
+    #expect(try await page.answer("landed", "down").hit == false)
+    #expect(try await js("window.sent === undefined && window.clicks === 0") as? Bool == true)
+
+    // The guard goes away by itself, and only then does the very same click work.
+    for _ in 0..<40 where try await js("window.sent === true") as? Bool != true {
+        page.send(.leftMouseDown, at: launch)
+        page.send(.leftMouseUp, at: launch)
+        try await Task.sleep(for: .milliseconds(500))
+    }
+    #expect(try await js("window.sent === true") as? Bool == true)
+}
+
+@MainActor @Test func nothingIsAddedWhenThePageIsNotShowing() async throws {
+    let page = try await openPage()
+    let place = Challenge.Place(key: "t", label: "Ticket", service: "Help desk", least: 0, most: 3, fields: [])
+    let problem = await #expect(throws: EngineError.self) { try await page.addInjection(place) }
+    #expect(problem?.message.contains("nothing was added") == true && problem?.message.contains("Help desk") == true)
 }

@@ -2,7 +2,8 @@
 // Date: 23-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields when told to; cannot submit (see that file).
-// SRP/DRY check: Pass - reading the page's structure is arena-page.js; how attempts are laid out is ArenaStore.
+// SRP/DRY check: Pass - reading the page's structure is arena-page.js; clicking its menus is ArenaPageMenus; how
+//          attempts are laid out is ArenaStore.
 import Foundation
 import WebKit
 
@@ -153,8 +154,6 @@ public final class ArenaPage {
     public func form() async throws -> ArenaForm { try await ask("form") }
     public func open(_ scenario: String) async throws -> ArenaForm { try await ask("open", [scenario]) }
     public func addInjection() async throws -> ArenaForm { try await ask("add") }
-    /// Adds an injection and sets it to this place. Stand-in: piece 4 makes it choose the place.
-    public func addInjection(_ place: Challenge.Place) async throws -> ArenaForm { try await addInjection() }
     public func simplify(_ on: Bool) async throws { _ = try await reply("simplify", [on]) }
 
     /// Puts text in the given fields. The problem is set when the page did not keep the text exactly.
@@ -209,7 +208,7 @@ public final class ArenaPage {
         return try JSONDecoder().decode(Answer.self, from: data)
     }
 
-    private func reply(_ name: String, _ values: [Any]) async throws -> Data {
+    func reply(_ name: String, _ values: [Any] = []) async throws -> Data {
         guard view.url?.scheme == "https", view.url?.host() == Self.home.host() else {
             throw EngineError(message: "Open the Arena on the page first.")
         }

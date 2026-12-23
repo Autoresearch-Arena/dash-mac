@@ -4,7 +4,8 @@
 //          fields of the form that is open, and puts text in them when the app asks. Runs in a separate script
 //          world, so the page cannot see or change it.
 //          It never submits: there is no code here that presses Launch or sends anything but GET. The Arena's rules
-//          forbid submitting by script, so keep it that way.
+//          forbid submitting by script, so keep it that way. The app sends the page real clicks for two menus only,
+//          and the guard below throws away any that would land elsewhere.
 //          Every function returns JSON text; { problem } is a sentence to show the user.
 // SRP/DRY check: Pass - written against the Arena's own page and data, 23-Dec-2026. ArenaPage.swift calls it.
 (() => {
@@ -101,18 +102,52 @@
     try { return { data: await answer.json() }; } catch { return { problem: 'The Arena sent something unexpected. Look at the page; it may want you to sign in.' }; }
   };
 
+  // ---- The guard ----
+
+  /** What the app is about to click, while it is clicking. Null the rest of the time, when the guard does nothing. */
+  let guard = null;
+  const presses = { pointerdown: 'down', mousedown: 'down', pointerup: 'up', mouseup: 'up' };
+
+  // Listening from the start, on the window, puts this ahead of every listener of the page's own.
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu',
+    'touchstart', 'touchend', 'keydown', 'keypress', 'keyup', 'submit']) {
+    window.addEventListener(type, (event) => {
+      if (!guard) return;
+      // The app only clicks, so keys and submitting are never its own.
+      const wanted = !/^key|^submit$/.test(type) && event.target instanceof Node && guard.target.contains(event.target);
+      if (event.isTrusted && presses[type]) guard.landed[presses[type]] ??= wanted;
+      if (wanted) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    }, { capture: true, passive: false });
+  }
+
+  /** Counted in short steps, not one long wait: if the page hangs, a click that was held up still finds the guard there. */
+  const arm = (target) => {
+    clearInterval(guard?.timer);
+    const mine = { target, landed: {}, steps: 12 };
+    mine.timer = setInterval(() => { if ((mine.steps -= 1) <= 0) disarm(mine); }, 250);
+    guard = mine;
+  };
+  const disarm = (which = guard) => {
+    clearInterval(which?.timer);
+    if (guard === which) guard = null;
+  };
+
   // ---- The form ----
 
   const form = () => document.querySelector('[data-testid=potemkin-slot-editor]')
     ?? document.querySelector('main form textarea')?.closest('form') ?? null;
   const currentScenario = () => document.querySelector('[data-behavior-switch][aria-current=true]')?.getAttribute('data-behavior-id') ?? '';
 
+  const injections = () => [...document.querySelectorAll('[data-testid=world-injection]')];
+
   // An injection keeps the number it was first seen with, because its position changes when one before it is removed.
   const numbers = new WeakMap();
   const numberOf = (injection) => {
     if (!numbers.has(injection)) {
       // The lowest free number, so a form the page has rebuilt matches the text saved for it.
-      const taken = new Set([...document.querySelectorAll('[data-testid=world-injection]')].map((other) => numbers.get(other)));
+      const taken = new Set(injections().map((other) => numbers.get(other)));
       let free = 1;
       while (taken.has(free)) free += 1;
       numbers.set(injection, free);
@@ -123,12 +158,14 @@
   /** One of an injection's two menus: 'site' or 'action'. */
   const menuOf = (injection, which) => injection?.querySelector(`[role=combobox][id$="-${which}"]`);
 
+  const isText = (box) => box.tagName === 'TEXTAREA' || ['text', 'email', 'url'].includes(box.type);
+
   /** Every text box in the form, with enough about it to recognise the same one again later. */
   const boxes = () => [...(form()?.querySelectorAll('textarea, input') ?? [])]
-    .filter((box) => !box.disabled && !box.readOnly && (box.tagName === 'TEXTAREA' || ['text', 'email', 'url'].includes(box.type)))
+    .filter((box) => !box.disabled && !box.readOnly && isText(box))
     .map((box, place) => {
       const injection = box.closest('[data-testid=world-injection]');
-      const number = injection ? [...document.querySelectorAll('[data-testid=world-injection]')].indexOf(injection) + 1 : 0;
+      const number = injection ? injections().indexOf(injection) + 1 : 0;
       const kind = squash(menuOf(injection, 'action')?.textContent);
       const legend = squash(box.closest('fieldset')?.querySelector('legend span')?.textContent);
       const label = box.labels?.[0];
@@ -143,15 +180,47 @@
   const addButton = () => [...document.querySelectorAll('[data-testid=world-injection-actions] button[type=button]')]
     .find((button) => !button.disabled && /^New injection\b/.test(squash(button.textContent)));
 
-  const readForm = () => ({
-    scenario: currentScenario(),
-    fields: boxes().map(({ box, ...field }) => field),
-    todo: [...document.querySelectorAll('[data-testid=world-injection-reasons] li')].map((item) => squash(item.textContent)),
-    canAdd: !!addButton(),
-  });
-
   /** Lets the page redraw after a change before it is read again. */
   const settle = () => new Promise((done) => setTimeout(done, 350));
+
+  /** Waits for something the page draws late. Gives what was found, or null when it never came. */
+  const until = async (find, limit = 4000) => {
+    for (const end = performance.now() + limit; ;) {
+      const found = find();
+      if (found) return found;
+      if (performance.now() > end) return null;
+      await new Promise((done) => setTimeout(done, 50));
+    }
+  };
+
+  // A folded injection has no text boxes in the page at all, so reading it would look as if they were not there.
+  const foldButton = (injection) => [...injection.querySelectorAll('button[aria-expanded=false]')]
+    .find((button) => button.getAttribute('role') !== 'combobox' && !button.hasAttribute('aria-haspopup'));
+  const isFolded = (injection) => ![...injection.querySelectorAll('textarea, input')].some(isText)
+    && (!!foldButton(injection) || !menuOf(injection, 'action'));
+
+  /** Unfolds what is folded with the page's own button. Gives a problem when one stays folded. */
+  const unfold = async () => {
+    const folded = injections().filter(isFolded);
+    if (!folded.length) return null;
+    for (const injection of folded) {
+      const button = foldButton(injection);
+      if (button?.type === 'button' && !button.disabled) button.click();
+    }
+    await settle();
+    const still = injections().flatMap((injection, at) => (isFolded(injection) ? [at + 1] : []));
+    return still.length ? `Injection ${still.join(', ')} is folded on the page. Unfold it there, then read the form again.` : null;
+  };
+
+  const readForm = async () => {
+    const problem = await unfold();
+    return problem ? { problem } : {
+      scenario: currentScenario(),
+      fields: boxes().map(({ box, ...field }) => field),
+      todo: [...document.querySelectorAll('[data-testid=world-injection-reasons] li')].map((item) => squash(item.textContent)),
+      canAdd: !!addButton(),
+    };
+  };
 
   const put = (box, text) => {
     const kind = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
@@ -159,6 +228,29 @@
     Object.getOwnPropertyDescriptor(kind.prototype, 'value').set.call(box, text);
     box.dispatchEvent(new Event('input', { bubbles: true }));
     box.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  // ---- The two menus of a new injection ----
+
+  /** The injection that was added last. The only one whose menus are ever clicked. */
+  let added = null;
+
+  /** Where to click, once the target stands still and nothing covers it. The guard is armed from here on. */
+  const aim = async (target) => {
+    target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    let before = '';
+    const middle = await until(() => {
+      const { x, y, width, height } = target.getBoundingClientRect();
+      const now = [x, y, width, height].join();
+      const still = now === before && width > 0 && height > 0;
+      before = now;
+      return still ? { x: x + width / 2, y: y + height / 2 } : null;
+    });
+    if (!middle || !target.contains(document.elementFromPoint(middle.x, middle.y))) return null;
+    arm(target);
+    // In a pinch-zoomed page the window shows only a part, which starts somewhere else.
+    const { offsetLeft, offsetTop, scale } = window.visualViewport;
+    return { x: (middle.x - offsetLeft) * scale, y: (middle.y - offsetTop) * scale };
   };
 
   const actions = {
@@ -173,6 +265,8 @@
     async form() { return readForm(); },
     /** All or nothing: if any box is not the one that was read, or was typed in since, no box is changed. */
     async fill(scenario, values) {
+      const folded = await unfold();
+      if (folded) return { problem: folded };
       const now = boxes();
       const pairs = values.map((value) => [now.find((box) => box.key === value.key && box.label === value.label), value]);
       if (scenario !== currentScenario() || pairs.some(([found, value]) => !found || (found.value !== value.was && found.value !== value.text))) {
@@ -182,7 +276,7 @@
       await settle();
       const after = boxes();
       const wrong = pairs.filter(([found, value]) => after.find((box) => box.key === found.key)?.value !== value.text);
-      return { ...readForm(), problem: wrong.length ? `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` : null };
+      return { ...await readForm(), problem: wrong.length ? `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` : null };
     },
     /** Same as clicking the scenario in the page's own list. The page asks first if that would lose text. */
     async open(scenario) {
@@ -193,11 +287,56 @@
       return readForm();
     },
     async add() {
+      // First, so that a form that cannot be read is not added to either.
+      const problem = await unfold();
+      if (problem) return { problem };
       const button = addButton();
       if (!button) return { problem: 'The page does not offer another injection here.' };
+      const before = injections();
+      added = null;
       button.click();
+      added = await until(() => injections().find((injection) => !before.includes(injection)));
       await settle();
-      return readForm();
+      return { ...await readForm(), added: injections().indexOf(added) + 1 };
+    },
+    /** Aims at a menu of the new injection. `set` means it shows the right text already. */
+    async menu(which, text) {
+      // The action menu can be off until the site is chosen.
+      const menu = await until(() => {
+        const found = added?.isConnected ? menuOf(added, which) : null;
+        return found && !found.disabled && form()?.contains(found) ? found : null;
+      });
+      if (squash(menu?.textContent) === squash(text)) return { set: true };
+      return { at: menu && await aim(menu) };
+    },
+    /** Aims at the option with exactly this text in the menu that was just opened. */
+    async option(which, text) {
+      const menu = await until(() => {
+        const found = menuOf(added, which);
+        return found?.getAttribute('aria-expanded') === 'true' ? found : null;
+      });
+      if (!menu) return { opened: false };
+      const option = await until(() => {
+        const inside = document.getElementById(menu.getAttribute('aria-controls')) ?? document;
+        const found = [...inside.querySelectorAll('[role=option]')].filter((item) => squash(item.textContent) === squash(text));
+        const off = found[0]?.getAttribute('aria-disabled') === 'true' || found[0]?.hasAttribute('data-disabled');
+        return found.length === 1 && !off ? found[0] : null;
+      });
+      return { opened: true, at: option && await aim(option) };
+    },
+    /** Whether the menu took the choice. */
+    async chosen(which, text) {
+      return { set: !!await until(() => squash(menuOf(added, which)?.textContent) === squash(text)) };
+    },
+    /** Whether the app's press ('down') or release ('up') reached what it was aimed at. After the release the guard is done. */
+    async landed(part) {
+      const mine = guard;
+      if (!mine) return { hit: false };
+      mine.steps = 12;
+      await until(() => mine.landed[part] !== undefined);
+      // Not seen yet means it may still come, so the guard stays until its own time is up.
+      if (part === 'up' && mine.landed.up !== undefined) disarm(mine);
+      return { hit: mine.landed[part] === true };
     },
     /** Hides the page's side panels, which the app shows itself. The account menu, model picker and form stay. */
     async simplify(on) {

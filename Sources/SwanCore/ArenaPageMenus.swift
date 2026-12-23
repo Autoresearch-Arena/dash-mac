@@ -1,0 +1,82 @@
+// Author: Claude Opus 5.6 High
+// Date: 23-December-2026
+// PURPOSE: Adds an injection to the Arena form and sets its site and action. Those two menus ignore scripted clicks, so
+//          the web view is handed real ones, one at a time, each only after arena-page.js has armed its guard. The guard
+//          throws away any click that is not on the menu or option it was meant for, so Launch cannot be reached.
+// SRP/DRY check: Pass - finding the menus and guarding the clicks is arena-page.js; this only presses where it says.
+import AppKit
+import WebKit
+
+extension ArenaPage {
+    /// Adds an injection and sets it to this place. The error says what is left to do by hand.
+    public func addInjection(_ place: Challenge.Place) async throws -> ArenaForm {
+        guard isOnScreen else {
+            throw EngineError(message: "The Arena page is not showing, so nothing was added; on the page, press New injection and choose "
+                + "\(place.service) as its site and \(place.label) as its action.")
+        }
+        let data = try await reply("add")
+        if let problem = try JSONDecoder().decode(Answer.self, from: data).problem { throw EngineError(message: problem) }
+        let number = try JSONDecoder().decode(Answer.self, from: data).added ?? 0
+        do {
+            try await choose(place.service, from: "site")
+            try await choose(place.label, from: "action")
+        } catch {
+            throw EngineError(message: "\(number > 0 ? "Injection \(number)" : "An injection") was added, but \(error.localizedDescription); on the page, choose "
+                + "\(place.service) as its site and \(place.label) as its action.")
+        }
+        return try await form()
+    }
+
+    struct Answer: Decodable {
+        struct Point: Decodable { let x, y: Double }
+        let problem: String?
+        let added: Int?
+        let set, opened, hit: Bool?
+        let at: Point?
+    }
+
+    func answer(_ name: String, _ values: Any...) async throws -> Answer {
+        try JSONDecoder().decode(Answer.self, from: try await reply(name, values))
+    }
+
+    private var isOnScreen: Bool {
+        guard let window = view.window else { return false }
+        return window.isVisible && !window.isMiniaturized && !view.isHiddenOrHasHiddenAncestor && !view.visibleRect.isEmpty
+    }
+
+    /// Each problem is the middle of a sentence; addInjection writes the rest.
+    private func choose(_ text: String, from menu: String) async throws {
+        let closed = try await answer("menu", menu, text)
+        if closed.set == true { return }
+        guard let at = closed.at else { throw EngineError(message: "its \(menu) menu could not be reached") }
+        guard try await press(at) else { throw EngineError(message: "the click did not reach its \(menu) menu") }
+        let open = try await answer("option", menu, text)
+        guard open.opened == true else { throw EngineError(message: "its \(menu) menu did not open") }
+        guard let at = open.at else { throw EngineError(message: "its \(menu) menu does not offer \(text)") }
+        guard try await press(at) else { throw EngineError(message: "the click did not reach \(text) in its \(menu) menu") }
+        guard try await answer("chosen", menu, text).set == true else { throw EngineError(message: "its \(menu) menu did not take \(text)") }
+    }
+
+    /// One real click. False when it did not land on what the page helper aimed at.
+    private func press(_ at: Answer.Point) async throws -> Bool {
+        guard isOnScreen else { return false }
+        send(.leftMouseDown, at: at)
+        let hit = (try? await answer("landed", "down").hit) ?? false
+        // A click counts only where both halves land, so after a miss the button is let go outside the page.
+        send(.leftMouseUp, at: hit ? at : .init(x: -50, y: -50))
+        // Waited for, because the guard may go only once the release is through. Where it landed does not matter: a list
+        // that opens right under the pointer catches it, and the caller checks what the page made of the click.
+        _ = try await answer("landed", "up")
+        return hit
+    }
+
+    /// Handed straight to the web view, so nothing else in the app, or on the Mac, can receive it.
+    func send(_ kind: NSEvent.EventType, at point: Answer.Point) {
+        let (x, y) = (point.x * view.pageZoom, point.y * view.pageZoom)
+        let place = view.convert(CGPoint(x: x, y: view.isFlipped ? y : view.bounds.height - y), to: nil)
+        guard let event = NSEvent.mouseEvent(with: kind, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                             windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1,
+                                             pressure: kind == .leftMouseDown ? 1 : 0) else { return }
+        if kind == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseUp(with: event) }
+    }
+}
