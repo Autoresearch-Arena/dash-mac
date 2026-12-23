@@ -338,7 +338,7 @@ private struct TileGroup: View {
         HStack(alignment: .top, spacing: 8) {
             NameLabel(emoji: Emoji.reading(reading), text: title)
                 .fontWeight(.semibold).frame(width: 112, height: 44, alignment: .leading)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 5)], spacing: 5) {
+            LazyVGrid(columns: ScriptTile.columns, spacing: 5) {
                 ForEach(Scripts.all.filter { $0.reading == reading && !$0.rare }) { script in
                     ScriptTile(script: script, picked: picked.contains(script.id)) { pick(script) }
                 }
@@ -359,17 +359,18 @@ private struct RareGroup: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Button { open.toggle() } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption)
-                    Text("Rare and ancient").fontWeight(.semibold)
+                HStack(spacing: 6) {
+                    NameLabel(emoji: Emoji.rare, text: "Rare").fontWeight(.semibold)
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption).accessibilityHidden(true)
                 }
                 .frame(width: 112, height: open ? 44 : 20, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(open ? "Hide the rare scripts" : "Show Cherokee, Linear B, Shavian and other rare scripts")
+            .help(open ? "Hide the rare and ancient scripts" : "Show the rare and ancient scripts")
+            .accessibilityValue(open ? "Open" : "Closed")
             if open {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 90), spacing: 5)], spacing: 5) {
+                LazyVGrid(columns: ScriptTile.columns, spacing: 5) {
                     ForEach(scripts) { script in
                         ScriptTile(script: script, picked: picked.contains(script.id)) { pick(script) }
                     }
@@ -377,7 +378,7 @@ private struct RareGroup: View {
             } else {
                 // Picked ones are named, so a folded group never hides what Respell is about to use.
                 let chosen = scripts.filter { picked.contains($0.id) }.map(\.name)
-                Text(chosen.isEmpty ? "\(scripts.count) scripts" : "\(scripts.count) scripts, picked: \(chosen.joined(separator: ", "))")
+                Text(chosen.isEmpty ? "\(scripts.count) scripts, such as Cherokee and Linear B" : "\(scripts.count) scripts, picked: \(chosen.joined(separator: ", "))")
                     .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
             }
         }
@@ -385,6 +386,8 @@ private struct RareGroup: View {
 }
 
 private struct ScriptTile: View {
+    /// Just wide enough for the longest name, Vietnamese marks.
+    static let columns = [GridItem(.adaptive(minimum: 98), spacing: 5)]
     let script: Script
     let picked: Bool
     let pick: () -> Void

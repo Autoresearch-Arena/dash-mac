@@ -44,6 +44,7 @@ enum Emoji {
         case .leftToRight: "➡️"
         }
     }
+    static let rare = "🏺"
 
     // MARK: Tags
 

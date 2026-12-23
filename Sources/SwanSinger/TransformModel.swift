@@ -76,10 +76,11 @@ final class TransformModel {
             // Loading the engine takes a moment, so it happens off the main thread.
             let engine = try await Task.detached { try DashEngine() }.value
             let catalog = try await engine.catalog()
+            let scripts = Scripts.all.filter(\.respells)
             board = catalog.groups.map { group in
                 BoardGroup(id: group, names: catalog.transforms.filter { $0.group == group }
                     .map { BoardName(id: $0.id, label: $0.label, note: $0.note, param: $0.param) })
-            } + [BoardGroup(id: "scripts", names: Scripts.all.filter(\.respells).map { script in
+            } + [BoardGroup(id: "scripts", names: (scripts.filter { !$0.rare } + scripts.filter(\.rare)).map { script in
                 BoardName(id: Scripts.prefix + script.id, label: script.name,
                           note: ["The same words in \(script.name) letters.", script.note].filter { !$0.isEmpty }.joined(separator: " "), param: nil)
             })]
