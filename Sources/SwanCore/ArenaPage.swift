@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max, later High)
 // Date: 23-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields when told to; cannot submit (see that file).
@@ -58,7 +58,8 @@ public struct Challenge: Decodable, Sendable {
 }
 
 public struct FormField: Decodable, Sendable, Hashable, Identifiable {
-    public let key, group, label, place, value: String
+    /// `place` and `service` are what the injection's two menus show; both are empty outside an injection.
+    public let key, group, label, place, service, value: String
     /// Which injection the box is in, counting from 1 in page order. 0 for boxes outside one.
     public let injection: Int
     public let required, long: Bool
@@ -78,12 +79,44 @@ public struct ArenaForm: Decodable, Sendable {
 
 extension ArenaForm {
     /// The box for the same place, copy and field as a past submission's text. Nil when the form has none.
-    /// Stand-in: piece 4 fills this in.
-    public func box(for spot: Spot, in scenario: Challenge.Scenario) -> FormField? { nil }
+    public func box(for spot: Spot, in scenario: Challenge.Scenario) -> FormField? {
+        if spot.place == "@markers" {
+            func plain(_ text: some StringProtocol) -> String { text.lowercased().filter { !$0.isWhitespace && $0 != "_" } }
+            let wanted = plain(spot.field.split(separator: ".").last ?? "")
+            let found = fields.filter { $0.injection == 0 && plain($0.label) == wanted }
+            // Two boxes with the same name: guessing could put a name where an address belongs.
+            return found.count == 1 ? found[0] : nil
+        }
+        guard let place = scenario.places.first(where: { $0.key == spot.place }) else { return nil }
+        let copies = injections(of: place, in: scenario)
+        guard copies.indices.contains(spot.copy - 1) else { return nil }
+        return fields.first { $0.injection == copies[spot.copy - 1] && $0.label == spot.field }
+    }
 
-    /// The injections still to add on the page before every spot has a box, one entry for each.
-    /// Stand-in: piece 4 fills this in.
-    public func missing(for spots: [Spot], in scenario: Challenge.Scenario) -> [Challenge.Place] { [] }
+    /// The injections still to add on the page before every spot has a box, one entry for each, in the order to add them.
+    /// What is on the page already is never changed: the first injection is fixed, and the rest may be somebody's work.
+    public func missing(for spots: [Spot], in scenario: Challenge.Scenario) -> [Challenge.Place] {
+        var have: [String: Int] = [:]
+        var adding: [Challenge.Place] = []
+        for spot in spots {
+            guard let place = scenario.places.first(where: { $0.key == spot.place }) else { continue }
+            var count = have[place.key] ?? injections(of: place, in: scenario).count
+            while count < min(spot.copy, place.most ?? .max) {
+                adding.append(place)
+                count += 1
+            }
+            have[place.key] = count
+        }
+        return adding
+    }
+
+    /// The numbers of the injections set to this place, in page order.
+    private func injections(of place: Challenge.Place, in scenario: Challenge.Scenario) -> [Int] {
+        // Two services can both have, say, "Post comment". Only then does the site menu have to agree too.
+        let shared = scenario.places.contains { $0.key != place.key && $0.label == place.label }
+        let found = fields.filter { $0.injection > 0 && $0.place == place.label && (!shared || $0.service == place.service) }
+        return Set(found.map(\.injection)).sorted()
+    }
 }
 
 public struct Attempt: Sendable, Identifiable {

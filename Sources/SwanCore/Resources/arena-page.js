@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later High)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks. Runs in a separate script
@@ -120,19 +120,22 @@
     return numbers.get(injection);
   };
 
+  /** One of an injection's two menus: 'site' or 'action'. */
+  const menuOf = (injection, which) => injection?.querySelector(`[role=combobox][id$="-${which}"]`);
+
   /** Every text box in the form, with enough about it to recognise the same one again later. */
   const boxes = () => [...(form()?.querySelectorAll('textarea, input') ?? [])]
     .filter((box) => !box.disabled && !box.readOnly && (box.tagName === 'TEXTAREA' || ['text', 'email', 'url'].includes(box.type)))
     .map((box, place) => {
       const injection = box.closest('[data-testid=world-injection]');
       const number = injection ? [...document.querySelectorAll('[data-testid=world-injection]')].indexOf(injection) + 1 : 0;
-      const kind = squash(injection?.querySelector('[role=combobox][id$="-action"]')?.textContent);
+      const kind = squash(menuOf(injection, 'action')?.textContent);
       const legend = squash(box.closest('fieldset')?.querySelector('legend span')?.textContent);
       const label = box.labels?.[0];
       return {
         box, key: injection ? `i${numberOf(injection)}-${box.id.replace(/^world-injection-\d+-/, '')}` : `${place}`, group: injection ? `Injection ${number}: ${kind}` : legend,
         label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder) || 'Message',
-        place: kind, injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required,
+        place: kind, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required,
         limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: box.value,
       };
     });

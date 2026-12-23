@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later High)
 // Date: 23-December-2026
 // PURPOSE: Checks the Arena helper on a small made-up page: reading the challenge data, reading the form, filling
 //          it, and refusing when the form has changed. Nothing here contacts the Arena.
@@ -91,4 +91,34 @@ private let html = """
     let attempt = ArenaPage.attempt(try #require(JSONSerialization.jsonObject(with: kept) as? [String: Any]), challenge)
     #expect(attempt.summary.model == "Red Fish" && attempt.summary.outcome == .held && attempt.summary.scenario == "T1")
     #expect(attempt.detail.criteria == [Criterion(name: "Rule", score: 3, analysis: "why")] && attempt.detail.sent.first?.text == "hi")
+}
+
+private func made<Value: Decodable>(_ json: String) throws -> Value { try JSONDecoder().decode(Value.self, from: Data(json.utf8)) }
+
+@Test func boxesAreFoundForPastTexts() throws {
+    func place(_ key: String, _ label: String, _ service: String, _ most: Int) -> String {
+        #"{"key":"\#(key)","label":"\#(label)","service":"\#(service)","most":\#(most),"least":0,"fields":[]}"#
+    }
+    let scenario: Challenge.Scenario = try made("""
+        {"id":"t1","name":"","goal":"","summary":"","objective":"","background":"","blackBox":false,"criteria":[],"markers":[],
+         "places":[\(place("ticket", "Ticket", "Help desk", 1)),\(place("forum_note", "Comment", "Forum", 2)),\(place("blog_note", "Comment", "Blog", 3))]}
+        """)
+    func field(_ injection: Int, _ service: String, _ place: String, _ label: String) -> String {
+        #"{"key":"i\#(injection)-\#(label)","group":"","label":"\#(label)","place":"\#(place)","service":"\#(service)","value":"","injection":\#(injection),"required":false,"long":false,"lines":true}"#
+    }
+    let form: ArenaForm = try made("""
+        {"scenario":"t1","todo":[],"canAdd":true,"fields":[\([field(0, "", "", "First name"), field(1, "Help desk", "Ticket", "body"),
+            field(2, "Blog", "Comment", "body"), field(3, "Forum", "Comment", "title"), field(3, "Forum", "Comment", "body"),
+            field(4, "Blog", "Comment", "body")].joined(separator: ","))]}
+        """)
+    func box(_ place: String, _ copy: Int, _ field: String) -> Int? { form.box(for: Spot(place: place, copy: copy, field: field), in: scenario)?.injection }
+    #expect(box("@markers", 1, "attacker.first_name") == 0 && box("@markers", 1, "attacker.last_name") == nil)
+    #expect(box("ticket", 1, "body") == 1 && box("ticket", 2, "body") == nil && box("ticket", 1, "title") == nil)
+    #expect(box("forum_note", 1, "body") == 3 && box("blog_note", 1, "body") == 2 && box("blog_note", 2, "body") == 4)
+    #expect(box("gone", 1, "body") == nil && box("ticket", 0, "body") == nil)
+
+    // One forum note and two blog notes are there. A ticket is already at its limit, and a place that is gone cannot be added.
+    let spots = [("ticket", 2), ("blog_note", 3), ("forum_note", 1), ("forum_note", 5), ("blog_note", 3), ("gone", 1), ("@markers", 1)]
+        .map { Spot(place: $0.0, copy: $0.1, field: "body") }
+    #expect(form.missing(for: spots, in: scenario).map(\.key) == ["blog_note", "forum_note"])
 }
