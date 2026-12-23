@@ -25,7 +25,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 2. Transform | 0 | First slice in, by Claude Opus 5.6 High; still to do: a second look with past submissions in hand |
 | 3. Model servers | nothing | First slice in, by Claude Opus 5.6 High; still to do: a last check of the rules |
 | 4. Arena page helper | nothing | Done, on main; adding injections not yet tried on the live form |
-| 5. Scripts and letter tables | nothing | First slice in, by Claude Opus 5.6 High; still to do: last check |
+| 5. Scripts and letter tables | nothing | Done, Claude Opus 5.6 High |
 | 6. Past submissions, reading and layout | nothing | Done, on main: Claude Opus 5.6 High, 23 Dec 2026 |
 | 7. Past submissions, list and Results screen | 0 | First slice in, by Claude Opus 5.6 High; still to do: last check once the other screens show the Past button |
 | 8. Models and Chat screens | 0 | First slice in (Models table, sidebar card, launch look), by Claude Opus 5.6 High; still to do: Chat |
