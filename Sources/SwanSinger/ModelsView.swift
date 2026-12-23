@@ -234,8 +234,14 @@ struct ModelsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                ForEach(model.servers.filter { !model.isOff($0) }, id: \.url) { ServerCard(server: $0, model: model, changed: changed) }
-                ForEach(model.servers.filter(model.isOff), id: \.url) { ServerHeader(server: $0, model: model, changed: changed).foregroundStyle(Palette.quiet) }
+                // One list, or a server that turns out to be off would keep the empty card it had while it was being checked.
+                ForEach(model.servers.filter { !model.isOff($0) } + model.servers.filter(model.isOff), id: \.url) { server in
+                    if model.isOff(server) {
+                        ServerHeader(server: server, model: model, changed: changed).foregroundStyle(Palette.quiet)
+                    } else {
+                        ServerCard(server: server, model: model, changed: changed)
+                    }
+                }
                 AddServerCard(model: model, changed: changed)
                 TailscaleCard(model: model, changed: changed)
             }
