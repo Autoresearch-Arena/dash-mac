@@ -387,6 +387,12 @@ private struct ModelLine: View {
                 }
             }
             .frame(width: 112)
+            ZStack {
+                if let choice = row.choice {
+                    RoleButton(emoji: Emoji.translator, title: "Translator", chosen: desk.roles.translator?.id == choice.id) { desk.roles.translator = $0 ? choice : nil }
+                }
+            }
+            .frame(width: 124)
         }
         .controlSize(.small)
         .padding(.horizontal, 12)

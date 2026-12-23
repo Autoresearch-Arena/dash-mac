@@ -33,6 +33,15 @@ public enum Thinking: String, Codable, Sendable, CaseIterable { case automatic, 
     }
 }
 
+/// How freely a model picks its words. Nil leaves a setting to the server. Sent only when someone chose it, and
+/// dropped if the server refuses it.
+public struct Sampling: Sendable, Equatable {
+    public var temperature: Double?
+    public var topP: Double?
+    public init(temperature: Double? = nil, topP: Double? = nil) { (self.temperature, self.topP) = (temperature, topP) }
+    var isEmpty: Bool { temperature == nil && topP == nil }
+}
+
 public enum Answer: Sendable {
     /// The model is only on disk and is being loaded first, which can take minutes.
     case loading(ModelChoice)
@@ -41,6 +50,8 @@ public enum Answer: Sendable {
     case piece(text: String, reasoning: String)
     /// Tokens a second, once the answer is complete.
     case speed(Double)
+    /// The server refused the temperature and top p that were asked for, so this answer is at its own settings.
+    case plain
 }
 
 /// One model on one of your servers, loaded or not.
@@ -57,7 +68,8 @@ public struct ServerModel: Sendable, Hashable, Identifiable {
 
 extension LocalModels {
     /// Asks the first model in line. The next one is asked only when a machine is off or a model fails before its first word.
-    public func answer(from line: [ModelChoice], to messages: [ChatMessage], thinking: Thinking = .automatic) -> AsyncThrowingStream<Answer, Error> {
+    public func answer(from line: [ModelChoice], to messages: [ChatMessage], thinking: Thinking = .automatic,
+                       sampling: Sampling? = nil) -> AsyncThrowingStream<Answer, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -68,8 +80,9 @@ extension LocalModels {
                         var (first, count, speed) = (ContinuousClock.Instant?.none, 0, Double?.none)
                         do {
                             let ready = try await ready(choice) { continuation.yield(.loading(choice)) }
-                            for try await piece in reply(from: choice, to: messages, thinking: thinking.fitted(to: ready.levels), copy: ready.copy) {
+                            for try await piece in reply(from: choice, to: messages, thinking: thinking.fitted(to: ready.levels), sampling: sampling, copy: ready.copy) {
                                 speed = piece.speed ?? speed
+                                if piece.plain { continuation.yield(.plain) }
                                 guard !piece.text.isEmpty || !piece.reasoning.isEmpty else { continue }
                                 if first == nil { first = .now }
                                 count += 1   // servers send about one token at a time
