@@ -85,12 +85,13 @@ scripts/build-app.sh --install
 ## Scripts
 
 1. Pick a script by how it is read, then choose. Respell keeps your words and changes the letters. Translate changes the language.
-2. Respell works for 28 scripts, on your Mac, asking nobody. macOS does 23 of them. Traditional Mongolian, Tibetan, N'Ko, Adlam and Tifinagh use letter tables in this app, which no reader of those scripts has checked.
-3. Respelling is not translation. A reader sounds out your own words in other letters. English is respelled by sound, so turning the result back does not give the original spelling. Numbers, web and mail addresses and anything between double braces stay as they are; HTML tags and code do not.
-4. Vietnamese marks is a style and not a script: English that still reads as English, with stacked marks on every vowel and a bar through every d.
-5. Translate asks your main model, then the fallback. Small models are poor at rare languages.
-6. Google Translate is a separate button, for one language at a time. It needs no key or account. Swan Singer uses the same free, unofficial web address as markbarney.net/dash, so it can change or stop without notice, and it refuses people who ask for too much too quickly.
-7. Answers are shown the way they are read, right to left or in columns. Copy gives the plain text.
+2. Respell works for 34 scripts, on your Mac, asking nobody. macOS does 23 of them. The other eleven use letter tables in this app, which no reader of those scripts has checked: traditional Mongolian, Tibetan, N'Ko, Adlam, Tifinagh, Cherokee, Canadian syllabics, Deseret, Shavian, Linear B and Old Persian.
+3. Six scripts also have a rough version, a cruder table of our own beside the Mac's spelling: Cyrillic, Greek, Armenian, Georgian, Devanagari and Bengali.
+4. Respelling is not translation. A reader sounds out your own words in other letters. English is respelled by sound, so turning the result back does not give the original spelling. Numbers, web and mail addresses and anything between double braces stay as they are; HTML tags and code do not.
+5. Vietnamese marks is a style and not a script: English that still reads as English, with stacked marks on every vowel and a bar through every d.
+6. Translate asks your main model, then the fallback. Small models are poor at rare languages.
+7. Google Translate is a separate button, for one language at a time. It needs no key or account. Swan Singer uses the same free, unofficial web address as markbarney.net/dash, so it can change or stop without notice, and it refuses people who ask for too much too quickly.
+8. Answers are shown the way they are read, right to left or in columns. Copy gives the plain text.
 
 ## Tags
 

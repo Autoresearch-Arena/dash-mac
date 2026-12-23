@@ -193,7 +193,7 @@ private struct Speller {
         text.unicodeScalars.allSatisfy { isOwn($0) || !(Self.isLetter($0) || Self.isMark($0)) }
     }
 
-    /// Capitals only exist in four of these scripts. The rest are unchanged by asking for them.
+    /// Only these scripts have capitals.
     private func withCapitals(of word: String, _ respelled: String) -> String {
         guard ["Cyrl", "Grek", "Armn", "Adlm", "Dsrt", "Cyrl2", "Grek2", "Armn2"].contains(id), let first = word.first, first.isUppercase else { return respelled }
         if word.count > 1, word == word.uppercased() { return respelled.uppercased() }

@@ -6,7 +6,7 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
-## 0.4.0 - 23-December-2026 (Claude Opus 5.6 Max and High)
+## 0.4.0 - 23-December-2026 (Claude Opus 5.6 Max and High, Claude Fable 5.2 Low)
 
 One loop from a past attempt, through any tool, and back into the Arena's boxes.
 
@@ -14,11 +14,11 @@ One loop from a past attempt, through any tool, and back into the Arena's boxes.
   - 📤 Past submissions on every text screen. Press Past (Shift-Command-O), pick an attempt, and it arrives laid out for the screen you are on. A strip shows which attempt you are working from and lets you jump between its fields. Attempts read from the Arena are now kept on your Mac and joined with the results you saved yourself.
   - 🦢 Arena: Use Again puts every text of a past attempt back in its box under Write, adding injections that are missing. Get Result reads your newest attempts once. Send To takes a box to another screen, and Put Back returns it. Command-J opens your own model under the boxes, with every version kept.
   - 🪄 Transform: every name on one dense board that never moves, and the chain always in view with one step lit. A click swaps the lit step; light the + and every click adds one. Steps can be dragged, copied and undone. Put Every Box Back runs the chain on each field of a past attempt.
-  - 🌍 Scripts replaces Translate. Writing systems are picked by how they are read (right to left, top to bottom, left to right). Respell keeps your words and changes the letters, on your Mac, for 28 scripts. They are also a group on the Transform board, so they chain. With them comes Vietnamese marks: English that still reads as English, with stacked marks on every vowel.
+  - 🌍 Scripts replaces Translate. Writing systems are picked by how they are read (right to left, top to bottom, left to right). Respell keeps your words and changes the letters, on your Mac, for 34 scripts, six of them also in a rougher version of our own. They are also a group on the Transform board, so they chain. With them comes Vietnamese marks: English that still reads as English, with stacked marks on every vowel.
   - 🧠 Models: every model on your servers in one table, loaded or on disk. Pick a main model and a fallback for the whole app, there or on the card at the foot of the sidebar. The fallback answers only if the main model fails before its first word. A model that is only on disk is loaded first.
   - 🎨 A new icon, one emoji for each thing across the app, one set of colours, and tighter Tape, Tags and Notes screens.
 - Why: the best next attempt usually starts from an earlier one, and that meant copying each box by hand. The Transform page needed too much scrolling. Translating into many languages was never the point; other scripts were.
-- How: one object moves text between screens and remembers which box it came from (`Desk.swift`). Past attempts are `PastAttempts.swift` and `PastLayout.swift`, scripts are `Scripts.swift` and `LetterTables.swift`, and the main model and fallback are `ModelRoles.swift` and `Answering.swift`.
+- How: one object moves text between screens and remembers which box it came from (`Desk.swift`). Past attempts are `PastAttempts.swift` and `PastLayout.swift`, scripts are `Scripts.swift`, `LetterTables.swift` and `LetterTablesMore.swift`, and the main model and fallback are `ModelRoles.swift` and `Answering.swift`.
 - Moved: Translate is now a button under Scripts, and it asks your main model. Before, it went to Google unless you had chosen a model. Google is now a button of its own, for one language at a time. Languages you had picked are carried over, one for each script.
 - Moved: in Transform, the switch for chaining is now the + at the end of the chain (Command-K), and names that miss the filter go faint instead of disappearing. In the Arena, Refresh is now Get Result.
 - Changed: every chat goes with your main model until you pick another one in it. "Off" for thinking is sent to the server, and the speed shown is the server's own where it gives one.
@@ -26,7 +26,7 @@ One loop from a past attempt, through any tool, and back into the Arena's boxes.
 - Tailscale: as the app opens, your own machines that are online are asked once whether they run a model server. Machines shared by others, and tagged ones, are asked only when you press a button.
 - Limits: the site and action menus of a new injection ignore scripted clicks, so Swan Singer gives them real ones, behind a guard that throws away any click that would land elsewhere. That has only been tried on a made-up page. If it does not work on the real one, the app says which injection to add by hand.
 - Limits: putting an attempt back on the real form, Get Result, loading a model on another machine and the fallback have only been tried with made-up pages and servers.
-- Limits: the letter tables for traditional Mongolian, Tibetan, N'Ko, Adlam and Tifinagh were built from public charts and have not been checked by a reader.
+- Limits: no reader has checked the letter tables. Those for traditional Mongolian, Tibetan, N'Ko, Adlam and Tifinagh were built from public charts; the newer six and the rough ones were written from memory.
 
 ## 0.3.1 - 23-December-2026 (Claude Opus 5.6 Max)
 
