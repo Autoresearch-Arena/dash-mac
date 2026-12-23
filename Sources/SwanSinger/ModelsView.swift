@@ -1,8 +1,8 @@
 // Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
 // PURPOSE: The Models screen: every model on every server you have in one table, loading and unloading in LM Studio,
-//          picking the main model, the fallback and the translator, finding servers on your Tailscale network, and adding one by
-//          address. Your own Tailscale machines are looked at once per launch, the others only when you ask.
+//          picking the main model, the fallback and the translator, finding servers on your Tailscale network, and
+//          adding one by address. Your own Tailscale machines are looked at once per launch, the others only when you ask.
 // SRP/DRY check: Pass - the work is in SwanCore (LocalModels, LMStudio, Tailscale, ServerList); the picks are ModelRoles.
 import SwanCore
 import SwiftUI
