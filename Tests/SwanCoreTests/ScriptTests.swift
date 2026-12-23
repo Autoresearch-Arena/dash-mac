@@ -52,6 +52,9 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
     for piece in kept { #expect(out.contains(" \(piece), "), "\(script.name): \(piece)") }
     let signs = { (text: String) in String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.isASCII && !$0.properties.isAlphabetic })) }
     #expect(signs(out).utf8.elementsEqual(signs(text).utf8))
+    let odd = " \u{2014} \u{201C}\u{201D} \u{2018}\u{2019}\u{2026}\u{00A0}\u{200B}\u{2028}\u{3002}\u{060C}\u{0301} \u{20AC}5 \u{00BD} \u{1F600} "
+    let around = Scripts.respell("a" + odd + "a", in: script).unicodeScalars
+    #expect(around.contains(odd.unicodeScalars), "\(script.name): \(String(around))")
     #expect(Scripts.respell(out, in: script).utf8.elementsEqual(out.utf8), "\(script.name): a second time changes nothing")
 }
 
