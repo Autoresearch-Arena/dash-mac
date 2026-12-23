@@ -134,10 +134,14 @@ struct ExactTextView: NSViewRepresentable {
         Self.show(from: start, in: view)
     }
 
-    /// A code drawn in block characters is only of use as a whole, so its letters shrink until all of it is in view.
+    /// A code drawn in block characters is only of use as a whole, so its letters shrink until all of it is in view. It
+    /// is black on white in dark mode too, because not every scanner reads one the other way round.
     private static func fitCode(in scroll: NSScrollView, font: NSFont) {
-        guard let view = scroll.documentView as? NSTextView, let layout = view.layoutManager, scroll.bounds.width > 40, scroll.bounds.height > 40,
-              view.string.contains("\u{2588}"), view.string.unicodeScalars.allSatisfy({ $0 == " " || $0 == "\n" || SolidBlocks.blocks.contains($0) }) else { return }
+        guard let view = scroll.documentView as? NSTextView, let layout = view.layoutManager as? SolidBlocks else { return }
+        layout.isCode = view.string.contains("\u{2588}") && view.string.unicodeScalars.allSatisfy { $0 == " " || $0 == "\n" || SolidBlocks.blocks.contains($0) }
+        guard layout.isCode else { return }
+        if view.textColor != .black { view.textColor = .black }
+        guard scroll.bounds.width > 40, scroll.bounds.height > 40 else { return }
         let lines = view.string.split(separator: "\n", omittingEmptySubsequences: false)
         let columns = CGFloat(lines.map(\.count).max() ?? 0), rows = CGFloat(lines.count)
         let edge = 2 * (view.textContainer?.lineFragmentPadding ?? 0)
@@ -195,6 +199,17 @@ struct ExactTextView: NSViewRepresentable {
     /// Draws block characters as shapes that fill their whole place and touch, as terminals do. In most fonts they leave
     /// thin gaps between lines, and then no scanner reads a code made of them. Everything else is drawn as usual.
     private final class SolidBlocks: NSLayoutManager {
+        /// The whole text is one code, so it gets white paper behind it.
+        var isCode = false
+
+        override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
+            if isCode, let container = textContainers.first {
+                NSColor.white.setFill()
+                usedRect(for: container).offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -4, dy: -6).fill()
+            }
+            super.drawBackground(forGlyphRange: glyphs, at: origin)
+        }
+
         override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: NSPoint) {
             guard let storage = textStorage, let page = NSGraphicsContext.current?.cgContext else { return super.drawGlyphs(forGlyphRange: glyphs, at: origin) }
             let text = storage.string as NSString

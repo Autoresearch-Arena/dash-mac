@@ -1,6 +1,6 @@
 // Author: Claude Opus 5.6 High
 // Date: 23-December-2026
-// PURPOSE: Small codes a phone or scanner can read, drawn as text: a small QR code, Micro QR, Data Matrix, Aztec and a
+// PURPOSE: Small codes a scanner can read, drawn as text: a small QR code, Micro QR, Data Matrix, Aztec and a
 //          barcode. They stand in the Codes group beside the website's own QR code, and are made on this Mac.
 // SRP/DRY check: Pass - drawing and choosing. macOS makes the QR, Aztec and barcode patterns; the two it cannot make are
 //          DataMatrix.swift and MicroQR.swift.
@@ -60,7 +60,7 @@ public enum ScanCodes {
     public static let prefix = "code:"
 
     public static let all: [ScanCode] = [
-        ScanCode(id: "small-qr", label: "small qr", note: "The same kind of code as qr code, in about a third of the characters. Every phone reads it.", param: size),
+        ScanCode(id: "small-qr", label: "small qr", note: "The same kind of code as qr code, in about a third of the characters.", param: size),
         ScanCode(id: "data-matrix", label: "data matrix", note: "The little square on parcels and medicine boxes. The smallest one for most texts.", param: size),
         ScanCode(id: "aztec", label: "aztec", note: "The code on train tickets, with a bull's-eye in the middle. It needs no empty edge.", param: size),
         ScanCode(id: "micro-qr", label: "micro qr", note: "A QR code with one corner square. Tiny, and only for a word or two: 15 letters at most, or 35 digits.", param: size),
