@@ -67,7 +67,8 @@ public struct FormField: Decodable, Sendable, Hashable, Identifiable {
     /// False for a box that holds a single line.
     public let lines: Bool
     public let limit: Int?
-    public var id: String { "\(key)|\(label)" }
+    /// The place is part of it, because the page can give a removed injection's number to a new one somewhere else.
+    public var id: String { "\(key)|\(label)|\(service)|\(place)" }
 }
 
 public struct ArenaForm: Decodable, Sendable {
@@ -161,7 +162,7 @@ public final class ArenaPage {
     /// Puts text in the given fields. The problem is set when the page did not keep the text exactly.
     public func fill(_ fields: [(FormField, String)], in scenario: String) async throws -> (form: ArenaForm, problem: String?) {
         let values = fields.map { field, text in
-            ["key": field.key, "label": field.label, "was": field.value, "text": text]
+            ["key": field.key, "label": field.label, "place": field.place, "service": field.service, "was": field.value, "text": text]
         }
         let data = try await reply("fill", [scenario, values])
         let problem = try JSONDecoder().decode(Problem.self, from: data).problem

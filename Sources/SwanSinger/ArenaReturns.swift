@@ -16,25 +16,31 @@ struct Unfinished {
 
 extension ArenaModel {
     /// Every field of a past submission, back into its box under Write.
-    func take(_ past: PastInHand) { take(past, past.detail.sent) }
+    func take(_ past: PastInHand) { take(past, past.detail.sent, whole: true) }
 
     /// Only what is left, so whatever you changed in the other boxes since then stays.
-    func carryOn(_ unfinished: Unfinished) { take(unfinished.past, unfinished.texts) }
+    func carryOn(_ unfinished: Unfinished) { take(unfinished.past, unfinished.texts, whole: false) }
 
-    private func take(_ past: PastInHand, _ texts: [NamedText]) {
+    private func take(_ past: PastInHand, _ texts: [NamedText], whole: Bool) {
         tab = .write
         showPage = true
-        (unfinished, placing) = (nil, past)
+        (unfinished, placing) = (nil, (past, texts))
         run(waits: true) { [self] in
-            placing = past
-            defer { placing = nil }
-            do { try await place(texts, of: past) } catch {
+            let mine = turn
+            (unfinished, placing) = (nil, (past, texts))   // an attempt that was still running has just cleared or set them
+            defer { if mine == turn { placing = nil } }
+            do { try await place(texts, of: past, whole: whole) } catch {
+                guard mine == turn else { return }
                 unfinished = Unfinished(past: past, reason: error.localizedDescription, texts: texts)
             }
         }
     }
 
-    private func place(_ texts: [NamedText], of past: PastInHand) async throws {
+    /// `whole` also empties the boxes beside those texts that the attempt had left empty.
+    private func place(_ texts: [NamedText], of past: PastInHand, whole: Bool) async throws {
+        let mine = turn
+        /// After every wait: once the page has been replaced, nothing more may be added to it or written here.
+        func stillOn() throws { if mine != turn { throw CancellationError() } }
         guard let page, let challenge else { throw EngineError(message: "Open the challenge \(past.challenge) on the page first, then press Use Again.") }
         guard past.challenge == challenge.slug else {
             throw EngineError(message: "This attempt is from another challenge. Open \(past.challenge) on the page first, then press Use Again.")
@@ -45,7 +51,9 @@ extension ArenaModel {
         }
         scenarioID = scenario.id
         var form = try await page.form()
+        try stillOn()
         if form.scenario != scenario.id { form = try await page.open(scenario.id) }
+        try stillOn()
         self.form = form
         guard form.scenario == scenario.id else {
             throw EngineError(message: "The page may be asking you something first. Answer it there, then press Use Again.")
@@ -53,10 +61,12 @@ extension ArenaModel {
 
         let sent = past.detail.sent
         let spots = texts.compactMap(\.spot)
+        let before = Set(form.fields.map(\.id))
         var trouble: String?
         do {
             var left = form.missing(for: spots, in: scenario)
             if !left.isEmpty { await pageOnScreen(page) }
+            try stillOn()
             while let place = left.first {
                 if let half, half.scenario == scenario.id, half.left == left.count {
                     // Its menus still need you. Said once more instead of adding another; the press after that tries afresh.
@@ -64,10 +74,11 @@ extension ArenaModel {
                     throw EngineError(message: half.sentence)
                 }
                 do { form = try await page.addInjection(place) } catch {
-                    let sentence = error.localizedDescription
-                    if sentence.contains("was added") { half = (scenario.id, left.count, sentence) }
+                    try stillOn()
+                    if let error = error as? HalfAdded { half = (scenario.id, left.count, error.message) }
                     throw error
                 }
+                try stillOn()
                 self.form = form
                 let now = form.missing(for: spots, in: scenario)
                 // Without this, a page that adds something else would be asked for the same injection for ever.
@@ -78,8 +89,10 @@ extension ArenaModel {
             }
             half = nil
         } catch {
+            try stillOn()
             trouble = error.localizedDescription
             form = try await page.form()   // it may have changed before it failed
+            try stillOn()
             self.form = form
         }
         guard form.scenario == scenario.id, challenge.slug == self.challenge?.slug else {
@@ -88,7 +101,16 @@ extension ArenaModel {
 
         var homeless: [NamedText] = []
         for text in texts {
-            if let box = form.box(for: text, of: sent, in: scenario) { put(text.text, in: box) } else { homeless.append(text) }
+            if let box = form.box(for: text, of: sent, in: scenario) { replace(text.text, in: box) } else { homeless.append(text) }
+        }
+        // An attempt does not list what it left empty. Without this, text from another attempt would stay beside it.
+        let filled = sent.compactMap { form.box(for: $0, of: sent, in: scenario) }
+        var used = Set(filled.map(\.injection))
+        let others = Set(form.fields.map(\.injection)).subtracting(used).subtracting([0]).sorted()
+        // One of the boxes outside the injections may be meant for a text that found none.
+        if homeless.contains(where: { $0.spot.map { $0.place == Spot.markers } ?? true }) { used.remove(0) }
+        for box in form.fields where used.contains(box.injection) && !filled.contains(where: { $0.id == box.id }) && (whole || !before.contains(box.id)) {
+            replace("", in: box)
         }
         jump = past.field.flatMap { form.box(for: $0, of: sent, in: scenario)?.id }
         if !homeless.isEmpty {
@@ -99,6 +121,7 @@ extension ArenaModel {
             unfinished = Unfinished(past: past, reason: trouble, texts: homeless)
         } else {
             note = "The attempt is back under Write. Change what you like, then press Put in Page."
+            if !others.isEmpty { note? += " It had nothing in \(others.count == 1 ? "injection" : "injections") \(others.map(String.init).formatted(.list(type: .and))), so nothing changed there." }
         }
     }
 
@@ -125,7 +148,7 @@ extension ArenaModel {
             guard let box else { return "The page has no box for \(origin.name) now. Add that injection on the Arena page first." }
             found.append((box, text))
         }
-        for (box, text) in found { put(text, in: box) }
+        for (box, text) in found { replace(text, in: box) }
         jump = found.first?.box.id
         if let form { scenarioID = form.scenario }
         tab = .write

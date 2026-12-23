@@ -268,7 +268,7 @@
       const folded = await unfold();
       if (folded) return { problem: folded };
       const now = boxes();
-      const pairs = values.map((value) => [now.find((box) => box.key === value.key && box.label === value.label), value]);
+      const pairs = values.map((value) => [now.find((box) => ['key', 'label', 'place', 'service'].every((name) => box[name] === value[name])), value]);
       if (scenario !== currentScenario() || pairs.some(([found, value]) => !found || (found.value !== value.was && found.value !== value.text))) {
         return { problem: 'The form on the page has changed since it was read. Read it again; your text here is kept.' };
       }

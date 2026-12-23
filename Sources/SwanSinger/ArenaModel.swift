@@ -27,9 +27,9 @@ final class ArenaModel {
     var tab = Tab.brief
     var showPage = true
     var simple = UserDefaults.standard.object(forKey: "arenaSimple") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(simple, forKey: "arenaSimple"); simplify() }
+        didSet { UserDefaults.standard.set(simple, forKey: "arenaSimple"); hidePanels() }
     }
-    var form: ArenaForm?
+    var form: ArenaForm? { didSet { adoptOldDrafts() } }
     /// What you typed here, by scenario and field, until the page has it. Kept if the app closes.
     private(set) var drafts: [String: String] = UserDefaults.standard.dictionary(forKey: "arenaDrafts") as? [String: String] ?? [:] {
         didSet { UserDefaults.standard.set(drafts, forKey: "arenaDrafts") }
@@ -40,13 +40,15 @@ final class ArenaModel {
     }
     /// Boxes whose text was just put here by something other than typing, until you type in them or fill the page.
     private var fresh: Set<String> = []
+    /// Texts you typed that Use Again or Put Back wrote over, until you close the bar that offers them.
+    private var replaced: [KeptText] = []
     /// The box you were last in, by the same key as its draft.
     private var lastKey = ""
     /// A box to scroll to under Write, once.
     var jump: FormField.ID?
     let drawer = ArenaDrawer()
-    /// The past attempt being put back under Write right now, or waiting for its turn.
-    @ObservationIgnored var placing: PastInHand?
+    /// The past attempt being put back under Write right now, or waiting for its turn, and the texts still to be placed.
+    @ObservationIgnored var placing: (past: PastInHand, texts: [NamedText])?
     /// The past attempt that is not wholly back yet. Kept until it is, or until you close it.
     var unfinished: Unfinished?
     /// An injection the page added whose menus are left to you, how many were missing then, and what was said about it.
@@ -72,7 +74,8 @@ final class ArenaModel {
     @ObservationIgnored private var askedByItself = false
     /// The Arena said there were too many requests. Only a button asks it for anything again.
     @ObservationIgnored private var slowed = false
-    @ObservationIgnored private var turn = 0
+    /// Goes up when work starts and when the page is replaced, so work begun before that can tell that it is over.
+    @ObservationIgnored private(set) var turn = 0
     /// A press that came while something else was running, and has to happen all the same.
     @ObservationIgnored private var next: (() async throws -> Void)?
 
@@ -89,7 +92,7 @@ final class ArenaModel {
         do {
             let page = try ArenaPage()
             let windows = ArenaWindows(began: { [weak self] in self?.pageProblem = nil; self?.abandon() },
-                                       loaded: { [weak self] in self?.simplify() },
+                                       loaded: { [weak self] in self?.arrived() },
                                        failed: { [weak self] problem, url in self?.pageProblem = problem; self?.failedURL = url })
             page.view.navigationDelegate = windows
             page.view.uiDelegate = windows
@@ -114,15 +117,18 @@ final class ArenaModel {
         guard now != slug else { return }
         slug = now
         // Opening a challenge from the list changes the address without loading a page, so nothing else would read it.
-        defer { if page?.view.isLoading == false { simplify() } }
+        defer { if page?.view.isLoading == false { arrived() } }
         // The last challenge stays readable while you are on another page; it is replaced when a new one opens.
         guard let now else { return }
         UserDefaults.standard.set(URL(string: "\(ArenaPage.home)/challenge/\(now)"), forKey: "arenaChallenge")
         if challenge?.slug != now { (challenge, form, attempts, attemptPages, moreAttempts, attemptID, askedByItself) = (nil, nil, [], 0, true, nil, false) }
     }
 
+    /// Only changes what the page shows. It asks the Arena for nothing.
+    private func hidePanels() { Task { try? await page?.simplify(simple && slug != nil) } }
+
     /// Runs when the page has finished loading: the first moment there is something to read.
-    private func simplify() {
+    private func arrived() {
         guard let page, page.view.url?.host() == ArenaPage.home.host() else { return }
         Task {
             try? await page.simplify(simple && slug != nil)
@@ -259,7 +265,18 @@ final class ArenaModel {
         [field.place.isEmpty ? field.group : field.place, field.label].filter { !$0.isEmpty }.joined(separator: ": ")
     }
 
-    private func key(_ field: FormField) -> String { "\(challenge?.slug ?? "")|\(form?.scenario ?? "")|\(field.id)" }
+    /// What the keys of all drafts for the page's scenario begin with.
+    private var keyStart: String { "\(challenge?.slug ?? "")|\(form?.scenario ?? "")|" }
+    private func key(_ field: FormField) -> String { keyStart + field.id }
+    /// Drafts saved before a box's place was part of its key move to the box they were shown in then.
+    private func adoptOldDrafts() {
+        for field in form?.fields ?? [] {
+            let old = "\(keyStart)\(field.key)|\(field.label)"
+            guard let text = drafts[old], draft(field) == nil else { continue }
+            (drafts[key(field)], bases[key(field)]) = (text, bases[old])
+            (drafts[old], bases[old]) = (nil, nil)
+        }
+    }
     func draft(_ field: FormField) -> String? { drafts[key(field)] }
     func text(_ field: FormField) -> String { drafts[key(field)] ?? field.value }
     func write(_ text: String, in field: FormField) {
@@ -275,6 +292,42 @@ final class ArenaModel {
         if draft(field) != nil { fresh.insert(key(field)) }
     }
     func isFresh(_ field: FormField) -> Bool { fresh.contains(key(field)) }
+
+    /// The same for text that arrives without you looking at each box. What you typed there yourself is kept in reach.
+    func replace(_ text: String, in field: FormField) {
+        let typed = isFresh(field) ? nil : draft(field)
+        put(text, in: field)
+        if let typed, !typed.isEmpty, !typed.utf8.elementsEqual(self.text(field).utf8) {
+            replaced.append(KeptText(id: key(field), name: Self.name(of: field), text: typed))
+        }
+    }
+    /// Those that belong to the scenario on the page.
+    var replacedHere: [KeptText] { replaced.filter { $0.id.hasPrefix(keyStart) } }
+    var canBringMineBack: Bool { form?.fields.contains { field in replaced.contains { $0.id == key(field) } } ?? false }
+    /// Anything you have typed in those boxes since then is kept in the same way.
+    func bringMineBack() {
+        for field in form?.fields ?? [] {
+            let mine = replaced.filter { $0.id == key(field) }
+            replaced.removeAll { $0.id == key(field) }
+            for kept in mine {
+                replace(kept.text, in: field)
+                fresh.remove(key(field))
+            }
+        }
+    }
+    func forgetReplaced() { replaced.removeAll { $0.id.hasPrefix(keyStart) } }
+
+    /// Drafts for the scenario on the page whose box is gone, because the page was loaded again or an injection removed.
+    var strays: [KeptText] {
+        let boxes = Set((form?.fields ?? []).map(key))
+        return drafts.filter { $0.key.hasPrefix(keyStart) && !boxes.contains($0.key) && !$0.value.isEmpty }.map { id, text in
+            // The box's id: its key, label, service and place. Older ones stop at the label.
+            let parts = id.dropFirst(keyStart.count).split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+            return KeptText(id: id, name: [parts.count > 3 ? parts[3] : "", parts.count > 1 ? parts[1] : ""].filter { !$0.isEmpty }.joined(separator: ": "), text: text)
+        }
+        .sorted { $0.id < $1.id }
+    }
+    func discard(_ stray: KeptText) { (drafts[stray.id], bases[stray.id]) = (nil, nil) }
 
     func entered(_ field: FormField) { lastKey = key(field) }
     var lastBox: FormField? { pageMatches ? form?.fields.first { key($0) == lastKey } : nil }
@@ -305,6 +358,7 @@ final class ArenaModel {
         turn += 1
         let (mine, asked) = (turn, slug)
         Task {
+            guard mine == turn else { return }   // the page was replaced before this began
             do { try await work() } catch {
                 if mine == turn { problem = error.localizedDescription }
                 // The helper's own words for "too many requests"; it has no other sign for it.
@@ -325,10 +379,15 @@ final class ArenaModel {
     private func abandon() {
         turn += 1
         busy = false
-        if let placing { unfinished = Unfinished(past: placing, reason: "The page was loaded again before the attempt was back under Write. Press Use Again to carry on.",
-                                                 texts: placing.detail.sent) }
-        (next, placing) = (nil, nil)
+        if let placing { unfinished = Unfinished(past: placing.past, reason: "The page was loaded again before the attempt was back under Write. Press Use Again to carry on.",
+                                                 texts: placing.texts) }
+        (next, placing, half) = (nil, nil, nil)
     }
+}
+
+/// A text of yours that no box shows now. The id is its draft's key.
+struct KeptText: Identifiable {
+    let id, name, text: String
 }
 
 extension Challenge.Scenario {

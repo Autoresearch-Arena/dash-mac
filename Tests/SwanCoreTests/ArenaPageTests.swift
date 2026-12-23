@@ -51,6 +51,13 @@ private let html = """
     #expect(try await page.view.evaluateJavaScript("window.typed") as? Int == 1)   // the page was told
     #expect(try await page.view.evaluateJavaScript("window.sent === undefined") as? Bool == true)
 
+    // The same number and name at another place is another box, even while it is empty.
+    let now = filled.form.fields[1]
+    _ = try await page.view.evaluateJavaScript("document.querySelector('[role=combobox]').textContent = 'Comment'")
+    await #expect(throws: EngineError.self) { try await page.fill([(now, "other")], in: "t1") }
+    #expect(try await page.form().fields[1].id != now.id)
+    _ = try await page.view.evaluateJavaScript("document.querySelector('[role=combobox]').textContent = 'Ticket'")
+
     // The field no longer holds what was first read, so the old copy may not overwrite it.
     await #expect(throws: EngineError.self) { try await page.fill([(form.fields[1], "other")], in: "t1") }
     #expect(try await page.open("t2").scenario == "t2")
@@ -200,7 +207,7 @@ private let menus = """
     #expect(try await page.addInjection(Challenge.Place(key: "t", label: "Ticket", service: "Help desk", least: 0, most: 3, fields: [])).fields.last?.place == "Ticket")
 
     let gone = Challenge.Place(key: "x", label: "Poll", service: "Forum", least: 0, most: 3, fields: [])
-    let problem = await #expect(throws: EngineError.self) { try await page.addInjection(gone) }
+    let problem = await #expect(throws: HalfAdded.self) { try await page.addInjection(gone) }
     #expect(problem?.message == "Injection 6 was added, but its action menu does not offer Poll; on the page, choose Forum as its site and Poll as its action.")
     #expect(try await page.view.evaluateJavaScript("window.sent === undefined") as? Bool == true)
 }

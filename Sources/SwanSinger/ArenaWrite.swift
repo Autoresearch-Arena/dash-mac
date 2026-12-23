@@ -14,6 +14,7 @@ struct WriteView: View {
             if let scenario = model.scenario { GoalLine(goal: scenario.goal).id(scenario.id) }
             WriteButtons(model: model)
             PastStrip(screen: .arena)
+            if model.pageMatches, !model.replacedHere.isEmpty { ReplacedBar(model: model) }
             Palette.line.frame(height: 1)
             // The room is measured, so in a low window the drawer gives way before the boxes disappear.
             GeometryReader { space in
@@ -112,6 +113,7 @@ struct FormBoxes: View {
                     }
                     if form.fields.isEmpty { Text("The page has no text boxes open right now.").foregroundStyle(Palette.quiet) }
                     ForEach(form.todo, id: \.self) { Label($0, systemImage: "circle.dashed").font(.callout).foregroundStyle(Palette.quiet) }
+                    StrayTexts(model: model)
                 }
                 .padding(8)
             }
@@ -124,6 +126,54 @@ struct FormBoxes: View {
         }
         .onChange(of: focus) { _, now in
             if let field = form.fields.first(where: { $0.id == now }) { model.entered(field) }
+        }
+    }
+}
+
+/// What Use Again or Put Back wrote over. Yours until you close this.
+struct ReplacedBar: View {
+    let model: ArenaModel
+
+    var body: some View {
+        let texts = model.replacedHere
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(texts.count == 1 ? "A text" : "\(texts.count) texts") you typed \(texts.count == 1 ? "was" : "were") replaced: \(texts.map(\.name).formatted(.list(type: .and)))")
+                .foregroundStyle(Palette.pending).lineLimit(2)
+            HStack(spacing: 6) {
+                Button("Bring Mine Back") { model.bringMineBack() }.disabled(!model.canBringMineBack)
+                Button("Copy") { Clipboard.copy(texts.count == 1 ? texts[0].text : texts.map { "\($0.name):\n\($0.text)" }.joined(separator: "\n\n")) }
+                Spacer(minLength: 0)
+                Button("Close", systemImage: "xmark") { model.forgetReplaced() }.labelStyle(.iconOnly).help("Let go of what you had typed")
+            }
+        }
+        .font(.callout).controlSize(.small)
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Drafts whose injection is no longer on the page.
+struct StrayTexts: View {
+    let model: ArenaModel
+
+    var body: some View {
+        let strays = model.strays
+        if !strays.isEmpty {
+            Text("These texts have no box on the page now.").font(.callout).foregroundStyle(Palette.pending).padding(.top, 6)
+            ForEach(strays) { stray in
+                Card {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(stray.name).fontWeight(.medium).lineLimit(1).help(stray.name)
+                            Spacer(minLength: 0)
+                            Button("Copy") { Clipboard.copy(stray.text) }
+                            Button("Discard") { model.discard(stray) }
+                        }
+                        Text(verbatim: String(stray.text.prefix(400))).font(.system(.callout, design: .monospaced)).foregroundStyle(Palette.quiet).lineLimit(3)
+                    }
+                }
+                .controlSize(.small)
+            }
         }
     }
 }
@@ -166,7 +216,7 @@ struct FieldEditor: View {
                 Spacer(minLength: 0)
                 Text(limit.map { "\(count.formatted()) of \($0.formatted())" } ?? count.formatted()).font(.caption).monospacedDigit()
                     .foregroundStyle(limit.map { count > $0 } == true ? Palette.problem : Palette.quiet).fixedSize()
-                ArenaSendMenu(text: text, origin: origin).controlSize(.small)
+                SendMenu(text: text, screen: .arena, from: origin).controlSize(.small)
             }
             GrowingBox(text: $text, singleLine: !field.lines, least: field.long ? 64 : 32)
                 .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
@@ -190,22 +240,5 @@ struct GrowingBox: View {
             .frame(maxWidth: .infinity, minHeight: least, maxHeight: 320, alignment: .topLeading)
             .hidden()
             .overlay { ExactTextView(text: $text, singleLine: singleLine) }
-    }
-}
-
-/// Sends a box's text to a screen that can work on it, along with the way back.
-struct ArenaSendMenu: View {
-    let text: String
-    let origin: Origin?
-    @Environment(Desk.self) private var desk
-
-    var body: some View {
-        Menu("Send To") {
-            ForEach([Section.transform, .scripts, .tags, .tape, .chat]) { screen in
-                Button("\(screen.emoji) \(screen.rawValue)") { desk.send(text, to: screen, from: origin) }
-            }
-        }
-        .fixedSize()
-        .disabled(text.isEmpty)
     }
 }

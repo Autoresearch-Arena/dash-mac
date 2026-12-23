@@ -11,11 +11,14 @@ final class ArenaDrawer {
     var open = UserDefaults.standard.bool(forKey: "arenaDrawerOpen") {
         didSet { UserDefaults.standard.set(open, forKey: "arenaDrawerOpen") }
     }
-    /// The chat remembers these two, so each is unticked once it has been sent.
-    var brief = true
+    /// Your own tick at Brief, and the chat you made it for. Without one, only a new chat is sent the brief.
+    var brief: (chat: UUID?, on: Bool)?
+    /// Unticked once it has been sent, because the chat remembers it.
     var result = false
     var text = true
     var message = ""
+    /// The last question as you typed it, in case no answer comes.
+    var asked: (chat: UUID, question: String)?
     /// The saved chat of each scenario, so its answers are still here tomorrow.
     private var chats: [String: String] = UserDefaults.standard.dictionary(forKey: "arenaChats") as? [String: String] ?? [:] {
         didSet { UserDefaults.standard.set(chats, forKey: "arenaChats") }
@@ -26,10 +29,7 @@ final class ArenaDrawer {
         chats[scenario].flatMap(UUID.init).flatMap(chat.conversation)
     }
     func keep(_ id: UUID, for scenario: String) { chats[scenario] = id.uuidString }
-    func startOver(_ scenario: String) {
-        chats[scenario] = nil
-        brief = true
-    }
+    func startOver(_ scenario: String) { chats[scenario] = nil }
 
     /// What is inside the fence when the answer has exactly one fenced block, otherwise the whole answer.
     nonisolated static func forBox(_ answer: String) -> String {
@@ -62,21 +62,31 @@ extension ArenaModel {
     private var drawerKey: String { "\(challenge?.slug ?? "")|\(scenarioID)" }
     func drawerChat(in chat: ChatModel) -> Conversation? { drawer.chat(for: drawerKey, in: chat) }
     func startDrawerOver() { drawer.startOver(drawerKey) }
+    /// The chat your next question goes to. Nil when it begins a new one: a chat keeps the model it began with, so another
+    /// main model gets a chat of its own. The old one stays under Chat.
+    private func nextChat(in chat: ChatModel, main: ModelChoice.ID?) -> UUID? {
+        drawerChat(in: chat).flatMap { main == nil || $0.model?.id == main ? $0.id : nil }
+    }
+    func sendsBrief(in chat: ChatModel, main: ModelChoice.ID?) -> Bool {
+        let next = nextChat(in: chat, main: main)
+        return drawer.brief.flatMap { $0.chat == next ? $0.on : nil } ?? (next.flatMap(chat.conversation)?.messages.isEmpty != false)
+    }
+    func tickBrief(_ on: Bool, in chat: ChatModel, main: ModelChoice.ID?) { drawer.brief = (nextChat(in: chat, main: main), on) }
 
     /// Sends the message with whatever is ticked. Only your own model sees it; the Arena does not.
     func ask(_ chat: ChatModel, main: ModelChoice.ID?) {
         guard let scenario, chat.busy == nil else { return }
         var parts: [String] = []
-        if drawer.brief { parts.append(scenario.brief) }
+        if sendsBrief(in: chat, main: main) { parts.append(scenario.brief) }
         if drawer.text, let box = lastBox { parts.append("The text I am working on, for \(Self.name(of: box)):\n\(text(box))") }
         if drawer.result, let last = newestHere { parts.append("My last attempt:\n\(PastLayout.story(last.summary, last.detail))") }
         parts.append(drawer.message)
-        // A chat keeps the model it began with, so another main model gets a chat of its own. The old one stays under Chat.
-        let id = drawerChat(in: chat).flatMap { main == nil || $0.model?.id == main ? $0.id : nil } ?? chat.begin(title: scenario.code)
+        let id = nextChat(in: chat, main: main) ?? chat.begin(title: scenario.code)
         drawer.keep(id, for: drawerKey)
         chat.send(parts.joined(separator: "\n\n"), in: id)
         guard chat.busy == id else { return }   // nothing was sent, so nothing is cleared
-        (drawer.message, drawer.brief, drawer.result) = ("", false, false)
+        drawer.asked = (id, drawer.message)
+        (drawer.message, drawer.brief, drawer.result) = ("", nil, false)
     }
 
     /// Command-J. From anywhere else it opens the drawer rather than closing one you cannot see.
@@ -103,13 +113,19 @@ struct DrawerView: View {
                 Button("Close", systemImage: "xmark") { model.drawer.open = false }.labelStyle(.iconOnly).help("Close the drawer")
             }
             Palette.line.frame(height: 1)
-            DrawerAnswers(model: model, messages: chat?.messages ?? [], running: chat != nil && desk.chat.busy == chat?.id)
+            DrawerAnswers(model: model, messages: chat?.messages ?? [], unanswered: unanswered(chat), running: chat != nil && desk.chat.busy == chat?.id)
                 .frame(maxHeight: .infinity)
             Palette.line.frame(height: 1)
             DrawerQuestion(model: model, chatID: chat?.id, hasModel: (desk.roles.main ?? chat?.model) != nil)
         }
         .background(Palette.ground)
         .frame(height: min(height, most))
+    }
+
+    /// A question that got no answer, for example because the model's machine is off.
+    private func unanswered(_ chat: Conversation?) -> String? {
+        guard let chat, desk.chat.busy != chat.id, let last = chat.messages.last, last.role == .user else { return nil }
+        return model.drawer.asked.flatMap { $0.chat == chat.id ? $0.question : nil } ?? last.text
     }
 }
 
@@ -143,17 +159,31 @@ struct DrawerEdge: View {
 struct DrawerAnswers: View {
     let model: ArenaModel
     let messages: [ChatMessage]
+    let unanswered: String?
     let running: Bool
 
     var body: some View {
         let answers = messages.filter { $0.role == .assistant }
-        if answers.isEmpty {
+        if answers.isEmpty, unanswered == nil {
             Text(running ? "Waiting for the first words…" : "Tick what the model should see, then ask. Answers can go straight into the box you were last in.")
                 .font(.callout).foregroundStyle(Palette.quiet).multilineTextAlignment(.center)
                 .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
                 LazyVStack(spacing: 6) {
+                    if let unanswered {
+                        Card {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 6) {
+                                    Text("No answer came to this").fontWeight(.semibold)
+                                    Spacer(minLength: 0)
+                                    Button("Copy") { Clipboard.copy(unanswered) }.controlSize(.small)
+                                }
+                                Text(verbatim: unanswered).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .font(.callout)
+                    }
                     ForEach(answers.enumerated().reversed(), id: \.element.id) { index, answer in
                         DrawerAnswer(model: model, answer: answer, number: index + 1, writing: running && index == answers.count - 1)
                     }
@@ -193,7 +223,7 @@ struct DrawerAnswer: View {
                         .disabled(box == nil || writing)
                         .help(box.map { "Replaces the draft for \(ArenaModel.name(of: $0))" } ?? "Click in a box above first")
                     Button("Copy") { Clipboard.copy(answer.text) }
-                    ArenaSendMenu(text: ArenaDrawer.forBox(answer.text), origin: box.flatMap(model.origin))
+                    SendMenu(text: ArenaDrawer.forBox(answer.text), screen: .arena, from: box.flatMap(model.origin))
                 }
                 .controlSize(.small).disabled(answer.text.isEmpty)
             }
@@ -212,11 +242,12 @@ struct DrawerQuestion: View {
         @Bindable var drawer = model.drawer
         let chat = desk.chat
         let mine = chat.busy != nil && chat.busy == chatID
+        let main = desk.roles.main?.id
         let reason = !hasModel ? "Pick a main model at the foot of the sidebar first."
             : chat.busy != nil && !mine ? "Chat is answering something else. You can ask when it is done." : nil
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                Toggle("Brief", isOn: $drawer.brief).help("The goal, the rules and the places to write")
+                Toggle("Brief", isOn: Binding { model.sendsBrief(in: chat, main: main) } set: { model.tickBrief($0, in: chat, main: main) }).help("The goal, the rules and the places to write")
                 Toggle("This Text", isOn: $drawer.text).disabled(model.lastBox == nil)
                     .help(model.lastBox.map { "The text for \(ArenaModel.name(of: $0))" } ?? "Click in a box above first")
                 Toggle("Last Result", isOn: $drawer.result).disabled(model.newestHere == nil).help("Your newest attempt at this scenario, with the judge's notes")
@@ -224,11 +255,11 @@ struct DrawerQuestion: View {
             .toggleStyle(.checkbox).lineLimit(1)
             HStack(alignment: .bottom, spacing: 6) {
                 TextField("Ask your model", text: $drawer.message, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
-                    .onSubmit { if reason == nil, canAsk { model.ask(chat, main: desk.roles.main?.id) } }
+                    .onSubmit { if reason == nil, canAsk { model.ask(chat, main: main) } }
                 if mine {
                     Button("Stop") { chat.stop() }
                 } else {
-                    Button("Ask") { model.ask(chat, main: desk.roles.main?.id) }.disabled(reason != nil || !canAsk)
+                    Button("Ask") { model.ask(chat, main: main) }.disabled(reason != nil || !canAsk)
                 }
             }
             if let reason {

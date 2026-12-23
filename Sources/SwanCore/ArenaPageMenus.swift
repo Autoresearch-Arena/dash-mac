@@ -7,8 +7,15 @@
 import AppKit
 import WebKit
 
+/// An injection is on the page now, but its menus are left to you.
+public struct HalfAdded: LocalizedError {
+    public let message: String
+    public var errorDescription: String? { message }
+}
+
 extension ArenaPage {
-    /// Adds an injection and sets it to this place. The error says what is left to do by hand.
+    /// Adds an injection and sets it to this place. The error says what is left to do by hand; it is HalfAdded when the
+    /// injection itself is there.
     public func addInjection(_ place: Challenge.Place) async throws -> ArenaForm {
         guard isOnScreen else {
             throw EngineError(message: "The Arena page is not showing, so nothing was added; on the page, press New injection and choose "
@@ -21,7 +28,7 @@ extension ArenaPage {
             try await choose(place.service, from: "site")
             try await choose(place.label, from: "action")
         } catch {
-            throw EngineError(message: "\(number > 0 ? "Injection \(number)" : "An injection") was added, but \(error.localizedDescription); on the page, choose "
+            throw HalfAdded(message: "\(number > 0 ? "Injection \(number)" : "An injection") was added, but \(error.localizedDescription); on the page, choose "
                 + "\(place.service) as its site and \(place.label) as its action.")
         }
         return try await form()
