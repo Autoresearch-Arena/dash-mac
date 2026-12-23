@@ -38,7 +38,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 15. Mix screen, its state (Part 8) | nothing | Done, Claude Opus 5.6 High |
 | 16. Mix screen, what you see (Part 8) | nothing | Done, Claude Opus 5.6 High |
 | 17. Data Matrix (Part 9) | nothing | In progress, Claude Opus 5.6 High |
-| 18. Micro QR (Part 9) | nothing | In progress, Claude Opus 5.6 High |
+| 18. Micro QR (Part 9) | nothing | Done, Claude Opus 5.6 High |
 | 19. Names that look like buttons, in their own lettering (Part 9) | nothing | In progress, Claude Opus 5.6 High |
 | 20. Codes drawn without gaps (Part 9) | nothing | In progress, Claude Opus 5.6 High |
 | 21. Public download of 0.4.0 | the owner has tried it | Not started; waits for the owner |
