@@ -84,7 +84,7 @@ Everything you choose is kept in a settings file in your own user folder, never 
 4. The scripts are the last group, so they chain like everything else.
 5. The names are small so that all of them fit. Large windows get larger names by themselves, and View > Transform Names lets you choose.
 6. A name is written in the lettering it makes, or has a letter or two of it beside it. The filter still goes by the plain name.
-7. Codes begins with codes that can be scanned: the QR code, a small QR code, Data Matrix, Aztec, Micro QR and a barcode. They are plain text made of block characters, so they can be pasted anywhere. The app draws them without gaps and fits them to the box, so they scan off the screen; make the window larger for a long text. Elsewhere it depends on the font: one of equal widths, without gaps between the lines. A phone's own camera may know only the QR ones and need a scanner app for the others.
+7. Codes begins with codes that can be scanned: the QR code, a small QR code, Data Matrix, Aztec, Micro QR and a barcode. They are plain text made of block characters, so they can be pasted anywhere. The app draws them without gaps and fits them to the box, so they scan off the screen; make the window larger for a long text. For more than about 800 characters take a QR code, because scanners often miss a Data Matrix that dense. Elsewhere it depends on the font: one of equal widths, without gaps between the lines. A phone's own camera may know only the QR ones and need a scanner app for the others.
 8. The small codes have a setting: `small`, or `large` for squares that look right in more places. Micro QR holds a word or two, and the barcode 30 characters.
 
 ## Mix

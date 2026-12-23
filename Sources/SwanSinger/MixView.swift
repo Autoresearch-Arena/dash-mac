@@ -27,8 +27,7 @@ struct MixView: View {
                 MixedPane(model: model)
             }
             MixFilterRow(model: model, pointer: pointer)
-            ScrollView { TransformBoard(model: model, pointer: pointer, size: size) }
-                .scrollBounceBehavior(.basedOnSize)
+            ScrollingBoard(model: model, pointer: pointer, size: size)
         }
         .padding(8)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 1600 && $0.size.height >= 900 } action: { isBig = $0 }

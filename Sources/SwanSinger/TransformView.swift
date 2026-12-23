@@ -25,8 +25,7 @@ struct TransformView: View {
                 OutputPane(model: model)
             }
             FilterRow(model: model, pointer: pointer)
-            ScrollView { TransformBoard(model: model, pointer: pointer, size: size) }
-                .scrollBounceBehavior(.basedOnSize)
+            ScrollingBoard(model: model, pointer: pointer, size: size)
         }
         .padding(8)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 1600 && $0.size.height >= 900 } action: { isBig = $0 }
@@ -34,6 +33,22 @@ struct TransformView: View {
         .onChange(of: undo, initial: true) { model.undo = undo }
         .onDisappear { model.forgetUndo() }
         .task { await model.start() }
+    }
+}
+
+/// The board, in a scroll view only when it is too tall. The scroll bar takes width, so a board that had one would need more
+/// lines, and then it would keep the bar in a window where all of it fits without.
+struct ScrollingBoard<Owner: BoardOwner>: View {
+    let model: Owner
+    let pointer: BoardPointer
+    let size: BoardSize
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            TransformBoard(model: model, pointer: pointer, size: size)
+            ScrollView { TransformBoard(model: model, pointer: pointer, size: size) }
+                .scrollBounceBehavior(.basedOnSize)
+        }
     }
 }
 
@@ -51,7 +66,9 @@ struct TransformColumn: Layout {
         let left = bounds.height - own[0] - own[2] - gap * 3
         let texts = max(left - own[3], 120)
         var top = bounds.minY
-        for (subview, height) in zip(subviews, [own[0], texts, own[2], max(left - texts, 0)]) {
+        // Its own height and not a difference, which rounding could make a hair too small for it.
+        let board = texts > 120 ? own[3] : max(left - texts, 0)
+        for (subview, height) in zip(subviews, [own[0], texts, own[2], board]) {
             subview.place(at: CGPoint(x: bounds.minX, y: top), proposal: ProposedViewSize(width: bounds.width, height: height))
             top += height + gap
         }
