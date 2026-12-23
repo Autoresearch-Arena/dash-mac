@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Max
+// Author: Claude Opus 5.6 (Max, later High)
 // Date: 23-December-2026
 // PURPOSE: The small pieces every screen is built from, so they all look alike: names with an emoji, pane headers,
 //          chips, cards, empty screens, the problem bar, and the text pane with its counts.
@@ -19,6 +19,7 @@ struct NameLabel: View {
 }
 
 /// The bar on top of a pane: its name, a short detail such as a count, and its buttons on the right.
+/// Give a text field among the buttons its own width, or it takes the room the name needs.
 struct PaneHeader<Buttons: View>: View {
     var emoji = ""
     let title: String
@@ -27,10 +28,14 @@ struct PaneHeader<Buttons: View>: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if emoji.isEmpty { Text(title).fontWeight(.semibold) } else { NameLabel(emoji: emoji, text: title).fontWeight(.semibold) }
-            Text(detail).foregroundStyle(.secondary).lineLimit(1)
+            Group { if emoji.isEmpty { Text(title).lineLimit(1) } else { NameLabel(emoji: emoji, text: title) } }
+                .fontWeight(.semibold)
+                // A name too long for the bar is cut short, so the whole of it is here.
+                .help(title)
+            if !detail.isEmpty { Text(detail).foregroundStyle(Palette.quiet).lineLimit(1).help(detail) }
             Spacer(minLength: 4)
-            buttons
+            // When room is short the name gives way, not the buttons.
+            buttons.layoutPriority(1)
         }
         .controlSize(.small)
         .padding(.horizontal, 8)
@@ -76,9 +81,10 @@ struct EmptyPane: View {
         VStack(spacing: 6) {
             Text(emoji).font(.system(size: 40)).accessibilityHidden(true)
             Text(title).font(.headline)
-            Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            if !text.isEmpty { Text(text).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true) }
         }
-        .padding(24)
+        .multilineTextAlignment(.center)
+        .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -89,8 +95,9 @@ struct ProblemBar: View {
 
     var body: some View {
         if let text {
-            Label(text, systemImage: "exclamationmark.triangle")
+            Label(text, systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(Palette.problem).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(8)
         }
     }
@@ -105,20 +112,14 @@ struct TextPane<Actions: View, Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                actions
-            }
-            .controlSize(.small)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            Divider()
+            PaneHeader(title: title) { actions }
+            Palette.line.frame(height: 1)
             content
-            Divider()
+            Palette.line.frame(height: 1)
             TextCounts(text: text)
         }
-        .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
+        .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
+        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line) }
     }
 }
 
@@ -128,8 +129,8 @@ struct TextCounts: View {
     var body: some View {
         // Characters are code points, as on the website, so invisible ones are counted too.
         Text("\(text.unicodeScalars.count) characters   \(text.utf8.count) bytes   \(text.split(whereSeparator: \.isWhitespace).count) words")
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            .font(.system(size: 11)).monospacedDigit().foregroundStyle(Palette.quiet).lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10).padding(.vertical, 5)
+            .padding(.horizontal, 8).frame(height: 22)
     }
 }

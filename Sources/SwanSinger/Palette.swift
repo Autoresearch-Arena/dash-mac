@@ -18,6 +18,8 @@ enum Palette {
     /// Real tokens and trained tags on the Tags screen.
     static let token = pair(0x7E22CE, 0xC084FC)
     static let trained = pair(0x1D4ED8, 0x60A5FA)
+    /// Text that matters less, such as counts. The system's own grey is too faint on these backgrounds.
+    static let quiet = pair(0x55616A, 0xA3AFB7)
     static let panel = pair(0xFFFFFF, 0x1B2125)
     static let ground = pair(0xF3F5F6, 0x14191C)
     static let chip = pair(0xE6EAEC, 0x283036)
