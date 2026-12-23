@@ -132,6 +132,15 @@ extension ArenaModel {
         for _ in 0..<20 where page.view.window == nil || page.view.visibleRect.isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
+    /// Scrolls to the box of a past text, if there is something in it. False when it is empty or not on the page.
+    func show(_ field: NamedText, of past: PastInHand) -> Bool {
+        guard let form, let challenge, let open = formScenario, challenge.slug == past.challenge, let spot = field.spot,
+              PastAttempt(summary: past.summary, challenge: past.challenge).isAt(open, of: challenge),
+              let box = form.box(for: spot, in: open), !text(box).isEmpty else { return false }
+        (scenarioID, tab, jump) = (open.id, .write, box.id)
+        return true
+    }
+
     /// Puts texts back in the boxes they came from, all or none. Returns a sentence when that is not possible.
     func putBack(_ texts: [(origin: Origin, text: String)]) -> String? {
         var found: [(box: FormField, text: String)] = []

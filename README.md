@@ -57,7 +57,7 @@ scripts/build-app.sh --install
 
 1. Press Past on a screen, or Shift-Command-O (Past Submissions, in the File menu). Your newest attempt at the scenario you have open is already picked, so Return brings it in.
 2. It arrives laid out for that screen: plain text for Transform and Scripts, blocks for Tags, a prompt or a step for Tape, the whole story for Chat, a dated entry for Notes, and every box for the Arena.
-3. A strip shows which attempt you are working from. Click another of its fields to work on that one. It follows you from screen to screen until you close it.
+3. A strip shows which attempt you are working from. Click another of its fields to work on that one; your changes to the first stay with the attempt. In the Arena a click shows the field's box, and fills it only if it is empty. The strip follows you from screen to screen until you close it.
 4. On Transform, Put Every Box Back runs the chain on each field you tick and returns them all to the Arena's boxes, ready for you to launch.
 5. "Pull in my newest by itself" is off at first. When it is on, a screen that is empty, or still holds what was pulled in last, takes your newest attempt as soon as the app has read it. Text you typed is never replaced.
 6. The list joins two sources: attempts the app has read from the Arena, which it keeps from now on, and results you have saved yourself (see Results).

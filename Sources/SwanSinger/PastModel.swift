@@ -185,7 +185,9 @@ final class PastModel {
         hand.field = field
         inHand = hand
         switch screen {
-        case .arena: desk?.putBack([(field, field.text)], of: hand)
+        case .arena:
+            // A box with a text in it is only shown. Filling it again would undo what you or a chain changed there.
+            if desk?.arena.show(field, of: hand) != true { desk?.putBack([(field, field.text)], of: hand) }
         case .transform, .scripts, .tape:
             // Pressing the chip of what is there already must not undo your changes to it.
             if heldField(on: screen)?.id == field.id, box(of: screen)?.isEmpty == false { return }
