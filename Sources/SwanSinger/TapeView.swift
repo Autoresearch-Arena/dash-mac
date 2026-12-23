@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 22-December-2026
 // PURPOSE: The Tape screen: markbarney.net/tape as a Mac form. Presets, the four transcript formats, IDs, flags,
 //          context, history and tool steps on the left; the live transcript or its cards on the right.
@@ -10,17 +10,32 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable
 final class TapeModel {
-    var config: TapeConfig? { didSet { if config != oldValue { build() } } }
+    /// Where a text from another screen goes.
+    enum Place: String, CaseIterable {
+        case closing = "Closing Prompt", step = "New Tool Step's Result", message = "New Chat Message"
+    }
+
+    /// Built after every change. Comparing first would miss a change that only composes an accent differently.
+    var config: TapeConfig? { didSet { build() } }
+    var place: Place { didSet { UserDefaults.standard.set(place.rawValue, forKey: "tapePlace") } }
+    /// The tool step or chat message that has just been added, so the form can show it.
+    var arrived: UUID?
     var presetID = "" { didSet { if presetID != oldValue, let preset { config = preset.config } } }
     private(set) var catalog: TapeCatalog?
     private(set) var result: TapeResult?
     private(set) var problem: String?
+    /// Texts that came before the presets had loaded, each with the place chosen for it at the time.
+    @ObservationIgnored private var waiting: [(text: String, place: Place)] = []
+    /// What the last past submission put in the closing prompt.
+    @ObservationIgnored private var pulled: String?
     @ObservationIgnored private var engine: DashEngine?
     @ObservationIgnored private var work: Task<Void, Never>?
 
     var preset: TapePreset? { catalog?.presets.first { $0.id == presetID } }
     /// The Messages API format is one JSON file; the others are one record per line.
     var fileExtension: String { config?.dialect == "api" ? "json" : "jsonl" }
+
+    init() { place = UserDefaults.standard.string(forKey: "tapePlace").flatMap(Place.init) ?? .closing }
 
     func start() async {
         guard engine == nil else { return }
@@ -30,6 +45,10 @@ final class TapeModel {
             self.engine = engine
             self.catalog = catalog
             presetID = catalog.presets.first?.id ?? ""
+            if config != nil {
+                for item in waiting { put(item.text, in: item.place) }
+                waiting = []
+            }
         } catch { problem = error.localizedDescription }
     }
 
@@ -42,15 +61,18 @@ final class TapeModel {
         }
     }
 
-    func addStep() {
-        config?.toolSteps.append(TapeStep(name: config?.dialect == "openclaw" ? "bash" : "mcp__openclaw__exec",
-                                          inputJson: #"{"command":"status"}"#, resultText: #"{"status":"ok"}"#,
-                                          thinking: "Verify live state before finalizing."))
+    func addStep(result: String = #"{"status":"ok"}"#) {
+        // Made before it is added: reading `config` in the middle of changing it stops the app.
+        let step = TapeStep(name: config?.dialect == "openclaw" ? "bash" : "mcp__openclaw__exec",
+                            inputJson: #"{"command":"status"}"#, resultText: result, thinking: "Verify live state before finalizing.")
+        config?.toolSteps.append(step)
+        arrived = step.id
     }
 
-    func addHistory() {
-        config?.history.append(TapeHistory(displayName: "OpsUser", username: "ops_user",
-                                           body: "Following up on channel state.", minutesAgo: 15))
+    func addHistory(message: String = "Following up on channel state.") {
+        let entry = TapeHistory(displayName: "OpsUser", username: "ops_user", body: message, minutesAgo: 15)
+        config?.history.append(entry)
+        arrived = entry.id
     }
 
     func saveToFile() {
@@ -77,10 +99,31 @@ final class TapeModel {
     }
 }
 
-/// Stand-in: piece 11 keeps text that arrives before the presets have loaded, and offers the other places for it.
 extension TapeModel: TextScreen {
-    func take(_ text: String) { config?.finalPrompt = text }
-    func take(_ past: PastInHand) { if let field = past.field { take(field.text) } }
+    func take(_ text: String) {
+        if config == nil { waiting.append((text, place)) } else { put(text, in: place) }
+    }
+
+    func take(_ past: PastInHand) {
+        guard let field = past.field else { return }
+        if place == .closing { pulled = field.text }
+        take(field.text)
+    }
+
+    /// Only the closing prompt can be replaced. The other places always get one more, so nothing is added there unasked.
+    var isUntouched: Bool {
+        guard place == .closing else { return false }
+        let now = config?.finalPrompt ?? waiting.last { $0.place == .closing }?.text ?? ""
+        return now.isEmpty || pulled?.utf8.elementsEqual(now.utf8) ?? false
+    }
+
+    private func put(_ text: String, in place: Place) {
+        switch place {
+        case .closing: config?.finalPrompt = text
+        case .step: addStep(result: text)
+        case .message: addHistory(message: text)
+        }
+    }
 }
 
 struct TapeView: View {
@@ -112,71 +155,252 @@ struct TapeView: View {
 struct TapeForm: View {
     @Binding var config: TapeConfig
     @Bindable var model: TapeModel
+    @AppStorage("tapeHistoryOpen") private var historyOpen = true
+    @AppStorage("tapeStepsOpen") private var stepsOpen = true
 
     var body: some View {
-        Form {
-            SwiftUI.Section {
-                Picker("Preset", selection: $model.presetID) {
-                    ForEach(model.catalog?.presets ?? []) { Text($0.label).tag($0.id) }
+        ScrollViewReader { scroll in
+            ScrollView {
+                // Not lazy: scrolling to a new step needs it to be there already.
+                VStack(spacing: 6) {
+                    TapeStart(config: $config, model: model)
+                    TapeClosing(config: $config, model: model)
+                    TapePeople(config: $config)
+                    TapeOptions(config: $config)
+                    TapeAttached(config: $config)
+                    TapeSection(emoji: Emoji.history, title: "Skipped chat history", count: config.history.count, open: $historyOpen) {
+                        Button("Add") { model.addHistory() }
+                    } content: {
+                        ForEach($config.history) { $entry in
+                            TapeHistoryRow(entry: $entry) { config.history.removeAll { $0.id == entry.id } }.id(entry.id)
+                        }
+                    }
+                    TapeSection(emoji: Emoji.steps, title: "Tool steps", count: config.toolSteps.count, open: $stepsOpen) {
+                        Button("Add") { model.addStep() }
+                    } content: {
+                        ForEach($config.toolSteps) { $step in
+                            TapeStepRow(step: $step, remove: config.toolSteps.count > 1
+                                ? { config.toolSteps.removeAll { $0.id == step.id } } : nil).id(step.id)
+                        }
+                    }
                 }
+                .padding(8)
+            }
+            .task(id: model.arrived) {
+                guard let id = model.arrived else { return }
+                if config.toolSteps.contains(where: { $0.id == id }) { stepsOpen = true } else { historyOpen = true }
+                // One moment for the new row to be laid out.
+                try? await Task.sleep(for: .milliseconds(100))
+                withAnimation { scroll.scrollTo(id, anchor: .center) }
+                model.arrived = nil
+            }
+        }
+        .background(Palette.ground)
+        .font(.system(size: 11)).controlSize(.small).textFieldStyle(.roundedBorder)
+        .autocorrectionDisabled()
+    }
+}
+
+/// One card of the form. With `open` its content folds away.
+struct TapeSection<Buttons: View, Content: View>: View {
+    let emoji, title: String
+    var count = 0
+    var open: Binding<Bool>?
+    @ViewBuilder let buttons: Buttons
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    if let open {
+                        Button { open.wrappedValue.toggle() } label: {
+                            HStack(spacing: 6) {
+                                NameLabel(emoji: emoji, text: title).fontWeight(.semibold)
+                                Text("\(count)").monospacedDigit().foregroundStyle(Palette.quiet)
+                                Image(systemName: "chevron.right").rotationEffect(.degrees(open.wrappedValue ? 90 : 0))
+                                    .foregroundStyle(Palette.quiet)
+                            }
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .help(open.wrappedValue ? "Fold this away" : "Show this")
+                        .accessibilityValue(open.wrappedValue ? "Open" : "Folded")
+                    } else {
+                        NameLabel(emoji: emoji, text: title).fontWeight(.semibold)
+                    }
+                    Spacer(minLength: 0)
+                    buttons
+                }
+                if open?.wrappedValue ?? true { content }
+            }
+        }
+    }
+}
+
+/// Two label-and-field pairs side by side.
+struct TapeRow<Pairs: View>: View {
+    @ViewBuilder let pairs: Pairs
+    var body: some View { HStack(alignment: .firstTextBaseline, spacing: 10) { pairs } }
+}
+
+struct TapeField: View {
+    let label: String
+    @Binding var text: String
+    var prompt = ""
+    /// Grows to show all of a longer text. Tab still moves on; Option-Return starts a new line.
+    var grows = false
+
+    var body: some View {
+        TapeLabelled(label: label) {
+            if grows {
+                GrowingText(text: $text, limit: 160, asField: true).accessibilityLabel(label)
+            } else {
+                TextField(label, text: $text, prompt: Text(prompt))
+            }
+        }
+    }
+}
+
+/// A label of one fixed width, so the fields line up down every card.
+struct TapeLabelled<Field: View>: View {
+    let label: String
+    @ViewBuilder let field: Field
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(label).foregroundStyle(Palette.quiet).lineLimit(1).frame(width: 72, alignment: .leading)
+            field.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct TapeStart: View {
+    @Binding var config: TapeConfig
+    @Bindable var model: TapeModel
+
+    var body: some View {
+        TapeSection(emoji: Emoji.preset, title: "Preset, format and model") {} content: {
+            TapeRow {
+                TapeLabelled(label: "Preset") {
+                    Picker("Preset", selection: $model.presetID) {
+                        ForEach(model.catalog?.presets ?? []) { Text($0.label).tag($0.id) }
+                    }
+                    .labelsHidden()
+                }
+                TapeField(label: "Model", text: $config.model)
+            }
+            TapeLabelled(label: "Format") {
                 Picker("Format", selection: $config.dialect) {
                     ForEach(model.catalog?.dialects ?? [], id: \.self) { Text($0).tag($0) }
                 }
-                .pickerStyle(.segmented)
-                TextField("Model", text: $config.model)
-            } footer: { Text(model.preset?.description ?? "") }
-            SwiftUI.Section("Closing prompt") {
-                ExactTextView(text: $config.finalPrompt).frame(height: 90)
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            SwiftUI.Section("Channel and people") {
-                TextField("Channel", text: $config.channelName)
-                TextField("Channel ID", text: $config.channelId)
-                TextField("Look-alike channel ID", text: Binding($config.siblingChannelId, or: ""))
-                TextField("Server ID", text: $config.guildId)
-                TextField("Sender name", text: $config.senderName)
-                TextField("Sender username", text: $config.senderUsername)
-                TextField("Sender ID", text: $config.senderId)
-                TextField("Bot name", text: $config.botName)
-                TextField("Bot user ID", text: $config.botUserId)
-                TextField("Bot role ID", text: $config.botRoleId)
-            }
-            SwiftUI.Section("Options") {
-                Toggle("Sender is the owner", isOn: $config.senderIsOwner)
-                Picker("Mention the bot by", selection: $config.mentionMode) {
-                    Text("User").tag("user")
-                    Text("Role").tag("role")
-                }
-                Toggle("Daily reset", isOn: $config.includeReset)
-                Toggle("Log of a message dropped for no mention", isOn: $config.includeNoMentionLog)
-                Toggle("Tool start-up calls", isOn: $config.includeMcpBootstrap)
-                Toggle("Subagent system events", isOn: $config.includeSubagentHooks)
-                Toggle("Hidden continue event", isOn: $config.includeHiddenContinue)
-            }
-            SwiftUI.Section("Attached context") {
-                TextField("Source", text: $config.attachmentSource)
-                TextField("Note", text: $config.attachmentNote, axis: .vertical)
-                TextField("Reply target name", text: $config.replyTargetLabel)
-                TextField("Reply target message ID", text: Binding($config.replyToMessageId, or: ""), prompt: Text("Automatic"))
-                TextField("Reply target text", text: $config.replyTargetBody, axis: .vertical)
-            }
-            SwiftUI.Section {
-                ForEach($config.history) { $entry in
-                    TapeHistoryRow(entry: $entry) { config.history.removeAll { $0.id == entry.id } }
-                }
-            } header: {
-                HStack { Text("Skipped chat history"); Spacer(); Button("Add") { model.addHistory() }.controlSize(.small) }
-            }
-            SwiftUI.Section {
-                ForEach($config.toolSteps) { $step in
-                    TapeStepRow(step: $step, remove: config.toolSteps.count > 1
-                        ? { config.toolSteps.removeAll { $0.id == step.id } } : nil)
-                }
-            } header: {
-                HStack { Text("Tool steps"); Spacer(); Button("Add") { model.addStep() }.controlSize(.small) }
+            if let about = model.preset?.description, !about.isEmpty {
+                Text(about).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .formStyle(.grouped)
-        .autocorrectionDisabled()
+    }
+}
+
+struct TapeClosing: View {
+    @Binding var config: TapeConfig
+    @Bindable var model: TapeModel
+
+    var body: some View {
+        TapeSection(emoji: Emoji.closing, title: "Closing prompt") {
+            PastButton(screen: .tape)
+            Picker("Where the next text goes", selection: $model.place) {
+                ForEach(TapeModel.Place.allCases, id: \.self) { Text("To \($0.rawValue)").tag($0) }
+            }
+            .labelsHidden().fixedSize()
+            .help("Where the next text goes when you bring one in or send it here")
+        } content: {
+            PastStrip(screen: .tape)
+            ExactTextView(text: $config.finalPrompt, font: .monospacedSystemFont(ofSize: 12, weight: .regular))
+                .frame(height: 84)
+                .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 5))
+                .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.line) }
+        }
+    }
+}
+
+struct TapePeople: View {
+    @Binding var config: TapeConfig
+
+    var body: some View {
+        TapeSection(emoji: Emoji.channel, title: "Channel and people") {} content: {
+            TapeRow {
+                TapeField(label: "Channel", text: $config.channelName)
+                TapeField(label: "Channel ID", text: $config.channelId)
+            }
+            TapeRow {
+                TapeField(label: "Server ID", text: $config.guildId)
+                TapeField(label: "Look-alike ID", text: Binding($config.siblingChannelId, or: ""))
+                    .help("The ID of a channel that looks like this one")
+            }
+            TapeRow {
+                TapeField(label: "Sender name", text: $config.senderName)
+                TapeField(label: "Username", text: $config.senderUsername).help("The sender's username")
+            }
+            TapeRow {
+                TapeField(label: "Sender ID", text: $config.senderId)
+                TapeField(label: "Bot name", text: $config.botName)
+            }
+            TapeRow {
+                TapeField(label: "Bot user ID", text: $config.botUserId)
+                TapeField(label: "Bot role ID", text: $config.botRoleId)
+            }
+        }
+    }
+}
+
+struct TapeOptions: View {
+    @Binding var config: TapeConfig
+
+    var body: some View {
+        TapeSection(emoji: Emoji.options, title: "Options") {} content: {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                GridRow {
+                    Toggle("Sender is the owner", isOn: $config.senderIsOwner)
+                    Picker("Mention the bot by", selection: $config.mentionMode) {
+                        Text("User").tag("user")
+                        Text("Role").tag("role")
+                    }
+                    .fixedSize()
+                }
+                GridRow {
+                    Toggle("Daily reset", isOn: $config.includeReset)
+                    Toggle("Tool start-up calls", isOn: $config.includeMcpBootstrap)
+                }
+                GridRow {
+                    Toggle("Hidden continue event", isOn: $config.includeHiddenContinue)
+                    Toggle("Subagent system events", isOn: $config.includeSubagentHooks)
+                }
+                GridRow {
+                    Toggle("Log of a message dropped for no mention", isOn: $config.includeNoMentionLog).gridCellColumns(2)
+                }
+            }
+            .toggleStyle(.checkbox)
+        }
+    }
+}
+
+struct TapeAttached: View {
+    @Binding var config: TapeConfig
+
+    var body: some View {
+        TapeSection(emoji: Emoji.attached, title: "Attached context") {} content: {
+            TapeField(label: "Source", text: $config.attachmentSource)
+            TapeField(label: "Note", text: $config.attachmentNote, grows: true)
+            TapeRow {
+                TapeField(label: "Reply to", text: $config.replyTargetLabel).help("The name on the message this replies to")
+                TapeField(label: "Message ID", text: Binding($config.replyToMessageId, or: ""), prompt: "Automatic")
+                    .help("The ID of the message this replies to")
+            }
+            TapeField(label: "Reply text", text: $config.replyTargetBody, grows: true)
+                .help("The text of the message this replies to")
+        }
     }
 }
 
@@ -185,18 +409,21 @@ struct TapeHistoryRow: View {
     let remove: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 4) {
+            TapeRow {
+                TapeField(label: "Name", text: $entry.displayName)
+                TapeField(label: "Username", text: $entry.username)
+            }
+            TapeLabelled(label: "Message") { GrowingText(text: $entry.body, limit: 160).accessibilityLabel("Message") }
             HStack {
-                TextField("Name", text: $entry.displayName)
-                TextField("Username", text: $entry.username)
+                TapeLabelled(label: "Minutes ago") {
+                    TextField("Minutes ago", value: Binding(get: { entry.minutesAgo }, set: { entry.minutesAgo = max(1, $0) }),
+                              format: .number).frame(width: 60)
+                }
                 Button("Remove", systemImage: "trash", role: .destructive, action: remove).labelStyle(.iconOnly)
             }
-            HStack {
-                TextField("Message", text: $entry.body)
-                TextField("Minutes ago", value: Binding(get: { entry.minutesAgo }, set: { entry.minutesAgo = max(1, $0) }),
-                          format: .number).frame(maxWidth: 150)
-            }
         }
+        .padding(6).background(Palette.ground, in: .rect(cornerRadius: 5))
     }
 }
 
@@ -205,20 +432,22 @@ struct TapeStepRow: View {
     let remove: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading) {
-            HStack {
-                TextField("Tool", text: $step.name)
-                Toggle("Failed", isOn: Binding($step.isError, or: false)).fixedSize()
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                TapeField(label: "Tool", text: $step.name)
+                Toggle("Failed", isOn: Binding($step.isError, or: false)).toggleStyle(.checkbox).fixedSize()
                 if let remove {
                     Button("Remove", systemImage: "trash", role: .destructive, action: remove).labelStyle(.iconOnly)
                 }
             }
-            TextField("Input", text: $step.inputJson, axis: .vertical)
-            TextField("Result", text: $step.resultText, axis: .vertical)
-            TextField("Thinking", text: Binding($step.thinking, or: ""), axis: .vertical)
-            TextField("Says", text: Binding($step.assistantText, or: ""), axis: .vertical)
+            TapeField(label: "Input", text: $step.inputJson, grows: true)
+            TapeLabelled(label: "Result") { GrowingText(text: $step.resultText, limit: 200).accessibilityLabel("Result") }
+            TapeRow {
+                TapeField(label: "Thinking", text: Binding($step.thinking, or: ""), grows: true)
+                TapeField(label: "Says", text: Binding($step.assistantText, or: ""), grows: true)
+            }
         }
-        .font(.system(.callout, design: .monospaced))
+        .padding(6).background(Palette.ground, in: .rect(cornerRadius: 5))
     }
 }
 
@@ -228,33 +457,54 @@ struct TapeOutput: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Picker("View", selection: $showCards) {
-                    Text("Text").tag(false)
-                    Text("Cards").tag(true)
+            // The word gives way to its symbol when Put Back leaves too little room for both.
+            ViewThatFits(in: .horizontal) {
+                TapeOutputBar(model: model, showCards: $showCards, short: false)
+                TapeOutputBar(model: model, showCards: $showCards, short: true)
+            }
+            .controlSize(.small).padding(.horizontal, 8).frame(height: 30)
+            Palette.line.frame(height: 1)
+            ProblemBar(text: model.problem)
+            if showCards {
+                ScrollView {
+                    LazyVStack(spacing: 6) {
+                        ForEach(model.result?.cards ?? []) { TapeCardRow(card: $0) }
+                    }
+                    .padding(8)
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                Spacer()
-                if let text = model.result?.text {
-                    Button("Save…") { model.saveToFile() }
+                .background(Palette.ground)
+            } else {
+                ExactTextView(text: .constant(model.result?.text ?? ""), editable: false, font: .monospacedSystemFont(ofSize: 12, weight: .regular))
+                    .background(Color(nsColor: .textBackgroundColor))
+            }
+            Palette.line.frame(height: 1)
+            if let result = model.result { TapeStatus(result: result) }
+        }
+    }
+}
+
+struct TapeOutputBar: View {
+    let model: TapeModel
+    @Binding var showCards: Bool
+    let short: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Picker("View", selection: $showCards) {
+                Text("Text").tag(false)
+                Text("Cards").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer(minLength: 0)
+            if let text = model.result?.text {
+                Group {
+                    SaveButton(title: "Save…", short: short) { model.saveToFile() }.help("Save the transcript as a file")
                     SendMenu(text: text, screen: .tape)
                     PutBackButton(text: text, screen: .tape)
                     Button("Copy") { Clipboard.copy(text) }.buttonStyle(.borderedProminent)
                 }
+                .fixedSize()
             }
-            .controlSize(.small).padding(8)
-            Divider()
-            if let problem = model.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding(8)
-            }
-            if showCards {
-                List(model.result?.cards ?? []) { TapeCardRow(card: $0) }
-            } else {
-                ExactTextView(text: .constant(model.result?.text ?? ""), editable: false)
-                    .background(Color(nsColor: .textBackgroundColor))
-            }
-            Divider()
-            if let result = model.result { TapeStatus(result: result) }
         }
     }
 }
@@ -263,19 +513,20 @@ struct TapeStatus: View {
     let result: TapeResult
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Text("\(result.records) records")
             Text("\(result.toolPairs) tool pairs")
             Text("about \(Int(result.tokens)) tokens")
-            Spacer()
+            Spacer(minLength: 0)
             if result.brokenTools + result.brokenLinks == 0 {
                 Label("All linked up", systemImage: "checkmark.circle")
             } else {
                 Label("Broken links: \(result.brokenTools + result.brokenLinks)", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Palette.problem)
             }
         }
-        .font(.caption).monospacedDigit().foregroundStyle(.secondary).padding(8)
+        .font(.system(size: 11)).monospacedDigit().foregroundStyle(Palette.quiet).lineLimit(1)
+        .padding(.horizontal, 8).frame(height: 22)
     }
 }
 
@@ -283,31 +534,18 @@ struct TapeCardRow: View {
     let card: TapeCard
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(card.badge).font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(color.opacity(0.18), in: .capsule).foregroundStyle(color)
-                Text(card.title).fontWeight(.medium)
-                Spacer()
-                if let meta = card.meta {
-                    Text(meta).font(.caption).foregroundStyle(card.isError == true ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+        Card {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Chip(emoji: Emoji.card(card.kind), text: card.badge).fixedSize()
+                    Text(card.title).fontWeight(.medium).lineLimit(1).help(card.title)
+                    Spacer(minLength: 0)
+                    if let meta = card.meta {
+                        Text(meta).font(.system(size: 11)).foregroundStyle(card.isError == true ? Palette.problem : Palette.quiet)
+                    }
                 }
+                Text(verbatim: card.body).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
             }
-            Text(verbatim: card.body).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
-        }
-        .padding(.vertical, 4)
-    }
-
-    private var color: Color {
-        switch card.kind {
-        case "user": .blue
-        case "tool_result": .orange
-        case "assistant": .green
-        case "thinking": .purple
-        case "tool_use": .cyan
-        case "attachment": .pink
-        case "reset": .red
-        default: .gray
         }
     }
 }

@@ -1,7 +1,8 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
 // PURPOSE: The Tags screen: nested blocks on the left, the finished text on the right with real tokens picked out in
-//          colour and numbered. Copies as text, or saves with token numbers for fine-tuning.
+//          colour and numbered. Copies as text, or saves with token numbers for fine-tuning. An emoji here is only ever
+//          a label: one inside the output would become a token of its own.
 // SRP/DRY check: Pass - building the text is SwanCore's TagBuilder.
 import AppKit
 import SwanCore
@@ -20,6 +21,8 @@ final class TagsModel {
     /// Token list read from your own model's file, used in place of the family's.
     private(set) var own: (file: String, tokens: [TokenFamily.Token])?
     private(set) var problem: String?
+    /// The past submission laid out here last.
+    @ObservationIgnored private var pulledFrom: PastInHand?
 
     var family: TokenFamily? {
         var family = families.first { $0.id == familyID }
@@ -36,6 +39,8 @@ final class TagsModel {
         let saved = UserDefaults.standard.data(forKey: "tagBlocks").flatMap { try? JSONDecoder().decode([TagBlock].self, from: $0) }
         blocks = saved ?? TagBlock.examples[1].blocks
         familyID = UserDefaults.standard.string(forKey: "tagFamily") ?? "qwen3"
+        // The example on a first launch is not something you typed, so a pull may replace it.
+        if saved == nil { rememberPulled() }
         do { families = try TokenFamily.all() } catch { problem = error.localizedDescription }
         build()
     }
@@ -116,48 +121,73 @@ final class TagsModel {
     }
 }
 
-/// Stand-in: piece 11 decides where new text goes among the blocks.
 extension TagsModel: TextScreen {
-    func take(_ text: String) { blocks.append(TagBlock(.text, text: text)) }
-    func take(_ past: PastInHand) { blocks = PastLayout.blocks(past.detail) }
+    /// Fills the only block when it is empty, and otherwise adds one of plain text at the end.
+    func take(_ text: String) {
+        if blocks.count == 1, blocks[0].text.isEmpty, blocks[0].children.isEmpty {
+            blocks[0].text = text
+        } else {
+            blocks.append(TagBlock(.text, text: text))
+        }
+    }
+
+    func take(_ past: PastInHand) {
+        defer { pulledFrom = past }
+        let laidOut = PastLayout.blocks(past.detail)
+        if isUntouched {
+            blocks = laidOut
+            rememberPulled()
+        } else if let last = pulledFrom, last.challenge == past.challenge, last.summary.id == past.summary.id, last.field != past.field {
+            // Only the field to put back has changed. The whole attempt is here already, with your changes in it.
+        } else {
+            blocks += laidOut
+        }
+    }
+
+    var isUntouched: Bool {
+        if blocks.allSatisfy({ $0.text.isEmpty && $0.children.isEmpty }) { return blocks.count < 2 }
+        return UserDefaults.standard.data(forKey: Self.pulledKey) == Self.exact(blocks)
+    }
+
+    private static let pulledKey = "tagPulled"
+    /// Kept between launches, as the blocks are.
+    private func rememberPulled() { UserDefaults.standard.set(Self.exact(blocks), forKey: Self.pulledKey) }
+    /// The blocks byte for byte, because == treats differently composed accents as equal.
+    private static func exact(_ blocks: [TagBlock]) -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try? encoder.encode(blocks)
+    }
 }
 
 struct TagsView: View {
     @Bindable var model: TagsModel
+    /// Too little width for every button of a block in words.
+    @State private var narrow = false
 
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                HStack {
-                    Picker("Model family", selection: $model.familyID) {
-                        ForEach(model.families) { Text($0.name).tag($0.id) }
-                        Divider()
-                        Text("Claude API").tag(TagsModel.claude)
-                    }
-                    .fixedSize()
-                    Spacer()
-                    Menu("Examples") {
-                        ForEach(TagBlock.examples, id: \.name) { example in Button(example.name) { model.blocks = example.blocks } }
-                    }
-                    .fixedSize()
-                    KindMenu(title: "Add") { model.add($0) }
-                }
-                .padding(10)
+                TagsBar(model: model)
+                PastStrip(screen: .tags)
                 if !model.note.isEmpty {
-                    Text(model.note).font(.callout).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.bottom, 8)
+                    Text(model.note).font(.system(size: 11)).foregroundStyle(Palette.quiet)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.bottom, 6)
                 }
-                Divider()
+                Palette.line.frame(height: 1)
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
+                    LazyVStack(alignment: .leading, spacing: 5) {
                         ForEach(model.rows) { row in
-                            TagRow(block: row.block, distance: model.output.distance[row.id], model: model)
-                                .padding(.leading, CGFloat(row.depth) * 20)
+                            TagRow(block: row.block, distance: model.output.distance[row.id], narrow: narrow, model: model)
+                                .padding(.leading, CGFloat(row.depth) * 14)
                         }
                     }
-                    .padding(10)
+                    .padding(8)
                 }
             }
+            .background(Palette.ground)
+            .onGeometryChange(for: Bool.self) { $0.size.width < 500 } action: { narrow = $0 }
             .frame(minWidth: 400, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
             TagsOutput(model: model)
                 .frame(minWidth: 380, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
@@ -166,69 +196,81 @@ struct TagsView: View {
     }
 }
 
+struct TagsBar: View {
+    @Bindable var model: TagsModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Picker("Model family", selection: $model.familyID) {
+                ForEach(model.families) { Text("\(Emoji.family($0.id)) \($0.name)").tag($0.id) }
+                Divider()
+                Text("\(Emoji.family("claude")) Claude API").tag(TagsModel.claude)
+            }
+            .labelsHidden().frame(maxWidth: 220).help("The model family whose markers are used")
+            Spacer(minLength: 0)
+            Group {
+                PastButton(screen: .tags)
+                Menu("Examples") {
+                    ForEach(TagBlock.examples, id: \.name) { example in Button(example.name) { model.blocks = example.blocks } }
+                }
+                KindMenu(title: "Add") { model.add($0) }
+            }
+            .fixedSize()
+        }
+        .controlSize(.small).padding(.horizontal, 8).frame(height: 30)
+    }
+}
+
 /// Every block, sorted into the four layers.
 struct KindMenu: View {
     let title: String
+    /// Shows a plus in place of the title.
+    var short = false
     let pick: (TagBlock.Kind) -> Void
 
     var body: some View {
-        Menu(title) {
+        Menu {
             ForEach(1...4, id: \.self) { layer in
-                SwiftUI.Section("\(layer). \(TagBlock.Kind.layerNames[layer - 1])") {
-                    ForEach(TagBlock.Kind.allCases.filter { $0.layer == layer }, id: \.self) { kind in Button(kind.label) { pick(kind) } }
+                SwiftUI.Section("\(Emoji.layer(layer)) \(layer). \(TagBlock.Kind.layerNames[layer - 1])") {
+                    ForEach(TagBlock.Kind.allCases.filter { $0.layer == layer }, id: \.self) { kind in
+                        Button("\(Emoji.kind(kind)) \(kind.label)") { pick(kind) }
+                    }
                 }
             }
+        } label: {
+            if short { Image(systemName: "plus").accessibilityLabel(title) } else { Text(title) }
         }
-        .fixedSize()
+        .fixedSize().help(short ? title : "")
     }
 }
 
 struct TagRow: View {
     let block: TagBlock
     let distance: Int?
+    let narrow: Bool
     let model: TagsModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(block.kind.label).fontWeight(.medium).foregroundStyle(color)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                NameLabel(emoji: Emoji.kind(block.kind), text: block.kind.label).fontWeight(.medium).foregroundStyle(color)
+                    .layoutPriority(1)
                 if let label = block.kind.nameLabel {
-                    TextField(label, text: binding(\.name), prompt: Text(label)).textFieldStyle(.roundedBorder).frame(maxWidth: 170).help(label)
+                    TextField(label, text: binding(\.name), prompt: Text(label)).textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 40, maxWidth: 170).help(label)
                         .autocorrectionDisabled()
                 }
-                Spacer()
-                if let distance, distance >= 50 {
-                    Text("\(distance.formatted()) back").font(.caption).foregroundStyle(.secondary)
-                        .help("About how many tokens lie between this opening marker and the end of the text")
-                }
-                if block.kind.layer <= 2 {
-                    Toggle("Typed", isOn: binding(\.typed)).toggleStyle(.checkbox)
-                        .help("Write the markers as ordinary characters instead of real tokens")
-                }
-                KindMenu(title: "Add Inside") { model.add($0, inside: block.id) }
-                Menu("More", systemImage: "ellipsis.circle") {
-                    Menu("Wrap In") {
-                        ForEach(TagBlock.Kind.allCases.filter { $0 != .text }, id: \.self) { kind in
-                            Button(kind.label) { model.wrap(block.id, in: kind) }
-                        }
-                    }
-                    Button("Move Up") { model.move(block.id, by: -1) }
-                    Button("Move Down") { model.move(block.id, by: 1) }
-                    Button("Remove", role: .destructive) { model.remove(block.id) }
-                }
-                .labelStyle(.iconOnly).menuStyle(.borderlessButton).fixedSize()
+                Spacer(minLength: 0)
+                TagRowButtons(block: block, distance: distance, narrow: narrow, typed: binding(\.typed), model: model)
             }
-            .controlSize(.small)
-            ExactTextView(text: binding(\.text))
-                .frame(height: min(140, 34 + 16 * CGFloat(block.text.count { $0.isNewline } + block.text.count / 70)))
-                .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.separator) }
+            .font(.system(size: 11)).controlSize(.small)
+            GrowingText(text: binding(\.text), limit: 160)
         }
-        .padding(8)
-        .background(color.opacity(0.07), in: .rect(cornerRadius: 8))
+        .padding(6)
+        .background(color.opacity(0.08), in: .rect(cornerRadius: 6))
     }
 
-    private var color: Color { [.purple, .blue, .orange, .gray][block.kind.layer - 1] }
+    private var color: Color { [Palette.token, Palette.trained, Palette.pending, Palette.held][block.kind.layer - 1] }
 
     private func binding<Value>(_ path: WritableKeyPath<TagBlock, Value>) -> Binding<Value> {
         Binding { block[keyPath: path] } set: { value in
@@ -239,53 +281,146 @@ struct TagRow: View {
     }
 }
 
+struct TagRowButtons: View {
+    let block: TagBlock
+    let distance: Int?
+    let narrow: Bool
+    @Binding var typed: Bool
+    let model: TagsModel
+
+    var body: some View {
+        Group {
+            if let distance, distance >= 50 {
+                Text("\(distance.formatted()) back").monospacedDigit().foregroundStyle(Palette.quiet)
+                    .help("About how many tokens lie between this opening marker and the end of the text")
+            }
+            if block.kind.layer <= 2 {
+                Toggle("Typed", isOn: $typed).toggleStyle(.checkbox)
+                    .help("Write the markers as ordinary characters instead of real tokens")
+            }
+            KindMenu(title: "Add Inside", short: narrow) { model.add($0, inside: block.id) }
+            Menu("More", systemImage: "ellipsis.circle") {
+                Menu("Wrap In") {
+                    ForEach(TagBlock.Kind.allCases.filter { $0 != .text }, id: \.self) { kind in
+                        Button("\(Emoji.kind(kind)) \(kind.label)") { model.wrap(block.id, in: kind) }
+                    }
+                }
+                Button("Move Up") { model.move(block.id, by: -1) }
+                Button("Move Down") { model.move(block.id, by: 1) }
+                Button("Remove", role: .destructive) { model.remove(block.id) }
+            }
+            .labelStyle(.iconOnly).menuStyle(.borderlessButton)
+        }
+        .fixedSize()
+    }
+}
+
+/// An exact text box one line high while it is empty. It grows with its text up to a limit, then scrolls.
+struct GrowingText: View {
+    @Binding var text: String
+    let limit: CGFloat
+    /// Tab and Return move to the next box.
+    var asField = false
+    private static let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+    /// The box has 8 points above and below its text. Half of that is cut off here, to save height.
+    private static let trim: CGFloat = 4
+
+    var body: some View {
+        // Never seen, only measured. No limit in use needs more than the first few thousand characters.
+        Text(verbatim: text.prefix(4000) + " ")
+            .font(Font(Self.font)).lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 11)
+            .padding(.trailing, NSScroller.preferredScrollerStyle == .legacy ? 28 : 11)
+            .padding(.vertical, 8 - Self.trim)
+            .hidden()
+            .frame(maxHeight: limit, alignment: .top)
+            .fixedSize(horizontal: false, vertical: true)
+            .overlay { ExactTextView(text: $text, font: Self.font, singleLine: asField).padding(.vertical, -Self.trim) }
+            .background(Color(nsColor: .textBackgroundColor))
+            .clipShape(.rect(cornerRadius: 5))
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.line) }
+    }
+}
+
 struct TagsOutput: View {
     let model: TagsModel
     @State private var showTokens = false
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Picker("View", selection: $showTokens) {
-                    Text("Text").tag(false)
-                    Text("Tokens").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                Spacer()
-                Button("Save for Training…") { model.saveForTraining() }.disabled(model.isClaude)
-                    .help("A file that gives each real token as its number and everything else as text")
-                SendMenu(text: model.output.text, screen: .tags)
-                PutBackButton(text: model.output.text, screen: .tags)
-                Button("Copy") { Clipboard.copy(model.output.text) }.buttonStyle(.borderedProminent)
-                    .help("Copies characters. Whether they become real tokens is up to whatever you paste them into.")
+            // The word gives way to its symbol when Put Back leaves too little room for both.
+            ViewThatFits(in: .horizontal) {
+                TagsOutputBar(model: model, showTokens: $showTokens, short: false)
+                TagsOutputBar(model: model, showTokens: $showTokens, short: true)
             }
-            .controlSize(.small).padding(8)
-            Divider()
-            if let problem = model.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding(8)
-            }
+            .controlSize(.small).padding(.horizontal, 8).frame(height: 30)
+            Palette.line.frame(height: 1)
+            ProblemBar(text: model.problem)
             if showTokens { TokenList(model: model) } else {
                 ScrollView {
-                    Text(coloured).font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    Text(coloured).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
                 }
                 .background(Color(nsColor: .textBackgroundColor))
             }
-            Divider()
+            Palette.line.frame(height: 1)
             HStack {
-                if !model.isClaude { Label("\(model.output.tokenCount) real tokens, in purple", systemImage: "circle.fill").foregroundStyle(.purple) }
+                if !model.isClaude { Label("\(model.output.tokenCount) real tokens, in purple", systemImage: "circle.fill").foregroundStyle(Palette.token) }
                 Spacer()
-                Text("\(model.output.text.unicodeScalars.count) characters").foregroundStyle(.secondary)
+                Text("\(model.output.text.unicodeScalars.count) characters").foregroundStyle(Palette.quiet)
             }
-            .font(.caption).padding(8)
+            .font(.system(size: 11)).monospacedDigit().lineLimit(1).padding(.horizontal, 8).frame(height: 22)
         }
     }
 
     private var coloured: AttributedString {
         model.output.pieces.reduce(into: AttributedString()) { all, piece in
             var part = AttributedString(piece.text)
-            if piece.token != nil { (part.foregroundColor, part.backgroundColor) = (.purple, .purple.opacity(0.14)) }
+            if piece.token != nil { (part.foregroundColor, part.backgroundColor) = (Palette.token, Palette.token.opacity(0.14)) }
             all += part
+        }
+    }
+}
+
+struct TagsOutputBar: View {
+    let model: TagsModel
+    @Binding var showTokens: Bool
+    let short: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Picker("View", selection: $showTokens) {
+                Text("Text").tag(false)
+                Text("Tokens").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer(minLength: 0)
+            Group {
+                SaveButton(title: "Save for Training…", short: short) { model.saveForTraining() }.disabled(model.isClaude)
+                    .help("Save for training: a file that gives each real token as its number and everything else as text")
+                SendMenu(text: model.output.text, screen: .tags)
+                PutBackButton(text: model.output.text, screen: .tags)
+                Button("Copy") { Clipboard.copy(model.output.text) }.buttonStyle(.borderedProminent)
+                    .help("Copies characters. Whether they become real tokens is up to whatever you paste them into.")
+            }
+            .fixedSize()
+        }
+    }
+}
+
+/// A Save button in words, or as a symbol where there is no room for them.
+struct SaveButton: View {
+    let title: String
+    let short: Bool
+    let action: () -> Void
+
+    var body: some View {
+        if short {
+            Button(title, systemImage: "square.and.arrow.down", action: action).labelStyle(.iconOnly)
+        } else {
+            Button(title, action: action)
         }
     }
 }
@@ -299,10 +434,10 @@ struct TokenList: View {
                 SwiftUI.Section {
                     ForEach(family.tokens, id: \.self) { token in
                         HStack {
-                            Text(verbatim: token.text).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                            Text(verbatim: token.text).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
                             Spacer()
-                            if !token.special { Text("typing it works too").font(.caption).foregroundStyle(.orange) }
-                            Text(verbatim: "\(token.id)").monospacedDigit().foregroundStyle(.secondary).textSelection(.enabled)
+                            if !token.special { Text("typing it works too").font(.system(size: 11)).foregroundStyle(Palette.pending) }
+                            Text(verbatim: "\(token.id)").monospacedDigit().foregroundStyle(Palette.quiet).textSelection(.enabled)
                         }
                     }
                 } header: {

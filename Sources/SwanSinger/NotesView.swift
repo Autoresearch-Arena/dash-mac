@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 22-December-2026
 // PURPOSE: The Notes screen: one plain-text file that saves itself, beside the technique names as a memory
 //          jogger. The file is ~/Library/Application Support/Swan Singer/notes.txt.
@@ -12,6 +12,8 @@ final class NotesModel {
     private(set) var problem: String?
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var saved: String
+    /// Everything above the text that was brought in last.
+    private var beforeLast = ""
     /// False when an existing file could not be read; saving then would destroy it.
     @ObservationIgnored private var mayWrite = true
     private let file = URL.applicationSupportDirectory.appending(path: "Swan Singer/notes.txt")
@@ -46,30 +48,83 @@ final class NotesModel {
     }
 }
 
-/// Stand-in: piece 11 decides how an entry looks.
 extension NotesModel: TextScreen {
-    func take(_ text: String) { self.text += (self.text.isEmpty ? "" : "\n\n") + text }
-    func take(_ past: PastInHand) { if let field = past.field { take(PastLayout.note(past.summary, field.text)) } }
+    func take(_ text: String) { add(text, under: "") }
+
+    func take(_ past: PastInHand) {
+        guard let field = past.field else { return }
+        // The line that says which attempt it is comes first, and is no part of what goes back to the Arena.
+        add(field.text, under: PastLayout.note(past.summary, ""))
+    }
+
+    private func add(_ new: String, under heading: String) {
+        let gap = text.isEmpty || text.hasSuffix("\n\n") ? "" : text.hasSuffix("\n") ? "\n" : "\n\n"
+        beforeLast = text + gap + heading
+        text = beforeLast + new
+    }
+
+    /// What was brought in last, with your changes and anything written after it. Put Back returns this, not the whole
+    /// file. Empty once the notes above it have changed, because then it is no longer clear where it starts.
+    var lastBroughtIn: String {
+        guard text.utf8.starts(with: beforeLast.utf8) else { return "" }
+        return String(decoding: text.utf8.dropFirst(beforeLast.utf8.count), as: UTF8.self)
+    }
 }
 
 struct NotesView: View {
     @Bindable var model: NotesModel
+    @AppStorage("notesShowTechniques") private var showTechniques = true
 
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                if let problem = model.problem {
-                    Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding(8)
+                PaneHeader(title: "Notes") {
+                    PastButton(screen: .notes)
+                    SendMenu(text: model.text, screen: .notes)
+                    PutBackButton(text: model.lastBroughtIn, screen: .notes)
                 }
+                PastStrip(screen: .notes)
+                Palette.line.frame(height: 1)
+                ProblemBar(text: model.problem)
                 ExactTextView(text: $model.text)
+                    .background(Color(nsColor: .textBackgroundColor))
+                Palette.line.frame(height: 1)
+                TextCounts(text: model.text)
             }
-            .background(Color(nsColor: .textBackgroundColor))
             .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
-            List(Technique.names, id: \.self) { Text($0).textSelection(.enabled) }
-                .frame(minWidth: 220, idealWidth: 280, maxWidth: 380, maxHeight: .infinity)
+            if showTechniques {
+                TechniqueList().frame(minWidth: 240, idealWidth: 280, maxWidth: 380, maxHeight: .infinity)
+            }
         }
         .navigationTitle("Notes")
+        .toolbar {
+            Button(showTechniques ? "Hide Techniques" : "Show Techniques", systemImage: "sidebar.right") { showTechniques.toggle() }
+                .help(showTechniques ? "Hide the list of techniques" : "Show the list of techniques")
+        }
         .onDisappear { model.save() }
+    }
+}
+
+struct TechniqueList: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            PaneHeader(title: "Techniques") {}
+            Palette.line.frame(height: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 7) {
+                    ForEach(Technique.names, id: \.self) { name in
+                        // Two texts, so selecting a name to copy it leaves the emoji behind.
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(Emoji.technique(name)).frame(width: 18).accessibilityHidden(true)
+                            Text(name).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .font(.system(size: 11))
+                .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+            }
+        }
+        .background(Palette.panel)
     }
 }
 
