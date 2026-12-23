@@ -21,6 +21,8 @@ struct Origin: Equatable {
     let name: String
     /// Other boxes of a past submission that held exactly the same text, as a mail's HTML body often does. They change along.
     var twins: [Spot] = []
+    /// The past submission it came from. Two attempts at one scenario have the same boxes, so the box alone does not say which.
+    var attempt: RunSummary.ID?
 }
 
 extension Challenge.Scenario {
@@ -132,7 +134,7 @@ final class Desk {
     static func origin(of field: NamedText, in past: PastInHand) -> Origin? {
         field.spot.map { spot in
             Origin(challenge: past.challenge, scenario: past.summary.scenario, box: .spot(spot), name: field.name,
-                   twins: PastLayout.twins(of: field, in: past.detail).filter { $0 != spot })
+                   twins: PastLayout.twins(of: field, in: past.detail).filter { $0 != spot }, attempt: past.summary.id)
         }
     }
 
