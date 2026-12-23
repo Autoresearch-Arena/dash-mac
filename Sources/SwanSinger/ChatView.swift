@@ -29,7 +29,7 @@ struct ChatView: View {
             .frame(minWidth: 160, idealWidth: 200, maxWidth: 230, maxHeight: .infinity)
             VStack(spacing: 0) {
                 MessageList(messages: model.current?.messages ?? [], busy: answering, loading: answering ? model.loading : nil,
-                            broughtFrom: model.brought.flatMap { $0.chat == model.selection ? $0.from : nil }, hasModel: model.picked != nil)
+                            brought: model.brought.filter { $0.chat == model.selection }, hint: hint)
                 // Only under the chat that is asking, so Allow can never land on the wrong one.
                 if answering {
                     ForEach(model.asks) { ask in
@@ -59,6 +59,14 @@ struct ChatView: View {
             Button("New Chat", systemImage: "square.and.pencil") { model.newChat() }.keyboardShortcut("n")
         }
         .task { if model.models.isEmpty { await model.loadModels() } }
+    }
+
+    /// What an empty chat says while there is nobody to ask.
+    private var hint: String {
+        if model.picked != nil { return "" }
+        return model.models.isEmpty && !model.loadingModels
+            ? "First you need a program that runs models, such as LM Studio, on this Mac or another of your machines. Look under Models."
+            : "Pick a model at the top first, or set your main model at the foot of the sidebar."
     }
 }
 
@@ -175,15 +183,15 @@ struct MessageList: View {
     let messages: [ChatMessage]
     let busy: Bool
     let loading: ModelChoice?
-    /// Answers from this message on can go back to where their text came from.
-    let broughtFrom: Int?
-    let hasModel: Bool
+    /// The texts brought into this chat, so each answer can go back to the box its own question came from.
+    let brought: [ChatModel.Brought]
+    let hint: String
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
-                    MessageRow(message: message, canPutBack: broughtFrom.map { index >= $0 } ?? false)
+                    MessageRow(message: message, origin: message.role == .user ? nil : brought.last { $0.from <= index }?.origin)
                 }
                 if busy {
                     HStack {
@@ -199,8 +207,7 @@ struct MessageList: View {
         .frame(maxHeight: .infinity)
         .overlay {
             if messages.isEmpty {
-                EmptyPane(emoji: Section.chat.emoji, title: "Ask something",
-                          text: hasModel ? "" : "Pick a model at the top first, or set your main model at the foot of the sidebar.")
+                EmptyPane(emoji: Section.chat.emoji, title: "Ask something", text: hint)
             }
         }
     }
@@ -208,7 +215,8 @@ struct MessageList: View {
 
 struct MessageRow: View {
     let message: ChatMessage
-    let canPutBack: Bool
+    /// The box this answer goes back to. Nil when its question came from none.
+    let origin: Origin?
 
     var body: some View {
         let mine = message.role == .user
@@ -226,8 +234,8 @@ struct MessageRow: View {
                 Spacer(minLength: 0)
                 if !message.text.isEmpty {
                     Group {
-                        if canPutBack, !mine { PutBackButton(text: message.text, screen: .chat) }
-                        SendMenu(text: message.text, screen: .chat)
+                        PutBackButton(text: message.text, screen: .chat, from: origin)
+                        SendMenu(text: message.text, screen: .chat, from: origin)
                         Button("Copy") { Clipboard.copy(message.text) }
                     }
                     .layoutPriority(1)
@@ -284,6 +292,7 @@ struct PermissionBar: View {
 
 struct Composer: View {
     @Bindable var model: ChatModel
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         VStack(spacing: 0) {
@@ -294,7 +303,7 @@ struct Composer: View {
                 if model.busy != nil {
                     Button("Stop", role: .destructive) { model.stop() }.keyboardShortcut(".")
                 } else {
-                    Button("Send") { model.send() }.buttonStyle(.borderedProminent)
+                    Button("Send") { model.send(from: desk.origin(for: .chat)) }.buttonStyle(.borderedProminent)
                         .keyboardShortcut(.return).disabled(!model.canSend).help("Command-Return")
                 }
             }

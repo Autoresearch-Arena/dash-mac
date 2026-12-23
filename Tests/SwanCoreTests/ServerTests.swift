@@ -18,6 +18,15 @@ import Testing
     #expect(models.map(\.key) == ["z", "a"] && models[0].loaded == ["z:1"] && models[0].detail == "8B, Q4")
 }
 
+@Test func twoDownloadsWithOneKeyAreOneModel() throws {
+    let models = try LMStudio.parse(Data(#"""
+        {"models":[{"type":"llm","key":"m","display_name":"M","quantization":{"name":"Q4"},"loaded_instances":[]},
+        {"type":"llm","key":"m","display_name":"M","quantization":{"name":"4bit"},"loaded_instances":[{"id":"m"}],
+        "capabilities":{"reasoning":{"allowed_options":["off","on"]}}}]}
+        """#.utf8))
+    #expect(models.map(\.key) == ["m"] && models[0].loaded == ["m"] && models[0].detail == "4bit" && models[0].levels == [.off, .high])
+}
+
 @Test func tailscaleDevicesAreSorted() throws {
     let devices = try Tailscale.parse(Data(#"""
         # a warning line
@@ -52,6 +61,7 @@ import Testing
     #expect(merged.map(\.name) == ["Mine", "B"])
     #expect(merged[0].named.isEmpty && merged[0].key == "k")   // the app's own entry shows everything
     #expect(merged[1].named.map(\.id) == ["a", "b"])
+    #expect(LocalModels.merged([server("D", "http://box:2/v1", .openCode, "a", "a")])[0].named.count == 1)
 }
 
 @Test func thinkingIsSentOnlyWhenChosen() throws {
@@ -133,6 +143,53 @@ import Testing
 
     let both = try #require(await collect(ask(refuses.local("Refuses"), off)).last)
     #expect(both.contains("Refuses (Refuses): The server answered with error 500. out of memory") && both.contains("Off (Off): "))
+}
+
+@Test(.timeLimit(.minutes(1))) func aRefusedThinkingSettingIsLeftOut() async throws {
+    let server = try await TinyServer { path, body in
+        if !path.hasSuffix("chat/completions") { return .whole(404, "not found") }
+        return body.contains("reasoning_effort") ? .whole(400, "unknown field") : .stream([TinyServer.word("Hi"), TinyServer.end])
+    }
+    let models = LocalModels(servers: [server.local("Box")])
+    #expect(await collect(models.answer(from: [server.local("Box").choice("m")], to: hello, thinking: .off)) == ["ask m", "Hi"])
+    #expect(server.asked.count == 2)
+}
+
+@Test(.timeLimit(.minutes(1))) func aModelIsLoadedOnlyOnce() async throws {
+    let loads = Mutex(0)
+    let loaded = Mutex(false)
+    let server = try await TinyServer { path, _ in
+        switch path {
+        case "/api/v1/models":
+            return .whole(200, #"{"models":[{"type":"llm","key":"m","loaded_instances":\#(loaded.withLock { $0 } ? #"[{"id":"m"}]"# : "[]")}]}"#)
+        case "/api/v1/models/load":
+            loads.withLock { $0 += 1 }
+            Thread.sleep(forTimeInterval: 0.5)
+            loaded.withLock { $0 = true }
+            return .whole(200, "{}")
+        default: return .stream([TinyServer.word("Hi"), TinyServer.end])
+        }
+    }
+    let (models, choice) = (LocalModels(servers: [server.local("Box")]), server.local("Box").choice("m"))
+    async let button: Void = models.prepare(choice)   // the Load button under Models
+    let answer = await collect(models.answer(from: [choice], to: hello))
+    try await button
+    #expect(answer.last == "Hi" && loads.withLock { $0 } == 1)
+}
+
+@Test(.timeLimit(.minutes(1))) func aKeyIsNeverRepeated() async throws {
+    let refuses = try await TinyServer { _, _ in .whole(401, "Malformed token: open-sesame") }
+    let streams = try await TinyServer { path, _ in
+        path.hasSuffix("chat/completions") ? .stream([#"data: {"error":"Bad token open-sesame"}"#]) : .whole(404, "not found")
+    }
+    for server in [refuses, streams] {
+        let locked = LocalServer(name: "Box", url: server.local("Box").url, key: "open-sesame", origin: .saved)
+        let said = await collect(LocalModels(servers: [locked]).answer(from: [locked.choice("m")], to: hello)).last
+        #expect(said?.contains("(your key)") == true && said?.contains("sesame") == false)
+    }
+    let locked = LocalServer(name: "Box", url: refuses.local("Box").url, key: "open-sesame", origin: .saved)
+    let listed = await #expect(throws: EngineError.self) { try await LocalModels().catalogue(of: locked) }
+    #expect(listed?.message.contains("sesame") == false)
 }
 
 private let hello = [ChatMessage(role: .user, text: "Why did Sam Porter's calendar stop syncing?")]

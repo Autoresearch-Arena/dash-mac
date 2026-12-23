@@ -85,8 +85,17 @@ private struct RolesPicker: View {
     let models: ModelsModel
     let showAll: () -> Void
 
+    /// True once every server has been asked and none has a model.
+    private var nothingToPick: Bool {
+        !models.servers.isEmpty && models.servers.allSatisfy { models.states[$0.url] != .checking && models.rows(of: $0).isEmpty }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if nothingToPick {
+                Text("No models found. You need a program that runs them, such as LM Studio, on this Mac or another of your machines. All Models shows where to add one.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             RolePicker(emoji: Emoji.main, title: "Main", chosen: roles.main, models: models, choose: roles.setMain)
             RolePicker(emoji: Emoji.fallback, title: "Fallback", chosen: roles.fallback, models: models, choose: roles.setFallback)
             HStack {

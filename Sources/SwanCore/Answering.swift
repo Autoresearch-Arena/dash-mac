@@ -114,7 +114,7 @@ extension LocalModels {
     /// Loads the model in LM Studio if it is only on disk. Does nothing for other servers, which load a model when it is asked.
     public func prepare(_ choice: ModelChoice) async throws { _ = try await ready(choice) {} }
 
-    /// Two questions at once must not load the same model twice.
+    /// Two questions at once, or a question and the Load button, must not load the same model twice.
     private static let loads = Mutex<Set<String>>([])
 
     /// Throws when nothing answers at the model's address, or it will not load. `loading` is called only if it has to be loaded.
@@ -123,8 +123,9 @@ extension LocalModels {
         guard let model = try await studio.model(choice.model, on: server) else { return (choice.model, []) }
         if let copy = model.copy(for: choice.model) { return (copy, model.levels) }
         loading()
-        while !Self.loads.withLock({ $0.insert(choice.id).inserted }) { try await Task.sleep(for: .milliseconds(300)) }
-        defer { _ = Self.loads.withLock { $0.remove(choice.id) } }
+        let load = "\(LocalServer.address(server.url))|\(model.key)"
+        while !Self.loads.withLock({ $0.insert(load).inserted }) { try await Task.sleep(for: .milliseconds(300)) }
+        defer { _ = Self.loads.withLock { $0.remove(load) } }
         if let copy = try await studio.model(choice.model, on: server)?.copy(for: choice.model) { return (copy, model.levels) }
         return (try await studio.load(model, on: server), model.levels)
     }

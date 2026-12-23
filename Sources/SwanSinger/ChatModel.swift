@@ -50,10 +50,17 @@ final class ChatModel {
     private var pulled = ""
     /// True while the message box holds something from another screen.
     private var broughtText = false
-    /// From this message on, answers in that chat are about the text that was brought in, so they can be put back.
-    private(set) var brought: (chat: UUID, from: Int)?
+    /// The texts that were brought in and sent, oldest first.
+    private(set) var brought: [Brought] = []
+    /// From this message on, answers in that chat are about a text from another screen, and go back to that text's own box.
+    struct Brought: Equatable {
+        let chat: UUID
+        let from: Int
+        let origin: Origin?
+    }
 
     @ObservationIgnored private var sending: Task<Void, Never>?
+    @ObservationIgnored private var loadAgain = false
     @ObservationIgnored private var mayWrite = true
     private let roles: ModelRoles
     private let openCode = OpenCodeClient()
@@ -84,7 +91,7 @@ final class ChatModel {
     /// The chats to list: not one that another screen began and has not used yet.
     var listed: [Conversation] { conversations.filter { !$0.messages.isEmpty || !held.contains($0.id) } }
     /// Who a chat asks first.
-    func choice(for chat: Conversation) -> ModelChoice? { chat.model ?? roles.main ?? suggestedModel }
+    func choice(for chat: Conversation) -> ModelChoice? { chat.model ?? roles.line().first ?? suggestedModel }
     /// The model the open chat asks.
     var picked: ModelChoice? { current.flatMap(choice) }
     /// What the server says the picked model has.
@@ -96,10 +103,21 @@ final class ChatModel {
 
     // MARK: Models
 
+    /// The list may have changed while it was being read, so asking again then reads it once more at the end.
     func loadModels() async {
-        guard !loadingModels else { return }
+        guard !loadingModels else { loadAgain = true; return }
         loadingModels = true
-        defer { loadingModels = false }
+        // A task of its own, because leaving a screen cancels what it waits for, and half a list would be kept.
+        await Task {
+            repeat {
+                loadAgain = false
+                await readModels()
+            } while loadAgain
+        }.value
+        loadingModels = false
+    }
+
+    private func readModels() async {
         async let mine = Self.ownModels()
         async let remote = openCode.models()
         async let choices = openCode.agents()
@@ -128,7 +146,7 @@ final class ChatModel {
         .sorted { ($0.choice.source, $0.loaded ? 0 : 1, $0.choice.name) < ($1.choice.source, $1.loaded ? 0 : 1, $1.choice.name) }
     }
 
-    /// While there is no main model: a favourite if there is one, otherwise one that is already loaded on your own
+    /// While there is no main model or fallback: a favourite if there is one, otherwise one that is already loaded on your own
     /// machines. Never one that costs money.
     private var suggestedModel: ModelChoice? {
         models.first { favorites.contains($0.id) && !$0.costsMoney } ?? own.first(where: \.loaded)?.choice
@@ -163,9 +181,9 @@ final class ChatModel {
         }
     }
 
-    /// Starts a saved chat with the main model for another screen to hold. You stay where you are.
+    /// Starts a saved chat with the main model, or the fallback if that is all there is, for another screen to hold. You stay where you are.
     func begin(title: String) -> UUID {
-        let chat = Conversation(title: title, model: roles.main ?? suggestedModel)
+        let chat = Conversation(title: title, model: roles.line().first ?? suggestedModel)
         held.insert(chat.id)
         conversations.insert(chat, at: 0)
         return chat.id
@@ -187,16 +205,27 @@ final class ChatModel {
         guard mayWrite else { return }
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try JSONEncoder().encode(conversations.filter { !$0.messages.isEmpty }).write(to: file, options: .atomic)
+            try JSONEncoder().encode(conversations.map(asKept).filter { !$0.messages.isEmpty }).write(to: file, options: .atomic)
         } catch { problem = "Chats were not saved: \(error.localizedDescription)" }
+    }
+
+    /// An answer still being written is kept as a stopped one, because the app may be quitting. A finished one is saved again.
+    private func asKept(_ chat: Conversation) -> Conversation {
+        guard chat.id == busy, let last = chat.messages.last, last.role == .assistant, last.problem == nil else { return chat }
+        var chat = chat
+        if last.text.isEmpty, last.reasoning.isEmpty, last.tools.isEmpty { chat.messages.removeLast() } else {
+            chat.messages[chat.messages.count - 1].problem = Self.stopped
+        }
+        return chat
     }
 
     // MARK: Sending
 
-    func send() {
+    /// `origin` is where the text in the message box came from, if it was brought in.
+    func send(from origin: Origin?) {
         guard canSend, let id = current?.id else { return }
         let text = draft
-        if broughtText { brought = (id, current?.messages.count ?? 0) }
+        if broughtText { brought.append(Brought(chat: id, from: current?.messages.count ?? 0, origin: origin)) }
         draft = ""
         send(text, in: id)
     }
@@ -263,7 +292,7 @@ final class ChatModel {
             let written = conversations.first { $0.id == id }?.messages.last { $0.id == reply.id }
             if let written, !(written.text.isEmpty && written.reasoning.isEmpty) {
                 // Mark the half answer, so it never passes for a whole one later.
-                change { $0.problem = Self.isCancel(error) ? "Stopped" : error.localizedDescription }
+                change { $0.problem = Self.isCancel(error) ? Self.stopped : error.localizedDescription }
             } else {
                 edit(id) { $0.messages.removeAll { $0.id == reply.id } }
                 throw error
@@ -285,7 +314,7 @@ final class ChatModel {
         do {
             failure = try await follow(session, text: text, in: id, after: chat.messages, speaker: model.name)
         } catch {
-            _ = mark(id, Self.isCancel(error) ? "Stopped" : "This answer was cut off.")
+            _ = mark(id, Self.isCancel(error) ? Self.stopped : "This answer was cut off.")
             // Never leave an agent working where nobody can see or stop it.
             if let trouble = await halt(session) { throw EngineError(message: trouble) }
             throw error
@@ -378,6 +407,7 @@ final class ChatModel {
     }
 
     private static let patience = 5
+    private static let stopped = "Stopped"
     private static let unsaved = "Saved chats could not be read or moved aside, so this session's chats will not be saved."
 
     private static func isCancel(_ error: Error) -> Bool {

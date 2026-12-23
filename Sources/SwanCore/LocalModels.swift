@@ -35,8 +35,18 @@ public struct LocalServer: Sendable, Hashable {
             request.httpBody = try JSONEncoder().encode(body)
         }
         let (data, response) = try await HTTP.session.data(for: request, delegate: NoRedirects())
-        try HTTP.check(response, body: data)
+        try check(response, body: data)
         return data
+    }
+
+    /// Some servers repeat the key in a refusal. Keys are never shown.
+    func withoutKey(_ text: String) -> String {
+        guard let key, !key.isEmpty else { return text }
+        return text.replacing(key, with: "(your key)")
+    }
+
+    func check(_ response: URLResponse, body: Data) throws {
+        try HTTP.check(response, body: Data(withoutKey(String(decoding: body, as: UTF8.self)).utf8))
     }
 
     /// The same server can be written two ways, such as localhost and 127.0.0.1, or with a slash at the end.
@@ -48,7 +58,7 @@ public struct LocalServer: Sendable, Hashable {
 }
 
 extension LocalServer {
-    func choice(_ model: String, name: String? = nil) -> ModelChoice {
+    public func choice(_ model: String, name: String? = nil) -> ModelChoice {
         ModelChoice(route: .local(server: url), model: model, name: name ?? model, source: self.name, costsMoney: false)
     }
 }
@@ -92,14 +102,20 @@ public struct LocalModels: Sendable {
     }
 
     /// One entry per address. The app's own entries come first and win, and show everything the server has. A key given
-    /// only in OpenCode's settings still counts, and two OpenCode entries for one address share their models.
+    /// only in OpenCode's settings still counts, and two OpenCode entries for one address share their models. OpenCode can
+    /// name one model twice with different settings of its own; here that is the same model, so it is listed once.
     static func merged(_ found: [LocalServer]) -> [LocalServer] {
-        found.reduce(into: []) { list, server in
+        func once(_ named: [LocalServer.Named]) -> [LocalServer.Named] {
+            named.reduce(into: []) { list, model in if !list.contains(where: { $0.id == model.id }) { list.append(model) } }
+        }
+        return found.reduce(into: []) { list, server in
+            var server = server
+            server.named = once(server.named)
             guard let index = list.firstIndex(where: { LocalServer.address($0.url) == LocalServer.address(server.url) }) else {
                 return list.append(server)
             }
             let first = list[index]
-            let named = first.origin == .openCode ? first.named + server.named.filter { !first.named.contains($0) } : []
+            let named = first.origin == .openCode ? once(first.named + server.named) : []
             list[index] = LocalServer(name: first.name, url: first.url, key: first.key ?? server.key, origin: first.origin, named: named)
         }
     }
@@ -171,7 +187,7 @@ public struct LocalModels: Sendable {
 
     private func listing(_ server: LocalServer) async throws -> [Listing.Item] {
         let (data, response) = try await HTTP.session.data(for: request(server, "models", timeout: 5), delegate: NoRedirects())
-        try HTTP.check(response, body: data)
+        try server.check(response, body: data)
         return (try JSONDecoder().decode(Listing.self, from: data).data ?? [])
             .filter { !$0.id.localizedCaseInsensitiveContains("embed") }   // these cannot chat
     }
@@ -282,17 +298,29 @@ public struct LocalModels: Sendable {
                     // Large models on a cold server can think for minutes before the first word.
                     var request = request(server, "chat/completions", timeout: 600)
                     request.httpMethod = "POST"
-                    request.httpBody = try JSONEncoder().encode(Ask(model: copy, messages: Self.turns(messages), reasoning_effort: thinking.effort))
-                    let (bytes, response) = try await HTTP.session.bytes(for: request, delegate: NoRedirects())
+                    func send(_ effort: String?) async throws -> (URLSession.AsyncBytes, URLResponse) {
+                        request.httpBody = try JSONEncoder().encode(Ask(model: copy, messages: Self.turns(messages), reasoning_effort: effort))
+                        return try await HTTP.session.bytes(for: request, delegate: NoRedirects())
+                    }
+                    var (bytes, response) = try await send(thinking.effort)
+                    // A server or model that does not take the thinking setting still gets the question, without it.
+                    if thinking.effort != nil, let code = (response as? HTTPURLResponse)?.statusCode, [400, 422].contains(code) {
+                        (bytes, response) = try await send(nil)
+                    }
                     if let code = (response as? HTTPURLResponse)?.statusCode, code >= 300 {
                         var body = Data()
-                        for try await byte in bytes { body.append(byte); if body.count > 400 { break } }
-                        try HTTP.check(response, body: body)
+                        // More than is shown, so a key in it is whole and can be taken out.
+                        for try await byte in bytes { body.append(byte); if body.count > 4000 { break } }
+                        try server.check(response, body: body)
                     }
                     var lines = LineCollector()
                     var (answered, complete) = (false, false)
                     func take(_ line: Data?) throws {
-                        guard let line, let piece = try Self.piece(line) else { return }
+                        let found: Piece?
+                        do { found = try line.flatMap(Self.piece) } catch let error as EngineError {
+                            throw EngineError(message: server.withoutKey(error.message))
+                        }
+                        guard let piece = found else { return }
                         answered = answered || !piece.text.isEmpty || !piece.reasoning.isEmpty
                         complete = complete || piece.last
                         continuation.yield(piece)

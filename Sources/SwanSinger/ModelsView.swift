@@ -36,8 +36,8 @@ final class ModelsModel {
     /// Machines being looked at, and what was found on the ones already done.
     private(set) var looking: Set<String> = []
     private(set) var found: [String: Int] = [:]
-    /// Models being loaded or unloaded, as server and model together.
-    private(set) var working: Set<String> = []
+    /// Models being loaded or unloaded, by server and model together.
+    private(set) var working: [String: Task<Void, Error>] = [:]
     private(set) var starting = false
     private(set) var problem: String?
 
@@ -53,10 +53,13 @@ final class ModelsModel {
         if let mine = try? await Tailscale().ownMachines(), !mine.isEmpty { await look(on: mine, asked: false) }
     }
 
+    /// In a task of its own, because leaving a screen cancels what it waits for, and a server cut off like that would pass for off.
     func refresh() async {
-        async let machines: Void = loadDevices()
-        await checkServers()
-        await machines
+        await Task {
+            async let machines: Void = loadDevices()
+            await checkServers()
+            await machines
+        }.value
     }
 
     private func checkServers() async {
@@ -143,14 +146,17 @@ final class ModelsModel {
 
     func toggle(_ model: LMStudioModel, on server: LocalServer) async {
         let job = Self.job(model, server)
-        guard working.insert(job).inserted else { return }
+        guard working[job] == nil else { return }
         problem = nil
-        do {
-            if model.loaded.isEmpty { try await studio.load(model, on: server) } else { try await studio.unload(model, on: server) }
-        } catch { problem = "\(model.name): \(error.localizedDescription)" }
-        working.remove(job)
+        // `prepare` waits for a load that a question has already begun, and a question waits for this one.
+        let work = Task { if model.loaded.isEmpty { try await local.prepare(server.choice(model.key)) } else { try await studio.unload(model, on: server) } }
+        working[job] = work
+        do { try await work.value } catch { if !work.isCancelled { problem = "\(model.name): \(error.localizedDescription)" } }
+        working[job] = nil
         await check(server)
     }
+
+    func stopLoading(_ model: LMStudioModel, on server: LocalServer) { working[Self.job(model, server)]?.cancel() }
 
     /// Servers you removed. The look at launch leaves them out, or Remove would only last until the next one.
     private var removed: [String] {
@@ -180,7 +186,8 @@ final class ModelsModel {
         problem = nil
         do {
             let server = try SavedServer(name: name, typed: address)
-            guard !local.servers().contains(where: { $0.url == server.url }) else { throw EngineError(message: "That server is already in the list.") }
+            // One that OpenCode's settings name can be added too: then everything it has is listed, not only what they name.
+            guard !local.servers().contains(where: { $0.url == server.url && $0.origin != .openCode }) else { throw EngineError(message: "That server is already in the list.") }
             try ServerList.setKey(key, for: server.url)
             ServerList.saved.append(server)
         } catch { problem = error.localizedDescription; return false }
@@ -274,9 +281,9 @@ private struct ServerCard: View {
             case .on(let rows):
                 if rows.isEmpty { Note(text: "No models are downloaded or ready.") }
                 ForEach(rows) { row in
-                    ModelLine(row: row, working: row.studio.map { model.working.contains(ModelsModel.job($0, server)) } ?? false) { item in
+                    ModelLine(row: row, working: row.studio.map { model.working[ModelsModel.job($0, server)] != nil } ?? false) { item in
                         Task { await model.toggle(item, on: server); await changed() }
-                    }
+                    } stop: { model.stopLoading($0, on: server) }
                 }
             }
         }
@@ -301,7 +308,8 @@ private struct ServerHeader: View {
 
     var body: some View {
         let off = model.isOff(server)
-        let reason = server.origin == .thisMac ? "The server is off." : "Not answering. It may be off, or want a key."
+        let reason = server.origin != .thisMac ? "Not answering. It may be off, or want a key."
+            : LMStudio.canStart ? "The server is off." : "LM Studio was not found. Install it, or add another server below."
         PaneHeader(emoji: model.emoji(of: server), title: server.name, detail: [server.url.host() ?? "", off ? reason : ""].joined(separator: "   ")) {
             if off, server.origin == .thisMac, LMStudio.canStart {
                 Button(model.starting ? "Starting…" : "Start Server") { Task { await model.startStudio(); await changed() } }
@@ -327,23 +335,40 @@ private struct ServerHeader: View {
 private struct ModelLine: View {
     let row: ModelRow
     let working: Bool
-    let toggle: (LMStudioModel) -> Void
+    let toggle, stop: (LMStudioModel) -> Void
     @Environment(Desk.self) private var desk
 
     var body: some View {
+        let loading = working && !row.loaded
         HStack(spacing: 8) {
             Image(systemName: row.loaded ? "circle.fill" : "circle").font(.system(size: 8))
                 .foregroundStyle(row.loaded ? Palette.accent : Palette.quiet).accessibilityHidden(true)
             Text(row.name).lineLimit(1).truncationMode(.middle).help(row.name).frame(maxWidth: .infinity, alignment: .leading)
-            Text(row.detail).foregroundStyle(Palette.quiet).lineLimit(1).help(row.detail).frame(width: 170, alignment: .leading)
-            Text(row.loaded ? "Loaded" : "On disk").foregroundStyle(row.loaded ? Palette.accent : Palette.quiet).frame(width: 52, alignment: .leading)
-            // ZStack, because an empty Group takes no room and the columns would not line up.
-            ZStack {
-                if working { ProgressView().controlSize(.small) } else if let item = row.studio {
-                    Button(row.loaded ? "Unload" : "Load") { toggle(item) }
+            Text(loading ? "Loading, can take minutes" : row.detail).foregroundStyle(Palette.quiet).lineLimit(1).help(row.detail)
+                .frame(width: 170, alignment: .leading)
+            if row.studio == nil, !row.loaded {
+                // As wide as the two columns it stands in for.
+                Text("Loads when asked").foregroundStyle(Palette.quiet).frame(width: 118, alignment: .leading)
+                    .help("On disk. The server loads it by itself when you ask it something, which can take minutes.")
+            } else {
+                ZStack(alignment: .leading) {
+                    if working { ProgressView().controlSize(.small) } else {
+                        Text(row.loaded ? "Loaded" : "On disk").foregroundStyle(row.loaded ? Palette.accent : Palette.quiet)
+                    }
                 }
+                .frame(width: 52, alignment: .leading)
+                // ZStack, because an empty Group takes no room and the columns would not line up.
+                ZStack {
+                    if let item = row.studio {
+                        if loading {
+                            Button("Stop") { stop(item) }.help("Stops waiting for it. LM Studio may still finish loading it.")
+                        } else {
+                            Button(row.loaded ? "Unload" : "Load") { toggle(item) }.disabled(working)
+                        }
+                    }
+                }
+                .frame(width: 58)
             }
-            .frame(width: 58)
             ZStack {
                 if let choice = row.choice {
                     RoleButton(emoji: Emoji.main, title: "Main", chosen: desk.roles.main?.id == choice.id) { desk.roles.setMain($0 ? choice : nil) }

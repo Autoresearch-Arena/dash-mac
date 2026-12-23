@@ -80,6 +80,13 @@ public struct LMStudio: Sendable {
                                      loaded: (model.loaded_instances ?? []).map(\.id),
                                      levels: Thinking.levels(from: model.capabilities?.reasoning?.allowed_options ?? []))
             }
+            // Two downloads of one model can share a key, and everything here asks by key. The loaded one speaks for both.
+            .reduce(into: [LMStudioModel]()) { list, model in
+                guard let index = list.firstIndex(where: { $0.key == model.key }) else { return list.append(model) }
+                let (first, other) = list[index].loaded.isEmpty && !model.loaded.isEmpty ? (model, list[index]) : (list[index], model)
+                list[index] = LMStudioModel(key: first.key, name: first.name, detail: first.detail,
+                                            loaded: first.loaded + other.loaded.filter { !first.loaded.contains($0) }, levels: first.levels)
+            }
             .sorted { ($0.loaded.isEmpty ? 1 : 0, $0.name) < ($1.loaded.isEmpty ? 1 : 0, $1.name) }
     }
 
