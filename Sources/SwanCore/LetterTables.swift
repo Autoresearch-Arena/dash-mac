@@ -24,15 +24,15 @@ enum LetterTables {
         case "Tfng": return replace(word, using: tifinagh)
         case "Nkoo": return joinConsonants(replace(word, using: nko))
         case "Tibt": return tibetan(word)
-        default: return nil
+        default: return more[script].map { replace(word, using: $0) }
         }
     }
 
-    /// Reads left to right, always taking the longest entry that fits (three letters at most). The rest stays as it is.
+    /// Reads left to right, always taking the longest entry that fits (four letters at most). The rest stays as it is.
     static func replace(_ word: String, using table: [String: String]) -> String {
         var result = "", rest = Substring(word)
         while let first = rest.first {
-            let hit = (1...3).reversed().lazy.compactMap { length in table[String(rest.prefix(length))].map { (length, $0) } }.first
+            let hit = (1...4).reversed().lazy.compactMap { length in table[String(rest.prefix(length))].map { (length, $0) } }.first
             result += hit?.1 ?? String(first)
             rest = rest.dropFirst(hit?.0 ?? 1)
         }

@@ -23,6 +23,9 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
     "Deva": [0x0900...0x097F], "Beng": [0x0980...0x09FF], "Guru": [0x0A00...0x0A7F], "Gujr": [0x0A80...0x0AFF],
     "Orya": [0x0B00...0x0B7F], "Taml": [0x0B80...0x0BFF], "Telu": [0x0C00...0x0C7F], "Knda": [0x0C80...0x0CFF],
     "Mlym": [0x0D00...0x0D7F], "Tibt": [0x0F00...0x0FFF], "Thai": [0x0E00...0x0E7F], "Hang": [0xAC00...0xD7AF, 0x1100...0x11FF],
+    "Cher": [0x13A0...0x13FF], "Cans": [0x1400...0x167F], "Dsrt": [0x10400...0x1044F], "Shaw": [0x10450...0x1047F],
+    "Linb": [0x10000...0x1007F], "Xpeo": [0x103A0...0x103DF], "Cyrl2": [0x0400...0x04FF], "Grek2": [0x0370...0x03FF],
+    "Armn2": [0x0530...0x058F], "Geor2": [0x10A0...0x10FF], "Deva2": [0x0900...0x097F], "Beng2": [0x0980...0x09FF],
 ]
 
 @Test func everyAlphabetHasOneScript() {
@@ -31,7 +34,7 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
                    "Khmer", "Lao", "Tibetan", "Thaana"]
     #expect(Scripts.all.flatMap(\.alphabets).sorted() == website.sorted())
     #expect(Set(Scripts.all.map(\.id)).count == Scripts.all.count)
-    #expect(Set(respelling.map(\.id)) == Set(blocks.keys) && respelling.count == 28)
+    #expect(Set(respelling.map(\.id)) == Set(blocks.keys) && respelling.count == 40)
     let order = Scripts.all.map { Reading.allCases.firstIndex(of: $0.reading)! }
     #expect(order == order.sorted())
 }

@@ -76,7 +76,20 @@ public enum Scripts {
         Script(id: "Laoo", name: "Lao", sample: "ກຂຄງ", reading: .leftToRight, alphabets: ["Lao"], respells: false),
         Script(id: "Khmr", name: "Khmer", sample: "កខគឃ", reading: .leftToRight, alphabets: ["Khmer"], respells: false),
         Script(id: "Hang", name: "Korean", sample: "가나다라", reading: .leftToRight, alphabets: ["Korean"], respells: true),
+        Script(id: "Cher", name: "Cherokee", sample: "ᏣᎳᎩᎮᎶ", reading: .leftToRight, respells: true, note: "Each sign is a whole syllable."),
+        Script(id: "Cans", name: "Canadian syllabics", sample: "ᑲᓇᑕᔑᒧ", reading: .leftToRight, respells: true, note: "Each sign is a whole syllable."),
+        Script(id: "Dsrt", name: "Deseret", sample: "𐐔𐐯𐑅𐐨𐑉", reading: .leftToRight, respells: true, note: "An alphabet invented for English."),
+        Script(id: "Shaw", name: "Shavian", sample: "𐑖𐑱𐑝𐑾𐑯", reading: .leftToRight, respells: true, note: "An alphabet invented for English."),
+        Script(id: "Linb", name: "Linear B", sample: "𐀀𐀐𐀨𐀫𐀺", reading: .leftToRight, respells: true, note: "Each sign is a whole syllable."),
+        Script(id: "Xpeo", name: "Old Persian", sample: "𐎠𐎡𐎢𐎣𐏁", reading: .leftToRight, respells: true),
+        Script(id: "Cyrl2", name: "Cyrillic, rough", sample: "БГДЖ", reading: .leftToRight, respells: true, note: rough),
+        Script(id: "Grek2", name: "Greek, rough", sample: "ΓΔΘΛ", reading: .leftToRight, respells: true, note: rough),
+        Script(id: "Armn2", name: "Armenian, rough", sample: "ԱԲԳԴ", reading: .leftToRight, respells: true, note: rough),
+        Script(id: "Geor2", name: "Georgian, rough", sample: "აბგდ", reading: .leftToRight, respells: true, note: rough),
+        Script(id: "Deva2", name: "Devanagari, rough", sample: "अकखग", reading: .leftToRight, respells: true, note: rough),
+        Script(id: "Beng2", name: "Bengali, rough", sample: "অকখগ", reading: .leftToRight, respells: true, note: rough),
     ]
+    private static let rough = "Our own letter table, cruder than the Mac's spelling of the same script."
     public static func script(_ id: String) -> Script? { all.first { $0.id == id } }
 
     /// How a chain step names a script, such as "script:Arab". These steps are run by the app, not the website's engine.
@@ -182,7 +195,7 @@ private struct Speller {
 
     /// Capitals only exist in four of these scripts. The rest are unchanged by asking for them.
     private func withCapitals(of word: String, _ respelled: String) -> String {
-        guard ["Cyrl", "Grek", "Armn", "Adlm"].contains(id), let first = word.first, first.isUppercase else { return respelled }
+        guard ["Cyrl", "Grek", "Armn", "Adlm", "Dsrt", "Cyrl2", "Grek2", "Armn2"].contains(id), let first = word.first, first.isUppercase else { return respelled }
         if word.count > 1, word == word.uppercased() { return respelled.uppercased() }
         return respelled.prefix(1).uppercased() + respelled.dropFirst()
     }
@@ -279,7 +292,7 @@ private struct Speller {
         [.nonspacingMark, .spacingMark, .enclosingMark].contains(scalar.properties.generalCategory)
     }
 
-    // MARK: The 28 scripts
+    // MARK: The scripts
 
     private typealias Entry = (name: String?, blocks: [ClosedRange<UInt32>], hints: [String: String])
     private static let indic = ["ch": "c", "sh": "ś", "ssh": "ś"]
@@ -324,5 +337,17 @@ private struct Speller {
         "Nkoo": (nil, [0x07C0...0x07FF], [:]),
         "Adlm": (nil, [0x1E900...0x1E95F], [:]),
         "Tfng": (nil, [0x2D30...0x2D7F], [:]),
+        "Cher": (nil, [0x13A0...0x13FF], [:]),
+        "Cans": (nil, [0x1400...0x167F], [:]),
+        "Dsrt": (nil, [0x10400...0x1044F], [:]),
+        "Shaw": (nil, [0x10450...0x1047F], [:]),
+        "Linb": (nil, [0x10000...0x1007F], [:]),
+        "Xpeo": (nil, [0x103A0...0x103DF], [:]),
+        "Cyrl2": (nil, [0x0400...0x052F], [:]),
+        "Grek2": (nil, [0x0370...0x03FF], [:]),
+        "Armn2": (nil, [0x0530...0x058F], [:]),
+        "Geor2": (nil, [0x10A0...0x10FF], [:]),
+        "Deva2": (nil, [0x0900...0x097F], [:]),
+        "Beng2": (nil, [0x0980...0x09FF], [:]),
     ]
 }
