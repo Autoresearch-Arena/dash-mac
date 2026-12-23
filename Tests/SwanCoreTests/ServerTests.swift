@@ -67,7 +67,7 @@ import Testing
 
 // MARK: With tiny servers
 
-@Test func studioLoadsFirstAndAsksTheLoadedCopy() async throws {
+@Test(.timeLimit(.minutes(1))) func studioLoadsFirstAndAsksTheLoadedCopy() async throws {
     let loaded = Mutex(false)
     let server = try await TinyServer { path, body in
         switch path {
@@ -88,7 +88,7 @@ import Testing
     #expect(after.map(\.loaded) == [true] && after[0].id == before[0].id)
 }
 
-@Test func ollamaTellsWhatIsLoaded() async throws {
+@Test(.timeLimit(.minutes(1))) func ollamaTellsWhatIsLoaded() async throws {
     let server = try await TinyServer { path, _ in
         switch path {
         case "/v1/models": .whole(200, #"{"data":[{"id":"a","owned_by":"library"},{"id":"b","owned_by":"library"}]}"#)
@@ -106,7 +106,7 @@ import Testing
     #expect(try await LocalModels().catalogue(of: local).map(\.choice.name) == ["Small one"])
 }
 
-@Test func theFallbackTakesOverOnlyBeforeTheFirstWord() async throws {
+@Test(.timeLimit(.minutes(1))) func theFallbackTakesOverOnlyBeforeTheFirstWord() async throws {
     let good = try await TinyServer { _, _ in .stream([TinyServer.word("Good"), TinyServer.end]) }
     let refuses = try await TinyServer { _, _ in .whole(500, "out of memory") }
     let breaks = try await TinyServer { _, _ in .stream([TinyServer.word("Half")]) }
