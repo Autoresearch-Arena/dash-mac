@@ -32,6 +32,8 @@ final class MixModel {
     /// The filter box over the names, and what it finds. Nil while the box is empty.
     var query = "" { didSet { find() } }
     private(set) var matches: Set<String>?
+    /// Goes up each time the menu asks for the filter box.
+    private(set) var filterCalls = 0
 
     /// The window's own, so Undo in the Edit menu reaches the mix.
     @ObservationIgnored weak var undo: UndoManager?
@@ -325,7 +327,7 @@ final class MixModel {
                 dealt = looks.filter { draft.byHand[$0.key] == nil }
                 let mixed = try await runner.mixed(input, words: words, looks: looks, joins: draft.mix.joins, byHand: Set(draft.byHand.keys))
                 try Task.checkCancellation()
-                if output == mixed.output, !output.utf8.elementsEqual(mixed.output.utf8) { output = "" }   // see fill(_:)
+                if output == mixed.output, !output.utf8.elementsEqual(mixed.output.utf8) { output = "" }   // see TransformModel's fill(_:)
                 (output, changes) = (mixed.output, mixed.changes)
                 problem = mixed.reason.map { "\(mixed.failed) \(mixed.failed == 1 ? "piece" : "pieces") stayed plain: \($0)" }
             } catch is CancellationError {
@@ -346,10 +348,21 @@ final class MixModel {
         }
     }
 
-    /// Swift treats differently composed accents as equal; blanking first makes such a change register.
+    func askForFilter() { filterCalls += 1 }
+
+    /// Return in the filter box. The board may still be catching up with the typing, so this waits for it.
+    func pickFirstMatch(adding: Bool) {
+        let asked = query
+        Task {
+            await finding?.value
+            if query == asked, let firstMatch { pick(firstMatch, adding: adding) }
+        }
+    }
+
+    /// Another message. The words you picked belonged to the old one; blanking it first lets go of them.
     private func fill(_ text: String) {
         guard !input.utf8.elementsEqual(text.utf8) else { return }
-        if input == text { input = "" }
+        input = ""
         input = text
         lightRest()
     }

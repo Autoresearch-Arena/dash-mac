@@ -207,7 +207,7 @@ What it does:
 
 1. Your message is on the left and stays plain text that you can edit. The mixed text is on the right. The board of names from Transform is below.
 2. Click a word to light it, or drag over several, or Command-drag for words that are apart. Then click a name on the board: those words get it. Shift-click puts the name after what they have, as another step.
-3. The Rest is every word you did not set by hand. While The Rest is lit, a click on a name adds it to the mix, and another click takes it out. The slider sets how many of those words change, from none to all. The names take turns.
+3. The Rest is every word you did not set by hand. While The Rest is lit, a click on a name adds it to the mix, and another click takes it out. The slider sets how many of those words change, from none to all. The names share them out.
 4. Raising the slider only adds words, and typing does not deal them out anew. Shuffle does.
 5. Words inside web and mail addresses, `{{markers}}` and HTML tags are left alone by the slider. You can still set them by hand.
 6. Join Neighbours changes words that stand together and have the same look as one piece, spaces included. That matters for ciphers.
@@ -217,7 +217,7 @@ What it does:
 How it is built:
 
 1. `Mixer` finds the words and chooses. A word is what the Mac calls one, so scripts without spaces work too. Ranges count UTF-16, like the Mac's text boxes.
-2. Which words the slider takes: each free word gets a number made from its own letters, which time that word occurs, and the shuffle count. The lowest numbers go first, as many as the share asks for, rounded up. The first gets the first look, the second the second, and so on around. The number must be the same after a restart, so it cannot come from Swift's own `Hasher`.
+2. Which words the slider takes: each free word gets a number made from its own letters, which time that word occurs, and the shuffle count. The lowest numbers go first, as many as the share asks for, rounded up. The same number says which look the word gets, so a new word never changes the look of another. The number must be the same after a restart, so it cannot come from Swift's own `Hasher`.
 3. `carry` moves what you set by hand along with its words when the message is edited, by comparing the old and new list of words. A word that was itself changed loses its look, unless it is one word in the same place, as when you fix a typo.
 4. `MixModel` holds everything, runs the pieces with a `ChainRunner` of its own, and remembers what each look made of each piece, so a slow name is not run twice. A newer change cancels an older run. A piece that fails stays plain, and the screen says how many failed and why.
 5. Typing lights nothing, or the word at the end would be lit all the time. Only a click, a drag or a selection made with the keys does.

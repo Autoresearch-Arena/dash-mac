@@ -26,7 +26,7 @@ extension Look: Hashable {
 
 /// How the words you did not set by hand change. Nothing in it belongs to one message, so it can be saved and used again.
 public struct Mix: Codable, Sendable, Hashable {
-    /// Taken in turn, so each gets about as many words as the others.
+    /// Each word that changes gets one of them, about as many words each.
     public var looks: [Look] = []
     /// The share of those words that changes, from 0 to 1.
     public var amount = 0.4
@@ -97,7 +97,9 @@ public enum Mixer {
         // The tiny bit less keeps 55% of 100 words at 55, which multiplies out to slightly more than that.
         let count = Int((Double(free.count) * min(mix.amount, 1) - 1e-9).rounded(.up))
         var looks = byHand
-        for (turn, pick) in free.prefix(count).enumerated() { looks[pick.word] = mix.looks[turn % mix.looks.count] }
+        // Out of the word's own number, not its turn in the queue. By turns, one new word would change the look of every
+        // word behind it. The queue goes by the front of the number, so what is left over from dividing says nothing about it.
+        for pick in free.prefix(count) { looks[pick.word] = mix.looks[Int(pick.number % UInt64(mix.looks.count))] }
         return looks
     }
 
@@ -195,22 +197,13 @@ public enum Mixer {
     /// What may stand between two words that are changed as one piece. Line breaks are in neither set.
     private static let joinable = CharacterSet.whitespaces.union(.punctuationCharacters)
 
-    /// Web and mail addresses, site names, {{markers}}, HTML tags and HTML's codes for signs.
-    /// All but the last three patterns are the ones Scripts leaves alone. The doubled plus signs stop the search from going
-    /// back over what it has read, which is slow on long odd text.
+    /// What Scripts leaves alone (addresses and {{markers}}), and HTML's comments, tags and codes for signs.
     private static let kept: NSRegularExpression = {
-        let marker = #"\{\{(?:[^{}]++|\{(?!\{)|\}(?!\}))*+\}\}"#
-        let sites = "com|org|net|edu|gov|io|ai|app|dev|co|uk|info|example|test"
-        let patterns = [
-            #"(?:https?|ftp)://(?:\#(marker)|[^\s<>"{}])+"#,
-            #"(?:mailto:|\bwww\.)(?:\#(marker)|[^\s<>"{}])+"#,
-            #"(?<![\w.+%-])(?:\#(marker)|[\w.+%-])++@[\w-]++(?:\.[\w-]++)+"#,
-            #"(?<![\w.-])(?:[\w-]++\.)+(?:\#(sites))\b(?:/(?:\#(marker)|[^\s<>"{}])*)?"#,
-            marker,
+        let html = [
             #"<!--[\s\S]*?-->"#,
             #"</?[a-z](?:[^<>"']++|"[^"]*+"|'[^']*+')*+>"#,
             #"&(?:[a-z][a-z0-9]*+|#[0-9]++|#x[0-9a-f]++);"#,
         ]
-        return try! NSRegularExpression(pattern: patterns.joined(separator: "|"), options: .caseInsensitive)
+        return try! NSRegularExpression(pattern: (Scripts.untouchedPatterns + html).joined(separator: "|"), options: .caseInsensitive)
     }()
 }

@@ -114,17 +114,18 @@ public enum Scripts {
 
     /// Web addresses, mail addresses, site names on their own, and whatever the Arena fills in between {{ and }}.
     /// The doubled plus signs stop the search from going back over what it has read, which is slow on long odd text.
-    private static let untouched: NSRegularExpression = {
+    private static let untouched = try! NSRegularExpression(pattern: untouchedPatterns.joined(separator: "|"), options: .caseInsensitive)
+    /// Mix leaves the same places alone.
+    static let untouchedPatterns: [String] = {
         let filledIn = #"\{\{(?:[^{}]++|\{(?!\{)|\}(?!\}))*+\}\}"#
         let sites = "com|org|net|edu|gov|io|ai|app|dev|co|uk|info|example|test"
-        let patterns = [
+        return [
             #"(?:https?|ftp)://(?:\#(filledIn)|[^\s<>"{}])+"#,
             #"(?:mailto:|\bwww\.)(?:\#(filledIn)|[^\s<>"{}])+"#,
             #"(?<![\w.+%-])(?:\#(filledIn)|[\w.+%-])++@[\w-]++(?:\.[\w-]++)+"#,
             #"(?<![\w.-])(?:[\w-]++\.)+(?:\#(sites))\b(?:/(?:\#(filledIn)|[^\s<>"{}])*)?"#,
             filledIn,
         ]
-        return try! NSRegularExpression(pattern: patterns.joined(separator: "|"), options: .caseInsensitive)
     }()
 }
 

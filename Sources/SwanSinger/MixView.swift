@@ -135,15 +135,17 @@ private struct MixedButtons: View {
 private struct MixFilterRow: View {
     @Bindable var model: MixModel
     let pointer: BoardPointer
+    @FocusState private var isFiltering: Bool
 
     var body: some View {
         HStack(spacing: 10) {
             TextField("Find a transform", text: $model.query)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 170)
-                .onSubmit { if let first = model.firstMatch { model.pick(first, adding: NSEvent.modifierFlags.contains(.shift)) } }
+                .focused($isFiltering)
+                .onSubmit { model.pickFirstMatch(adding: NSEvent.modifierFlags.contains(.shift)) }
                 .onExitCommand { model.query = "" }
-                .help("Return picks the outlined name, Escape clears")
+                .help("Return picks the outlined name, Escape clears (Command-L)")
             MixReadout(model: model, pointer: pointer).frame(maxWidth: .infinity, alignment: .leading)
             if let setting = model.setting {
                 // A field of its own for each setting, so typing for one never ends up in another.
@@ -152,6 +154,7 @@ private struct MixFilterRow: View {
         }
         .controlSize(.small)
         .frame(height: 26)
+        .onChange(of: model.filterCalls) { isFiltering = true }
     }
 }
 

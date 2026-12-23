@@ -234,6 +234,8 @@ final class PastModel {
         // You sent this there from the Arena on purpose, even if it is the same text as an attempt that was pulled in.
         if case .field = desk.origin(for: screen)?.box { return false }
         if memory.brought[screen.rawValue]?.isYours == true { return false }
+        // The message is as it came, but the words you picked in it are your work.
+        if screen == .mix, !desk.mix.byHand.isEmpty { return false }
         if view.isUntouched { return true }
         // After a restart the screen no longer knows that its text was pulled in.
         guard let text = box(of: screen), let given = memory.brought[screen.rawValue]?.field else { return false }

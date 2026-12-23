@@ -87,7 +87,7 @@ private struct RestRow: View {
         let isLit = model.lit.isEmpty
         let looks = model.mix.looks
         HStack(spacing: 8) {
-            Button { model.lightRest() } label: { RowName(emoji: "🎚️", text: "The Rest", isLit: isLit) }
+            Button { model.lightRest() } label: { RowName(emoji: Section.mix.emoji, text: "The Rest", isLit: isLit) }
                 .buttonStyle(.plain)
                 .help("Every word you did not set by hand. Light this, then click names below to add them or take them out.")
                 .accessibilityAddTraits(isLit ? .isSelected : [])

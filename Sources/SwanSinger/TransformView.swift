@@ -238,8 +238,10 @@ struct TransformCommands: Commands {
             Button("Use Output as Input") { model.useOutputAsInput() }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!model.hasOutput)
             Button("Copy Link to Chain") { model.copyLink() }.disabled(model.hasScripts)
             Divider()
+            // Mix has the same board, and so the same box.
+            Button("Find a Transform") { if desk.screen == .mix { desk.mix.askForFilter() } else { model.askForFilter() } }
+                .keyboardShortcut("l").disabled(isAway && desk.screen != .mix)
             Group {
-                Button("Find a Transform") { model.askForFilter() }.keyboardShortcut("l")
                 Button("Add a Step") { model.light(nil) }.keyboardShortcut("k")
                 Button("Light Step Before") { model.lightNext(-1) }.keyboardShortcut("[")
                 Button("Light Step After") { model.lightNext(1) }.keyboardShortcut("]")

@@ -88,7 +88,7 @@ Everything you choose is kept in a settings file in your own user folder, never 
 
 1. Type or paste your message on the left. The mixed text follows on the right as you type.
 2. Click a word to light it. Drag over several, or Command-drag for words that are apart. Then click a name below, and those words get it. Shift-click a name to add it after what they have, as a second step.
-3. The Rest is every word you did not set yourself. Light it and click the names you want in the mix. The slider sets how many of those words change, and the names take turns.
+3. The Rest is every word you did not set yourself. Light it and click the names you want in the mix. The slider sets how many of those words change, and the names share them out.
 4. Raising the slider only adds words, and typing does not deal them out again. Shuffle picks others.
 5. The slider leaves web and mail addresses, `{{markers}}` and HTML tags alone. You can still set those by hand.
 6. Keep as Is protects a word from the slider. Let the Slider Decide gives it back.
