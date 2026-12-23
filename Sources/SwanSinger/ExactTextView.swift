@@ -78,6 +78,9 @@ struct ExactTextView: NSViewRepresentable {
         // treats differently composed accents as equal, and here that difference matters.
         guard !view.hasMarkedText(), !(view.string as NSString).isEqual(to: text) else { return }
         let whole = NSRange(location: 0, length: (view.string as NSString).length)
+        // Where the new part starts when the text only got longer, or else the beginning. Asked before the box changes,
+        // because its string changes along with it.
+        let start = (text as NSString).range(of: view.string, options: [.literal, .anchored]).location == 0 ? whole.length : 0
         if editable, view.window != nil {
             // Go through the text system so Undo can bring back what Clear or a tag button replaced.
             context.coordinator.updating = true
@@ -93,6 +96,11 @@ struct ExactTextView: NSViewRepresentable {
         view.font = font
         view.textColor = .textColor
         setDirection(of: view)
+        guard editable, !singleLine else { return }
+        let end = NSRange(location: (view.string as NSString).length, length: 0)
+        view.setSelectedRange(start == 0 ? NSRange(location: 0, length: 0) : end)
+        view.scrollRangeToVisible(end)   // coming up from the end puts the start of the new part at the top
+        view.scrollRangeToVisible(NSRange(location: start, length: 0))
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {

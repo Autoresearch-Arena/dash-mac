@@ -177,22 +177,23 @@ final class ScriptsModel {
             return
         }
         run(translatable, service: first?.id ?? roles.line().first?.id ?? "", from: origin) { [roles] text, language, id in
-            var (written, credit) = ("", "")
+            var (written, credit, speaker) = ("", "", "")
             for try await part in roles.ask([ChatMessage(role: .user, text: Translator.request(text, to: language))], first: first) {
                 switch part {
                 case .speaker(let model, let fallback):
-                    credit = "Translated by \(model.name) on \(model.source)\(fallback ? ", your fallback" : "")"
+                    (credit, speaker) = ("Translated by \(model.name) on \(model.source)\(fallback ? ", your fallback" : "")", model.id)
                     self.update(id) { $0.maker = "Asking \(model.name)" }
                 case .loading(let model): self.update(id) { $0.maker = "Loading \(model.name), which can take minutes" }
                 case .piece(let piece, _):
                     written += piece
                     let soFar = written.trimmingCharacters(in: .whitespacesAndNewlines)
-                    self.update(id) { ($0.text, $0.maker) = (soFar, soFar.isEmpty ? $0.maker : credit) }
+                    // Filed under who really answered, so that the main model is still asked once it is back.
+                    if !soFar.isEmpty { self.update(id) { ($0.text, $0.maker, $0.service) = (soFar, credit, speaker) } }
                 case .speed: break
                 }
             }
             try Task.checkCancellation()
-            if written.isEmpty { throw EngineError(message: "The model sent no translation.") }
+            if written.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw EngineError(message: "The model sent no translation.") }
         }
     }
 
@@ -261,10 +262,14 @@ final class ScriptsModel {
 }
 
 extension ScriptsModel: TextScreen {
-    func take(_ text: String) { input = text }
+    func take(_ text: String) {
+        if input == text { input = "" }   // see TransformModel's fill(_:)
+        input = text
+    }
     func take(_ past: PastInHand) {
         guard let field = past.field else { return }
-        (input, pulled) = (field.text, field.text)
+        take(field.text)
+        pulled = field.text
     }
     var isUntouched: Bool { input.isEmpty || pulled.map { input.utf8.elementsEqual($0.utf8) } ?? false }
 }
@@ -273,10 +278,13 @@ extension ScriptsModel: TextScreen {
 
 struct ScriptsView: View {
     @Bindable var model: ScriptsModel
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         GeometryReader { space in
-            let textHeight: CGFloat = space.size.height < 700 ? 120 : 160
+            // The strip that shows which past submission this is comes on top, so it takes nothing from the text.
+            let strip: CGFloat = desk.past.inHand != nil || desk.past.problem != nil ? 29 : 0
+            let textHeight = (space.size.height < 700 ? 120 : 160) + strip
             VStack(spacing: 8) {
                 TextPane(title: "Text", text: model.input) {
                     PastButton(screen: .scripts)
@@ -565,7 +573,7 @@ private struct AnswerCard: View {
 
     var body: some View {
         // A respelling follows the text on screen, so it belongs wherever that does.
-        let current = desk.origin(for: .scripts), origin = answer.language == nil ? current : answer.origin
+        let origin = answer.language == nil ? desk.origin(for: .scripts) : answer.origin
         Card {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -574,8 +582,8 @@ private struct AnswerCard: View {
                     if answer.working { ProgressView().controlSize(.mini) }
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
-                        if origin == current { PutBackButton(text: answer.text, screen: .scripts) }
-                        AnswerSendMenu(text: answer.text, origin: origin)
+                        PutBackButton(text: answer.text, screen: .scripts, from: origin)
+                        SendMenu(text: answer.text, screen: .scripts, from: origin)
                         Button("Copy") { Clipboard.copy(answer.text) }.disabled(answer.text.isEmpty)
                         Button("Close", systemImage: "xmark", action: close).labelStyle(.iconOnly).disabled(answer.working)
                     }
@@ -589,23 +597,6 @@ private struct AnswerCard: View {
                 if let problem = answer.problem { ProblemBar(text: problem) }
             }
         }
-    }
-}
-
-/// Like SendMenu, but with the answer's own origin instead of the screen's.
-private struct AnswerSendMenu: View {
-    let text: String
-    let origin: Origin?
-    @Environment(Desk.self) private var desk
-
-    var body: some View {
-        Menu("Send To") {
-            ForEach(Desk.takers.filter { $0 != .scripts }) { target in
-                Button("\(target.emoji) \(target.rawValue)") { desk.send(text, to: target, from: origin) }
-            }
-        }
-        .fixedSize()
-        .disabled(text.isEmpty)
     }
 }
 

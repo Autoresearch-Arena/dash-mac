@@ -39,6 +39,12 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
     #expect(order == order.sorted())
 }
 
+/// The app files an alphabet that no script claims under Latin, where nobody would look for it.
+@Test func everyLanguageBelongsToAScript() async throws {
+    let languages = try await DashEngine().translateCatalog().languages
+    #expect(Set(languages.map(\.alphabet)).subtracting(Scripts.all.flatMap(\.alphabets)).isEmpty)
+}
+
 @Test(arguments: respelling) func leavesNoLatinLetters(_ script: Script) throws {
     let text = "Sam Porter's calendar quickly stopped syncing with the jovial OFFICE box, which vexed Wendy; a queue of six café judges just shrugged."
     let out = Scripts.respell(text, in: script)

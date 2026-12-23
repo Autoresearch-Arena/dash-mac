@@ -52,6 +52,8 @@ final class TransformModel {
     @ObservationIgnored private var beforeSetting: Chain?
     /// What the last past submission put in the box, to tell it from text you typed.
     @ObservationIgnored private var pulled: String?
+    /// The attempt that text is from. Nil for a text sent here from another screen.
+    private(set) var pulledFrom: RunSummary.ID?
     @ObservationIgnored private var engine: DashEngine?
     @ObservationIgnored private var runner: ChainRunner?
     @ObservationIgnored private let finder = IdleFinder()
@@ -146,12 +148,15 @@ final class TransformModel {
         }
     }
 
-    func light(_ step: UUID?) { lit = step }
+    func light(_ step: UUID?) {
+        closeSetting()   // the setting's box goes away with the step, without saying that typing is over
+        lit = step
+    }
 
     /// Lights the slot this many places along, counting + as the last one.
     func lightNext(_ by: Int) {
         let at = (litIndex ?? steps.count) + by
-        if at >= 0, at <= steps.count { lit = at == steps.count ? nil : steps[at].id }
+        if at >= 0, at <= steps.count { light(at == steps.count ? nil : steps[at].id) }
     }
 
     func canMove(_ step: UUID, by: Int) -> Bool {
@@ -342,11 +347,14 @@ final class TransformModel {
 }
 
 extension TransformModel: TextScreen {
-    func take(_ text: String) { fill(text) }
+    func take(_ text: String) {
+        fill(text)
+        pulledFrom = nil
+    }
     func take(_ past: PastInHand) {
         guard let field = past.field else { return }
         fill(field.text)
-        pulled = field.text
+        (pulled, pulledFrom) = (field.text, past.summary.id)
     }
     var isUntouched: Bool { input.isEmpty || pulled.map { input.utf8.elementsEqual($0.utf8) } ?? false }
 }
