@@ -276,7 +276,8 @@
       await settle();
       const after = boxes();
       const wrong = pairs.filter(([found, value]) => after.find((box) => box.key === found.key)?.value !== value.text);
-      return { ...await readForm(), problem: wrong.length ? `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` : null };
+      const read = await readForm();
+      return wrong.length ? { ...read, problem: `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` } : read;
     },
     /** Same as clicking the scenario in the page's own list. The page asks first if that would lose text. */
     async open(scenario) {

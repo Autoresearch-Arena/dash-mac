@@ -91,7 +91,9 @@ extension ArenaForm {
         guard let place = scenario.places.first(where: { $0.key == spot.place }) else { return nil }
         let copies = injections(of: place, in: scenario)
         guard copies.indices.contains(spot.copy - 1) else { return nil }
-        return fields.first { $0.injection == copies[spot.copy - 1] && $0.label == spot.field }
+        let inside = fields.filter { $0.injection == copies[spot.copy - 1] }
+        // The box's id holds the field's own name too, in case the page shows a prettier label.
+        return inside.first { $0.label == spot.field } ?? inside.first { $0.key.hasSuffix("-field-\(spot.field)") }
     }
 
     /// The injections still to add on the page before every spot has a box, one entry for each, in the order to add them.
