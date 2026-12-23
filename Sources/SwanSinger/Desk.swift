@@ -19,6 +19,8 @@ struct Origin: Equatable {
     let box: Box
     /// What the button calls it, such as "ticket: body".
     let name: String
+    /// Other boxes of a past submission that held exactly the same text, as a mail's HTML body often does. They change along.
+    var twins: [Spot] = []
 }
 
 extension Challenge.Scenario {
@@ -122,7 +124,10 @@ final class Desk {
     }
 
     private static func origin(of field: NamedText, in past: PastInHand) -> Origin? {
-        field.spot.map { Origin(challenge: past.challenge, scenario: past.summary.scenario, box: .spot($0), name: field.name) }
+        field.spot.map { spot in
+            Origin(challenge: past.challenge, scenario: past.summary.scenario, box: .spot(spot), name: field.name,
+                   twins: PastLayout.twins(of: field, in: past.detail).filter { $0 != spot })
+        }
     }
 
     // MARK: Putting it back
@@ -141,7 +146,10 @@ final class Desk {
     }
 
     private func hand(_ texts: [(origin: Origin, text: String)]) {
-        if let reason = arena.putBack(texts) {
+        let withTwins = texts.flatMap { origin, text in
+            [(origin, text)] + origin.twins.map { (Origin(challenge: origin.challenge, scenario: origin.scenario, box: .spot($0), name: origin.name), text) }
+        }
+        if let reason = arena.putBack(withTwins) {
             stuck = (reason, texts.map(\.text).joined(separator: "\n\n"))
         } else {
             stuck = nil
