@@ -15,13 +15,15 @@ struct ExactTextView: NSViewRepresentable {
     var singleLine = false
     /// Lines start at the right edge, for Arabic, Hebrew and the like. Only how the text is shown; no character is added.
     var rightToLeft = false
+    /// As tall as its text, up to this height. Nil fills the room it is given.
+    var tallest: CGFloat?
     /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
     /// those. A different length tells it to look.
     private let length: Int
 
     init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false,
-         rightToLeft: Bool = false) {
-        (self.singleLine, self.rightToLeft) = (singleLine, rightToLeft)
+         rightToLeft: Bool = false, tallest: CGFloat? = nil) {
+        (self.singleLine, self.rightToLeft, self.tallest) = (singleLine, rightToLeft, tallest)
         (_text, self.editable, self.font, length) = (text, editable, font, text.wrappedValue.utf8.count)
     }
 
@@ -91,6 +93,17 @@ struct ExactTextView: NSViewRepresentable {
         view.font = font
         view.textColor = .textColor
         setDirection(of: view)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
+        guard let tallest, let width = proposal.width, width.isFinite, let view = scroll.documentView as? NSTextView,
+              let padding = view.textContainer?.lineFragmentPadding else { return nil }
+        let inset = view.textContainerInset
+        // A text this long reaches the limit anyway, and measuring it takes time.
+        guard view.attributedString().length < 5_000 else { return CGSize(width: width, height: tallest) }
+        let room = CGSize(width: max(1, width - 2 * (inset.width + padding)), height: .greatestFiniteMagnitude)
+        let height = view.attributedString().boundingRect(with: room, options: [.usesLineFragmentOrigin, .usesFontLeading]).height
+        return CGSize(width: width, height: min(tallest, ceil(height) + 2 * inset.height))
     }
 
     private func setDirection(of view: NSTextView) {

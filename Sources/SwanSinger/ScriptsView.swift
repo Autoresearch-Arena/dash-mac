@@ -268,22 +268,24 @@ struct ScriptsView: View {
     @Bindable var model: ScriptsModel
 
     var body: some View {
-        VStack(spacing: 8) {
-            TextPane(title: "Text", text: model.input) {
-                PastButton(screen: .scripts)
-                Button("Clear") { model.input = "" }.disabled(model.input.isEmpty)
-            } content: {
-                PastStrip(screen: .scripts)
-                ExactTextView(text: $model.input)
+        GeometryReader { space in
+            let textHeight: CGFloat = space.size.height < 700 ? 100 : 160
+            VStack(spacing: 8) {
+                TextPane(title: "Text", text: model.input) {
+                    PastButton(screen: .scripts)
+                    Button("Clear") { model.input = "" }.disabled(model.input.isEmpty)
+                } content: {
+                    PastStrip(screen: .scripts)
+                    ExactTextView(text: $model.input)
+                }
+                .frame(height: textHeight)
+                // All the tiles, unless that leaves too little for the buttons and one answer (270). Then they scroll.
+                TileBoard(picked: Set(model.picked), tallest: max(100, space.size.height - textHeight - 270), pick: model.toggle)
+                ActionBar(model: model)
+                AnswerList(model: model)
             }
-            .frame(minHeight: 100, maxHeight: 170)
-            TileBoard(picked: Set(model.picked), pick: model.toggle)
-                // The tiles get their room first; in a small window they scroll.
-                .layoutPriority(1)
-            ActionBar(model: model).fixedSize(horizontal: false, vertical: true)
-            AnswerList(model: model).frame(minHeight: 150)
+            .padding(10)
         }
-        .padding(10)
         .background(Palette.ground)
         .navigationTitle("Scripts")
         .task { await model.start() }
@@ -294,6 +296,7 @@ struct ScriptsView: View {
 
 private struct TileBoard: View {
     let picked: Set<String>
+    let tallest: CGFloat
     let pick: (Script) -> Void
     /// The height of all the tiles at this width.
     @State private var height: CGFloat = 270
@@ -306,7 +309,7 @@ private struct TileBoard: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(minHeight: 100, maxHeight: height)
+        .frame(height: min(height, tallest))
     }
 }
 
@@ -424,7 +427,6 @@ private struct ActionBar: View {
             Text(model.hasModel ? "Respelling is not translation: it keeps the words and changes the letters. Only Google's button sends your text to Google."
                  : "Respelling is not translation: it keeps the words and changes the letters. To translate with your own model, pick a main model under Models.")
                 .font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(1)
-            ProblemBar(text: model.problem)
         }
         .controlSize(.small)
         .task { if ownModels.isEmpty { await desk.chat.loadModels() } }
@@ -490,6 +492,7 @@ private struct AnswerList: View {
                 Button("Copy All") { Clipboard.copy(model.everything) }.disabled(model.answers.isEmpty)
                 Button("Close All") { model.closeAll() }.disabled(model.answers.isEmpty)
             }
+            ProblemBar(text: model.problem)
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 420), spacing: 8, alignment: .top)], spacing: 8) {
                     ForEach(model.answers) { answer in AnswerCard(answer: answer) { model.close(answer.id) } }
@@ -552,12 +555,8 @@ private struct AnswerText: View {
         if script.reading == .topToBottom {
             ColumnsView(text: text, language: columnLanguage).frame(height: 170)
         } else {
-            // The hidden copy makes the box as tall as its text, up to a limit; then the box scrolls.
-            Text(verbatim: text).font(.system(size: 17)).padding(.horizontal, 12).padding(.vertical, 9)
-                .frame(maxWidth: .infinity, maxHeight: 200, alignment: .top).hidden()
-                .overlay {
-                    ExactTextView(text: .constant(text), editable: false, font: .systemFont(ofSize: 17), rightToLeft: script.reading == .rightToLeft)
-                }
+            ExactTextView(text: .constant(text), editable: false, font: .systemFont(ofSize: 17),
+                          rightToLeft: script.reading == .rightToLeft, tallest: 200)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
