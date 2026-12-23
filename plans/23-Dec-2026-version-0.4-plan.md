@@ -242,8 +242,8 @@ Asked for on 23 December, after the owner had tried Mix: the names should look a
 2. A name whose lettering can still be read is written in it. Where it could not be read, a letter or two of it follows the plain name. The filter, the chain, saved mixes and VoiceOver always use the plain name.
 3. `BoardNames` has the order. Glyphs begins with Fraktur, bold Fraktur and the spaced-out ones. `spaces` moved there from Text Ops. Codes begins with the QR code and the small codes.
 4. The small codes are made on this Mac: small QR, Data Matrix, Aztec, Micro QR and a barcode. The website does not have them, so a link to a chain cannot carry them, as with scripts.
-5. `small` puts four squares into one character, `large` two. Squares in a small code are twice as tall as wide in most fonts. Scanners cope with that.
-6. The app's own font leaves thin gaps between lines, and a scanner then misses even the website's QR code. So boxes that only show text draw block characters as solid shapes that touch. The text itself does not change. In other programs it depends on their font.
+5. `small` puts four squares into one character, `large` two. Squares in a small code are twice as tall as wide in most fonts. Apple's scanner reads them all the same.
+6. The app's own font leaves thin gaps between lines, and a scanner then misses even the website's QR code. So boxes that only show text draw block characters as solid shapes that touch, shrink a code until it fits, and put it black on white in dark mode too. The text itself does not change. In other programs it depends on their font.
 7. The example text is there only until you type or clear the box, and a past submission replaces it.
 
 ## How to build, check and install
