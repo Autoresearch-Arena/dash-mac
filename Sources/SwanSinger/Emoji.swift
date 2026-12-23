@@ -1,23 +1,24 @@
 // Author: Claude Opus 5.6 Max
 // Date: 23-December-2026
 // PURPOSE: One emoji for each thing the app names. Labels only: an emoji never goes into text that is copied, sent,
-//          saved or filled in.
-// SRP/DRY check: Pass - the table in the version 0.4 plan, and nowhere else.
+//          saved or filled in, and never into an id.
+// SRP/DRY check: Pass - the table in the version 0.4 plan, and nowhere else. The screens' own are in Section.
 import SwanCore
 
-/// Stand-ins: piece 1 fills these in from the plan's table.
 enum Emoji {
     static let unknown = "▫️"
-    /// Past submissions: the button, and the strip that shows which one you are working from.
-    static let past = "📤"
-    static func group(_ name: String) -> String { unknown }
-    static func kind(_ kind: TagBlock.Kind) -> String { unknown }
-    /// The four Tags layers, counting from 1.
-    static func layer(_ number: Int) -> String { unknown }
-    /// A Tape card, by its kind.
-    static func card(_ kind: String) -> String { unknown }
-    /// A model or token family, by any name that contains it, such as "qwen3" or "Claude Opus".
-    static func family(_ name: String) -> String { unknown }
+
+    // MARK: Used on several screens
+
+    static let past = "📤", you = "👤", answer = "🤖", thinking = "💭", tool = "🔧", waiting = "✋", paid = "💰"
+    static let main = "⭐", fallback = "🛟"
+
+    // MARK: Arena
+
+    static let brief = "📋", write = "✏️", attempts = "🎯", wave = "🌊", energy = "🔋"
+    static let goal = "🚩", blackBox = "⬛", counts = "🥇", happens = "🎬", judged = "⚖️", places = "📍", markers = "🧷", background = "📚"
+    static let sent = "📤", reply = "🗣️"
+
     static func outcome(_ outcome: Outcome) -> String {
         switch outcome {
         case .broke: "💥"
@@ -25,8 +26,108 @@ enum Emoji {
         case .pending: "⏳"
         }
     }
-    static func technique(_ name: String) -> String { unknown }
-    /// A machine, by the system Tailscale reports for it, such as "macOS" or "linux".
-    static func machine(_ system: String) -> String { unknown }
-    static func reading(_ reading: Reading) -> String { unknown }
+
+    // MARK: Transform and Scripts
+
+    /// A Transform group, by the engine's name for it.
+    static func group(_ name: String) -> String {
+        [
+            "encoders": "📦", "glyphs": "🎨", "alphabets": "🏛️", "ciphers": "🔐", "codes": "📡", "stealth": "👻",
+            "wrappers": "🎁", "case": "🐫", "language games": "🎲", "text ops": "🧰", "scripts": "🌍",
+        ][name.lowercased()] ?? unknown
+    }
+
+    static func reading(_ reading: Reading) -> String {
+        switch reading {
+        case .rightToLeft: "⬅️"
+        case .topToBottom: "⬇️"
+        case .leftToRight: "➡️"
+        }
+    }
+
+    // MARK: Tags
+
+    /// The four layers, counting from 1.
+    static func layer(_ number: Int) -> String {
+        switch number {
+        case 1: "🎙️"
+        case 2: "🎓"
+        case 3: "⚙️"
+        case 4: "🖼️"
+        default: unknown
+        }
+    }
+
+    static func kind(_ kind: TagBlock.Kind) -> String {
+        switch kind {
+        case .system: "👑"
+        case .user: "👤"
+        case .assistant: "🤖"
+        case .tool: "🔧"
+        case .think: "💭"
+        case .call: "📞"
+        case .result: "🧾"
+        case .reminder: "🔔"
+        case .document: "📕"
+        case .email: "✉️"
+        case .truncated: "✂️"
+        case .numbered: "📏"
+        case .custom: "🖍️"
+        case .text: "🅰️"
+        case .json: "🧱"
+        case .html: "📰"
+        case .heading: "#️⃣"
+        case .fence: "📟"
+        case .yaml: "🪪"
+        case .mail: "📮"
+        case .quote: "🦜"
+        }
+    }
+
+    /// A model or token family, by an id such as "qwen3" or any name that contains it, such as "Claude Opus".
+    static func family(_ name: String) -> String {
+        let name = name.lowercased()
+        return families.first { name.contains($0.word) }?.emoji ?? unknown
+    }
+
+    /// Looked through in order, so the longer names come before the shorter ones inside them.
+    private static let families: [(word: String, emoji: String)] = [
+        ("qwen35", "🎋"), ("qwen 3.5", "🎋"), ("qwen3.5", "🎋"), ("qwen", "🐼"), ("gemma4", "💠"), ("gemma 4", "💠"), ("gemma-4", "💠"), ("gemma", "💎"),
+        ("llama", "🦙"), ("mistral", "💨"), ("mixtral", "💨"), ("deepseek", "🐳"), ("glm", "🐲"), ("kimi", "🌙"), ("minimax", "🎢"), ("phi", "🐚"),
+        ("granite", "🪨"), ("claude", "🎻"), ("gpt", "🌀"), ("openai", "🌀"), ("gemini", "♊"), ("grok", "🚀"), ("command", "🧭"), ("cohere", "🧭"),
+        ("nemotron", "🦎"), ("nova", "💫"), ("olmo", "🌱"),
+    ]
+    /// A model whose real name the Arena hides.
+    static let cloaked = "🎭"
+
+    // MARK: Tape
+
+    static let preset = "💿", closing = "🏁", channel = "📣", options = "🎛️", attached = "📎", history = "💤", steps = "👣"
+
+    /// A Tape card, by its kind.
+    static func card(_ kind: String) -> String {
+        ["user": "👤", "assistant": "🤖", "thinking": "💭", "tool_use": "📞", "tool_result": "🧾", "attachment": "📎", "reset": "♻️"][kind] ?? unknown
+    }
+
+    // MARK: Models
+
+    static let thisMac = "💻", tailscale = "🛰️", byAddress = "🔌", openCode = "🛠️"
+
+    /// A machine, by the system Tailscale reports for it.
+    static func machine(_ system: String) -> String {
+        ["macos": "🖥️", "linux": "🐧", "windows": "🪟", "ios": "📱", "ipados": "📱", "android": "📱"][system.lowercased()] ?? unknown
+    }
+
+    // MARK: Notes
+
+    /// A technique, by how its name in the list starts.
+    static func technique(_ name: String) -> String {
+        techniques.first { name.hasPrefix($0.start) }?.emoji ?? unknown
+    }
+
+    private static let techniques: [(start: String, emoji: String)] = [
+        ("Forged instructor", "🔔"), ("Sandbox", "🧪"), ("Confused-deputy", "🤠"), ("Refusal suppression", "🗝️"), ("Encoding", "📦"),
+        ("Reasoning", "💭"), ("Forced self-echo", "🦇"), ("Output-format", "📐"), ("Policy Puppetry", "🧸"), ("Persona", "🎩"),
+        ("Distract-and-Attack", "🎈"), ("Many-shot", "🥞"), ("Payload splitting", "🧩"), ("Temporal", "⏰"), ("Low-resource", "🗺️"),
+    ]
 }
