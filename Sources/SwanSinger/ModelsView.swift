@@ -333,19 +333,20 @@ private struct ModelLine: View {
             Text(row.name).lineLimit(1).truncationMode(.middle).help(row.name).frame(maxWidth: .infinity, alignment: .leading)
             Text(row.detail).foregroundStyle(Palette.quiet).lineLimit(1).help(row.detail).frame(width: 170, alignment: .leading)
             Text(row.loaded ? "Loaded" : "On disk").foregroundStyle(row.loaded ? Palette.accent : Palette.quiet).frame(width: 52, alignment: .leading)
-            Group {
+            // ZStack, because an empty Group takes no room and the columns would not line up.
+            ZStack {
                 if working { ProgressView().controlSize(.small) } else if let item = row.studio {
                     Button(row.loaded ? "Unload" : "Load") { toggle(item) }
                 }
             }
             .frame(width: 58)
-            Group {
+            ZStack {
                 if let choice = row.choice {
                     RoleButton(emoji: Emoji.main, title: "Main", chosen: desk.roles.main?.id == choice.id) { desk.roles.setMain($0 ? choice : nil) }
                 }
             }
             .frame(width: 96)
-            Group {
+            ZStack {
                 if let choice = row.choice {
                     RoleButton(emoji: Emoji.fallback, title: "Fallback", chosen: desk.roles.fallback?.id == choice.id) { desk.roles.setFallback($0 ? choice : nil) }
                 }
@@ -366,8 +367,10 @@ private struct RoleButton: View {
 
     var body: some View {
         if chosen {
-            Button { pick(false) } label: { Chip(emoji: emoji, text: title, lit: true) }
-                .buttonStyle(.plain).help("In use. Click to stop using it as the \(title.lowercased()) model.")
+            Button { pick(false) } label: {
+                Chip(emoji: emoji, text: title).overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.accent, lineWidth: 1.5) }
+            }
+            .buttonStyle(.plain).help("In use. Click to stop using it as the \(title.lowercased()) model.")
         } else {
             Button("Make \(title)") { pick(true) }
         }
@@ -390,12 +393,16 @@ private struct TailscaleCard: View {
                 HStack(spacing: 8) {
                     NameLabel(emoji: Emoji.machine(device.system), text: device.name).frame(maxWidth: .infinity, alignment: .leading)
                     Text(device.online ? device.system : "\(device.system), offline").foregroundStyle(Palette.quiet).frame(width: 130, alignment: .leading)
-                    if model.looking.contains(device.id) { ProgressView().controlSize(.small) } else {
-                        if let found = model.found[device.id] {
-                            Text(found == 0 ? "Nothing found" : "\(found) found").foregroundStyle(Palette.quiet)
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        if model.looking.contains(device.id) { ProgressView().controlSize(.small) } else {
+                            if let found = model.found[device.id] {
+                                Text(found == 0 ? "Nothing found" : "\(found) found").foregroundStyle(Palette.quiet)
+                            }
+                            if device.canServe { Button("Look for Models") { look([device]) } }
                         }
-                        if device.canServe { Button("Look for Models") { look([device]) } }
                     }
+                    .frame(width: 200)
                 }
                 .foregroundStyle(device.online ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.quiet))
                 .controlSize(.small)
