@@ -16,6 +16,8 @@ SRP/DRY check: Pass - the only plan; finished versions are described in CHANGELO
 
 Done already in 0.3.1: slimmer sidebar with emoji, a narrow Arena side that remembers its width, the Arena page loading at launch with Try Again, and OpenCode servers limited to the models named for them.
 
+Order of work: Transform first, bringing the pieces of the shared look it needs. Then own models, the Arena, scripts, and the rest.
+
 ## Rules for whoever builds it
 
 1. No feature disappears. If a control moves, say where in the changelog.
@@ -51,7 +53,7 @@ Replace the split view with one column: chain strip (30), input and output side 
 New file `ModelRoles.swift`: the main model and the fallback, kept in the user's settings.
 
 1. One table for every server: loaded first, then ready on disk, then machines that are off. Each row has Load or Unload, Make Main and Make Fallback.
-2. LM Studio's common list can hold only what is loaded, so use its own list for what is on disk. Picking one that is not loaded loads it first and says so.
+2. A server added by hand shows its own full list, even where OpenCode names models for the same address. LM Studio's common list can hold only what is loaded, so use its own list for what is on disk. Picking one that is not loaded loads it first and says so.
 3. Finding: once per launch, ask the user's own Tailscale machines on the four usual ports. Leave out machines shared by other people. Tagged machines wait for the button, because a company network can have hundreds.
 4. Fallback: used only if the main model fails before its first word. The reply is headed with who answered. A paid model is never a fallback unless the user picks it.
 5. A card at the foot of the sidebar shows both, with a dot for each, and opens the picker. Chat, the Arena and Scripts all start from it.
