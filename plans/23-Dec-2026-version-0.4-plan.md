@@ -31,7 +31,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 8. Models and Chat screens | 0 | First slice in (Models table, sidebar card, launch look), by Claude Opus 5.6 High; still to do: Chat |
 | 9. Arena screen | 0 | First slice in, by Claude Opus 5.6 High; still to do: fit to the past list and chat, last check |
 | 10. Scripts screen | 0 | First slice in, by Claude Opus 5.6 High; still to do: last checks beside the other new pieces |
-| 11. Tape, Tags and Notes | 0 | First slice in, by Claude Opus 5.6 High; still to do: check with the real Past button and strip |
+| 11. Tape, Tags and Notes | 0 | Done, Claude Opus 5.6 High |
 | 12. Fit together: review, README, changelog, version number, install | all | Not started |
 
 ## What was asked for
