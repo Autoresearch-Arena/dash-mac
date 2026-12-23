@@ -92,6 +92,7 @@ struct RootView: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) { StuckBar(desk: desk) }
         }
+        .tint(Palette.control)
         .environment(desk)
     }
 }

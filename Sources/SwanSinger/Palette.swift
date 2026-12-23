@@ -7,6 +7,8 @@ import SwiftUI
 
 enum Palette {
     static let accent = pair(0x0F766E, 0x2DD4BF)
+    /// The same colour for the Mac's own buttons and switches. They always write in white, so the dark one is deeper.
+    static let control = pair(0x0F766E, 0x0D9488)
     /// Text and symbols on top of `accent`.
     static let onAccent = pair(0xFFFFFF, 0x062B27)
     /// The one thing the next click will change.
