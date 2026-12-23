@@ -78,7 +78,11 @@ final class Desk {
     func start() {
         arena.start()
         past.start()
-        Task { await models.start() }
+        Task {
+            await models.start()
+            // Chat and Scripts share a list of their own, which may have been read before the last machine was found.
+            if chat.loadingModels || !chat.models.isEmpty { await chat.loadModels() }
+        }
     }
 
     func save() {

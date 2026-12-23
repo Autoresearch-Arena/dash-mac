@@ -74,7 +74,7 @@ scripts/build-app.sh --install
 
 1. LM Studio on this Mac: open Models and press Start Server if it is off. Load and Unload work there too.
 2. LM Studio on another machine: turn on Serve on Local Network in LM Studio there. Then add its address, or find it through Tailscale.
-3. Tailscale: once as it opens, Swan Singer asks your own machines that are online whether they run LM Studio, Ollama, llama.cpp or vLLM, on the usual four ports. Machines that other people share with you are left out, and tagged machines, which are common in company networks, are only asked when you press Look for Models.
+3. Tailscale: once as it opens, Swan Singer asks your own machines that are online whether they run LM Studio, Ollama, llama.cpp or vLLM, on the usual four ports. Machines that other people share with you are left out, and tagged machines, which are common in company networks, are only asked when you press Look for Models. A server you removed is not added again by the look at the start.
 4. Pick a main model and a fallback, under Models or on the card at the foot of the sidebar. Chat, the Arena and Scripts use them. The fallback answers only if the main model fails before its first word, and the answer says who wrote it.
 5. Picking a model that LM Studio has on disk but not in memory loads it first, which can take a minute.
 6. Any other server that speaks the common OpenAI-style format can be added by address. Only private network addresses, `.local` names and Tailscale names are accepted.
@@ -117,7 +117,7 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 1. Arena: what any browser would send to the site, plus the data requests described above.
 2. Chat, and the model under the Arena's boxes: your text goes to the model you picked, when you press Send or Ask. If the main model fails, the same text goes to the fallback you picked.
 3. Scripts: Translate sends your text to your own model, and the Google button sends it to Google. Respell sends nothing.
-4. Tailscale: as the app opens, your own machines are asked for their list of models. No text of yours is in that.
+4. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
 5. Nothing else. There is no tracking and no account.
 
 Notes, chats and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the server list, your model choices and which attempts you brought in are in the app's preferences.
