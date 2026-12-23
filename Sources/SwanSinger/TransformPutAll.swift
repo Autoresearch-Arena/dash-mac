@@ -82,7 +82,7 @@ private struct PutAllList: View {
             do {
                 let done = try await model.run(on: fields)
                 isOpen = false
-                desk.putBack(done, of: past)
+                desk.putEveryBoxBack(done, of: past)
             } catch {
                 problem = "Nothing was put back. \(error.localizedDescription)"
             }

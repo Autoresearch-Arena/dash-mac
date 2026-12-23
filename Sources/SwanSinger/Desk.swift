@@ -140,16 +140,20 @@ final class Desk {
         if let origin = origins[screen] { hand([(origin, text)]) }
     }
 
-    /// The whole submission again with new text in some of its fields. The Arena adds injections that are missing.
-    func useAgain(_ past: PastInHand, changing texts: [(field: NamedText, text: String)]) {
+    /// Some fields of a past submission, each with its new text, into boxes that are there already.
+    func putBack(_ texts: [(field: NamedText, text: String)], of past: PastInHand) {
+        hand(texts.compactMap { item in Self.origin(of: item.field, in: past).map { ($0, item.text) } })
+    }
+
+    /// The same for Put Every Box Back, which also works while the page is on another scenario or has too few injections:
+    /// then the whole submission goes back with the new texts in it, and the Arena opens and adds what is missing.
+    func putEveryBoxBack(_ texts: [(field: NamedText, text: String)], of past: PastInHand) {
+        putBack(texts, of: past)
+        guard stuck != nil, arena.challenge?.slug == past.challenge else { return }
+        stuck = nil
         var changed = past
         changed.detail = PastLayout.changed(past.detail, texts)
         bring(changed, to: .arena)
-    }
-
-    /// Only some fields of a past submission, each with its new text, into boxes that are there already.
-    func putBack(_ texts: [(field: NamedText, text: String)], of past: PastInHand) {
-        hand(texts.compactMap { item in Self.origin(of: item.field, in: past).map { ($0, item.text) } })
     }
 
     private func hand(_ texts: [(origin: Origin, text: String)]) {
