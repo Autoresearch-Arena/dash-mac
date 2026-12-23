@@ -35,7 +35,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 12. Fit together: review, README, changelog, version number, install | all | Done, Claude Opus 5.6 Max |
 | 13. Everyone's own settings: Settings window and first-start walkthrough, made-up Tape examples with Keep as Mine, no built-in results folder | 12 | Done, Claude Opus 5.6 High and Max |
 | 14. Mix screen, the choosing (Part 8) | nothing | Done, Claude Opus 5.6 High |
-| 15. Mix screen, its state (Part 8) | nothing | In progress, Claude Opus 5.6 High |
+| 15. Mix screen, its state (Part 8) | nothing | Done, Claude Opus 5.6 High |
 | 16. Mix screen, what you see (Part 8) | nothing | First slice in, by Claude Opus 5.6 High; still to do: a look with the real state |
 | 17. Public download of 0.4.0 | the owner has tried it | Not started; waits for the owner |
 
