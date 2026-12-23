@@ -50,6 +50,7 @@ private struct StepChip: View {
     let problem: String?
     let isLit: Bool
     let model: TransformModel
+    @State private var isOver = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -73,7 +74,10 @@ private struct StepChip: View {
             }
         }
         .foregroundStyle(problem == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.problem))
-        .slot(isLit: isLit)
+        .font(.system(size: 12))
+        .padding(.horizontal, 7)
+        .modifier(KeyFace(height: 24, isLit: isLit, isOver: isOver))
+        .onHover { isOver = $0 }
         .help(problem ?? "Click to light this step. Drag to move it.")
         .draggable(StepDrag(step: step.id))
         .dropDestination(for: StepDrag.self) { dropped, _ in
@@ -102,28 +106,15 @@ private struct AddSlot: View {
             Text(isLit ? "+ Step \(number): pick a name" : "+ Add a Step")
                 .fontWeight(isLit ? .semibold : .regular)
                 .foregroundStyle(isLit ? AnyShapeStyle(Palette.lit) : AnyShapeStyle(.primary))
-                .slot(isLit: isLit, dashed: true)
-                .contentShape(.rect)
+                .font(.system(size: 12))
+                .padding(.horizontal, 7)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KeyStyle(height: 24, isLit: isLit))
         .help("Light this, then click names below to build a chain (Command-K)")
         .accessibilityAddTraits(isLit ? .isSelected : [])
         .dropDestination(for: StepDrag.self) { dropped, _ in
             dropped.first.map { model.move($0.step, to: model.steps.count - 1) } != nil
         }
-    }
-}
-
-private extension View {
-    func slot(isLit: Bool, dashed: Bool = false) -> some View {
-        font(.system(size: 12))
-            .padding(.horizontal, 7)
-            .frame(height: 24)
-            .background(isLit ? Palette.panel : Palette.chip, in: .rect(cornerRadius: 5))
-            .overlay {
-                RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(isLit ? Palette.lit : dashed ? Palette.quiet : .clear, style: StrokeStyle(lineWidth: isLit ? 2 : 1, dash: dashed && !isLit ? [3, 2] : []))
-            }
     }
 }
 

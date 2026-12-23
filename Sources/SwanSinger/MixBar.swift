@@ -37,7 +37,10 @@ private struct PickedRow: View {
 
     var body: some View {
         let count = model.lit.count
+        // Only a label: words are picked in the message. So no face, and an outline while the next click goes to them.
         RowName(text: "Picked words", isLit: count > 0)
+            .frame(height: 24)
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(count > 0 ? Palette.lit : .clear, lineWidth: 1.5) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(count > 0 ? .isSelected : [])
         if count == 0 {
@@ -88,7 +91,7 @@ private struct RestRow: View {
         let looks = model.mix.looks
         HStack(spacing: 8) {
             Button { model.lightRest() } label: { RowName(emoji: Section.mix.emoji, text: "The Rest", isLit: isLit) }
-                .buttonStyle(.plain)
+                .buttonStyle(KeyStyle(height: 24, isLit: isLit))
                 .help("Every word you did not set by hand. Light this, then click names below to add them or take them out.")
                 .accessibilityAddTraits(isLit ? .isSelected : [])
             if looks.isEmpty {
@@ -165,7 +168,10 @@ private struct LookChip: View {
                 .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 9)).foregroundStyle(Palette.quiet)
                 .help("Take \(name) out of The Rest")
         }
-        .rowSlot()
+        .font(.system(size: 12))
+        .padding(.horizontal, 7)
+        .frame(height: 24)
+        .background(Palette.chip, in: .rect(cornerRadius: 5))
     }
 }
 
@@ -226,7 +232,7 @@ private struct SaveMixForm: View {
 
 // MARK: Looks
 
-/// What a row is about, outlined while the next click on the board goes there. Both are as wide, so the rows line up.
+/// What a row is about. Both are as wide, so the rows line up.
 private struct RowName: View {
     var emoji = ""
     let text: String
@@ -235,9 +241,9 @@ private struct RowName: View {
     var body: some View {
         Group { if emoji.isEmpty { Text(text) } else { NameLabel(emoji: emoji, text: text) } }
             .fontWeight(isLit ? .semibold : .regular)
+            .font(.system(size: 12))
             .frame(width: 86, alignment: .leading)
-            .rowSlot(isLit: isLit)
-            .contentShape(.rect)
+            .padding(.horizontal, 7)
     }
 }
 
@@ -247,16 +253,5 @@ struct TitleOrSymbol: LabelStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         if isSymbol { Label(configuration).labelStyle(.iconOnly) } else { Label(configuration).labelStyle(.titleOnly) }
-    }
-}
-
-private extension View {
-    /// The same shape as a step in Transform's chain.
-    func rowSlot(isLit: Bool = false) -> some View {
-        font(.system(size: 12))
-            .padding(.horizontal, 7)
-            .frame(height: 24)
-            .background(isLit ? Palette.panel : Palette.chip, in: .rect(cornerRadius: 5))
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(isLit ? Palette.lit : .clear, lineWidth: 2) }
     }
 }

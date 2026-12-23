@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 (Max, later High)
 // Date: 23-December-2026
 // PURPOSE: The small pieces every screen is built from, so they all look alike: names with an emoji, pane headers,
-//          chips, cards, empty screens, the problem bar, and the text pane with its counts.
+//          chips, keys to click, cards, empty screens, the problem bar, and the text pane with its counts.
 // SRP/DRY check: Pass - looks only, no state; colours are Palette.swift.
 import SwiftUI
 
@@ -56,6 +56,61 @@ struct Chip: View {
             .frame(height: 20)
             .background(Palette.chip, in: .rect(cornerRadius: 5))
             .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(lit ? Palette.lit : .clear, lineWidth: 1.5) }
+    }
+}
+
+/// The look of something small to click: a flat key with a darker lower edge, on which it moves up and down.
+/// Its size never changes, so nothing around it moves.
+struct KeyFace: ViewModifier {
+    let height: CGFloat
+    var radius: CGFloat = 5
+    /// In use: solid.
+    var isOn = false
+    /// The one the next click or Return works on: outlined.
+    var isLit = false
+    var isOver = false
+    var isPressed = false
+    @Environment(\.pixelLength) private var hairline
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        content
+            .frame(height: height - 1)
+            .clipShape(shape)
+            .background(isOn ? Palette.accent : isOver ? Palette.keyOver : Palette.key, in: shape)
+            .overlay {
+                shape.strokeBorder(isLit ? Palette.lit : isOn ? .clear : Palette.quiet.opacity(isOver ? 0.8 : 0.4), lineWidth: isLit ? 1.5 : hairline)
+            }
+            .offset(y: isPressed ? 1 : isOver ? -1 : 0)
+            .padding(.bottom, 1)
+            .background { shape.fill(Palette.keyEdge).padding(.top, 2) }
+            .contentShape(.rect)
+    }
+}
+
+/// A button that is a key.
+struct KeyStyle: ButtonStyle {
+    let height: CGFloat
+    var radius: CGFloat = 5
+    var isOn = false
+    var isLit = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        Key(configuration: configuration, style: self)
+    }
+
+    /// A style cannot remember where the pointer is; a view can.
+    private struct Key: View {
+        let configuration: Configuration
+        let style: KeyStyle
+        @State private var isOver = false
+
+        var body: some View {
+            configuration.label
+                .modifier(KeyFace(height: style.height, radius: style.radius, isOn: style.isOn, isLit: style.isLit,
+                                  isOver: isOver, isPressed: configuration.isPressed))
+                .onHover { isOver = $0 }
+        }
     }
 }
 

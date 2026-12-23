@@ -15,6 +15,8 @@ struct BoardName: Identifiable, Hashable {
     var look: String?
     /// A few letters it makes, shown after the label. For lettering in which the label could not be read.
     var sample: String?
+    /// Points to add to the size of the look, for lettering that comes out smaller than the system's.
+    var lookGrowth: CGFloat = 0
 }
 
 struct BoardGroup: Identifiable, Hashable {
@@ -36,6 +38,7 @@ enum BoardNames {
             for transform in catalog.transforms where home[transform.id, default: transform.group] == group {
                 var name = BoardName(id: transform.id, label: transform.label, note: transform.note, param: transform.param)
                 if inOwnLettering.contains(name.id) { name.look = await made(name.id, shorter[name.id] ?? name.label) }
+                name.lookGrowth = growth[name.id] ?? 0
                 if let word = sampleWords[name.id] { name.sample = await made(name.id, word) }
                 names.append(name)
             }
@@ -70,15 +73,20 @@ enum BoardNames {
     private static let inOwnLettering: Set<String> = [
         "fraktur", "boldfraktur", "widespacing", "spaces", "fullwidth", "smallcaps", "bold", "italic", "bolditalic", "script", "boldscript",
         "doublestruck", "monospace", "sans", "sansbold", "sansitalic", "sansbolditalic", "circled", "negcircled", "squared", "negsquared",
-        "parenthesized", "upsidedown", "mirror", "strikethrough", "slashthrough", "underline", "doubleunderline", "overline",
-        "superscript", "subscript", "fauxcyrillic", "reverse", "sarcasm", "zalgo", "randomcase",
+        "parenthesized", "upsidedown", "mirror", "strikethrough", "underline", "doubleunderline", "overline",
+        "reverse", "sarcasm", "zalgo", "randomcase",
     ]
     /// Written out in full these would take half a row.
-    private static let shorter = ["widespacing": "wide", "spaces": "spaces", "negsquared": "negative", "negcircled": "negative"]
+    private static let shorter = ["widespacing": "wide", "negsquared": "negative", "negcircled": "negative"]
 
+    /// Lettering that is too small to read at the size of the other names.
+    private static let growth: [String: CGFloat] = ["circled": 1.5, "squared": 1, "monospace": 1]
+
+    /// Not here: letters the Mac has no font for, and names that are clear without.
     private static let sampleWords = [
+        "superscript": "123", "subscript": "123", "fauxcyrillic": "r", "slashthrough": "a",
         "regional": "a", "runes": "ru", "hieroglyphs": "hi", "youngerfuthark": "fu", "futhorc": "fu", "ogham": "o", "phoenician": "ph",
         "gothic": "go", "glagolitic": "gl", "olditalic": "ol", "coptic": "co", "greek": "gr", "hiragana": "hi", "katakana": "ka",
-        "galactic": "ga", "roman": "12", "mayan": "7", "sevenseg": "12", "braille": "br", "semaphore": "s",
+        "galactic": "ga", "braille": "br", "semaphore": "s",
     ]
 }

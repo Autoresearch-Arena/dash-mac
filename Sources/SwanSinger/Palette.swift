@@ -26,6 +26,10 @@ enum Palette {
     static let ground = pair(0xF3F5F6, 0x14191C)
     static let chip = pair(0xE6EAEC, 0x283036)
     static let line = pair(0xD3DADD, 0x364047)
+    /// The keys: names on the board and other small things to click. The face, the face under the pointer, and the lower edge.
+    static let key = pair(0xFCFDFD, 0x2F383E)
+    static let keyOver = pair(0xFFFFFF, 0x3E4A52)
+    static let keyEdge = pair(0xB4BEC3, 0x101416)
 
     private static func pair(_ light: Int, _ dark: Int) -> Color {
         Color(nsColor: NSColor(name: nil) { look in

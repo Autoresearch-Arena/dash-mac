@@ -12,8 +12,11 @@ enum BoardSize: String, CaseIterable {
     static let key = "transformNames"
 
     var text: CGFloat { self == .large ? 12 : 11 }
-    var row: CGFloat { self == .large ? 19 : 17 }
+    /// A key and the gap under it.
+    var row: CGFloat { self == .large ? 21 : 19 }
     var column: CGFloat { self == .large ? 104 : 95 }
+    /// Between two keys, both ways.
+    static let gap: CGFloat = 2
     var gutter: CGFloat { self == .large ? 124 : 114 }
 }
 
@@ -48,7 +51,7 @@ struct TransformBoard<Owner: BoardOwner>: View {
                 Palette.line.opacity(0.6).layoutValue(key: BoardPart.self, value: .line)
                 NameLabel(emoji: Emoji.group(group.id), text: group.id.capitalized)
                     .font(.system(size: size.text)).foregroundStyle(Palette.quiet)
-                    .frame(height: size.row)
+                    .frame(height: size.row - BoardSize.gap)
                     .accessibilityAddTraits(.isHeader)
                     .layoutValue(key: BoardPart.self, value: .group)
                 ForEach(group.names) { name in
@@ -70,31 +73,45 @@ private struct BoardButton<Owner: BoardOwner>: View {
     /// Return in the filter box picks this one.
     let isFirst: Bool
     let isFaint: Bool
-    @State private var isOver = false
 
     var body: some View {
         Button { model.pick(name.id, adding: NSEvent.modifierFlags.contains(.shift)) } label: {
-            HStack(spacing: 3) {
-                Text(name.label).lineLimit(1)
-                if name.param != nil { Circle().fill(isCurrent ? Palette.onAccent : Palette.lit).frame(width: 4, height: 4) }
-            }
-            .font(.system(size: size.text))
-            .foregroundStyle(isCurrent ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.primary))
-            .opacity(isFaint && !isCurrent ? 0.32 : 1)
-            .padding(.horizontal, 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: size.row)
-            .background(isCurrent ? Palette.accent : isOver ? Palette.chip : .clear, in: .rect(cornerRadius: 3))
-            .overlay { if isFirst { RoundedRectangle(cornerRadius: 3).strokeBorder(Palette.lit, lineWidth: 1.5) } }
-            .contentShape(.rect)
+            BoardKeyLabel(name: name, size: size, isCurrent: isCurrent)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KeyStyle(height: size.row - BoardSize.gap, radius: 3, isOn: isCurrent, isLit: isFirst))
+        .compositingGroup()   // faint as one piece, or the lower edge shows through the face
+        .opacity(isFaint && !isCurrent ? 0.4 : 1)
         .onHover { over in
-            isOver = over
             if over { pointer.name = name } else if pointer.name?.id == name.id { pointer.name = nil }
         }
         .help(name.note.isEmpty ? name.label : "\(name.label): \(name.note)")
+        .accessibilityLabel(name.label)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
+/// What is written on a name's key: the name, in its own lettering if it has one, a sample, and a dot if it has a setting.
+private struct BoardKeyLabel: View {
+    let name: BoardName
+    let size: BoardSize
+    let isCurrent: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text(name.look ?? name.label).font(.system(size: size.text + name.lookGrowth)).lineLimit(1)
+            // A text of its own, so letters written from right to left stay behind the name.
+            if let sample = name.sample { Text(sample).lineLimit(1).foregroundStyle(isCurrent ? Palette.onAccent : Palette.quiet) }
+            if name.param != nil {
+                Circle().fill(isCurrent ? Palette.onAccent : Palette.lit).frame(width: 4, height: 4)
+                    .alignmentGuide(.firstTextBaseline) { $0.height / 2 + size.text * 0.32 }
+            }
+        }
+        .font(.system(size: size.text))
+        .foregroundStyle(isCurrent ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.primary))
+        // Other scripts have taller lines than the system's letters. Centred by the baseline, all names stand on one line.
+        .alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] - size.text * 0.36 }
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 
@@ -138,7 +155,7 @@ private struct BoardLayout: Layout {
     private func arrange(width: CGFloat, subviews: Subviews, cache: Cache, place: (Int, CGRect) -> Void) -> CGFloat {
         let room = max(width - size.gutter, size.column)
         let columns = max(Int(room / size.column), 1)
-        let cell = room / CGFloat(columns)
+        let cell = room / CGFloat(columns), gap = BoardSize.gap
         var top: CGFloat = 0, column = 0
         for index in subviews.indices {
             switch subviews[index][BoardPart.self] {
@@ -147,11 +164,11 @@ private struct BoardLayout: Layout {
                 place(index, CGRect(x: 0, y: top + 1, width: width, height: 1))
                 (top, column) = (top + lineGap, 0)
             case .group:
-                place(index, CGRect(x: 0, y: top, width: size.gutter, height: size.row))
+                place(index, CGRect(x: 0, y: top, width: size.gutter, height: size.row - gap))
             case .name:
-                let cells = min(max(Int((cache.widths[index] / cell).rounded(.up)), 1), columns)
+                let cells = min(max(Int(((cache.widths[index] + gap) / cell).rounded(.up)), 1), columns)
                 if column + cells > columns { (top, column) = (top + size.row, 0) }
-                place(index, CGRect(x: size.gutter + CGFloat(column) * cell, y: top, width: CGFloat(cells) * cell, height: size.row))
+                place(index, CGRect(x: size.gutter + CGFloat(column) * cell, y: top, width: CGFloat(cells) * cell - gap, height: size.row - gap))
                 column += cells
             }
         }
