@@ -266,7 +266,7 @@ struct PastStrip: View {
                     if past.problem != nil {
                         ProblemBar(text: past.problem)
                     } else if let hand = past.inHand {
-                        PastName(run: hand.summary).frame(maxWidth: 280, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                        PastName(run: hand.summary)
                         if past.fields.isEmpty {
                             Text("No text in this attempt").foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
