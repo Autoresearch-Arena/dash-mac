@@ -29,7 +29,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 6. Past submissions, reading and layout | nothing | Done, on main: Claude Opus 5.6 High, 23 Dec 2026 |
 | 7. Past submissions, list and Results screen | 0 | Done, Claude Opus 5.6 High |
 | 8. Models and Chat screens | 0 | On main and working, last look under way: Claude Opus 5.6 High |
-| 9. Arena screen | 0 | First slice in, by Claude Opus 5.6 High; still to do: fit to the past list and chat, last check |
+| 9. Arena screen | 0 | Done, Claude Opus 5.6 High; Use Again and Get Result not yet tried on the live page |
 | 10. Scripts screen | 0 | On main and working, last look under way: Claude Opus 5.6 High, 23 Dec 2026 |
 | 11. Tape, Tags and Notes | 0 | Done, Claude Opus 5.6 High |
 | 12. Fit together: review, README, changelog, version number, install | all | Not started |
