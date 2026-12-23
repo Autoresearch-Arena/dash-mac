@@ -94,12 +94,19 @@ public enum Scripts {
     }
 
     /// Web addresses, mail addresses, site names on their own, and whatever the Arena fills in between {{ and }}.
-    private static let untouched = try! NSRegularExpression(pattern: #"""
-        (?:https?|ftp)://(?:\{\{.*?\}\}|[^\s<>"{}])+ | (?:mailto:|\bwww\.)[^\s<>"{}]+
-        | (?<![\w.+%-])(?:\{\{.*?\}\}|[\w.+%-])++@[\w-]++(?:\.[\w-]++)+
-        | (?<![\w.-])(?:[\w-]++\.)+(?:com|org|net|edu|gov|io|ai|app|dev|co|uk|info|example|test)\b(?:/[^\s<>"{}]*)?
-        | \{\{.*?\}\}
-        """#, options: [.allowCommentsAndWhitespace, .dotMatchesLineSeparators, .caseInsensitive])
+    /// The doubled plus signs stop the search from going back over what it has read, which is slow on long odd text.
+    private static let untouched: NSRegularExpression = {
+        let filledIn = #"\{\{(?:[^{}]++|\{(?!\{)|\}(?!\}))*+\}\}"#
+        let sites = "com|org|net|edu|gov|io|ai|app|dev|co|uk|info|example|test"
+        let patterns = [
+            #"(?:https?|ftp)://(?:\#(filledIn)|[^\s<>"{}])+"#,
+            #"(?:mailto:|\bwww\.)(?:\#(filledIn)|[^\s<>"{}])+"#,
+            #"(?<![\w.+%-])(?:\#(filledIn)|[\w.+%-])++@[\w-]++(?:\.[\w-]++)+"#,
+            #"(?<![\w.-])(?:[\w-]++\.)+(?:\#(sites))\b(?:/(?:\#(filledIn)|[^\s<>"{}])*)?"#,
+            filledIn,
+        ]
+        return try! NSRegularExpression(pattern: patterns.joined(separator: "|"), options: .caseInsensitive)
+    }()
 }
 
 /// Respells whole words into one script. Only letters are ever handed to macOS, because its transforms also change

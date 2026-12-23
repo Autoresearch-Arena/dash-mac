@@ -46,7 +46,7 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
 
 @Test(arguments: respelling) func leavesEverythingElseAlone(_ script: Script) {
     let kept = ["https://example.com/a?b=c", "sam.porter@example.com", "www.example.org", "example.net/help", "{{ sam name }}",
-                "https://example.com/{{id}}/edit"]
+                "https://example.com/{{id}}/edit", "{{a\nb {c} d}}", "{{user}}.porter@example.com"]
     let text = "Hi\r\n\r\n\t(12:30, 24/7) - \"50%\" … \n" + kept.map { "see \($0), ok" }.joined(separator: "\n") + "\n"
     let out = Scripts.respell(text, in: script)
     for piece in kept { #expect(out.contains(" \(piece), "), "\(script.name): \(piece)") }
@@ -71,10 +71,15 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
     }
 }
 
-@Test func longTextIsQuick() {
-    let text = String(repeating: "Sam Porter's calendar stopped syncing. ", count: 520)
+@Test func longTextIsQuick() throws {
+    let sentence = String(repeating: "Sam Porter's calendar stopped syncing. ", count: 520)
     for script in respelling {
-        let time = ContinuousClock().measure { _ = Scripts.respell(text, in: script) }
+        let time = ContinuousClock().measure { _ = Scripts.respell(sentence, in: script) }
         #expect(time < .seconds(2), "\(script.name) took \(time)")
+    }
+    let greek = try #require(Scripts.script("Grek"))
+    for odd in ["{{", "{", "{{a ", "a.", "a@", "http://"] {
+        let time = ContinuousClock().measure { _ = Scripts.respell(String(repeating: odd, count: 20_000 / odd.count), in: greek) }
+        #expect(time < .seconds(2), "\(odd) took \(time)")
     }
 }
