@@ -1,102 +1,71 @@
-// Author: Claude Opus 5.6 (Low, later Max)
-// Date: 22-December-2026
-// PURPOSE: The Transform screen: chain bar, input above output, and the searchable transform picker.
-// SRP/DRY check: Pass - layout only; state is TransformModel, text boxes are ExactTextView.
+// Author: Claude Opus 5.6 (Low, later Max and High)
+// Date: 23-December-2026
+// PURPOSE: The Transform screen, top to bottom: the chain, input beside output, the filter with its readout, and the
+//          board of every transform. Also the Transform menu.
+// SRP/DRY check: Pass - layout only; state is TransformModel, the chain is TransformStrip, the names are TransformBoard.
 import SwanCore
 import SwiftUI
 
 struct TransformView: View {
-    @Bindable var model: TransformModel
+    let model: TransformModel
+    @AppStorage(BoardSize.key) private var chosen = BoardSize.automatic
+    @State private var isBig = false
+    @State private var pointer = BoardPointer()
+    @Environment(\.undoManager) private var undo
 
     var body: some View {
-        HSplitView {
-            VStack(spacing: 10) {
-                ChainBar(model: model)
+        let size = chosen == .automatic ? (isBig ? .large : .small) : chosen
+        TransformColumn {
+            VStack(spacing: 6) {
+                ChainStrip(model: model)
+                PastStrip(screen: .transform)
+            }
+            HStack(spacing: 8) {
                 InputPane(model: model)
                 OutputPane(model: model)
             }
-            .padding(12)
-            .frame(minWidth: 380, idealWidth: 620, maxWidth: .infinity, maxHeight: .infinity)
-            TransformPicker(model: model)
-                .frame(minWidth: 300, idealWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
+            FilterRow(model: model, pointer: pointer)
+            ScrollView { TransformBoard(model: model, pointer: pointer, size: size) }
+                .scrollBounceBehavior(.basedOnSize)
         }
+        .padding(8)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 1600 && $0.size.height >= 900 } action: { isBig = $0 }
         .navigationTitle("Transform")
-        .searchable(text: $model.query, placement: .toolbar, prompt: "Find a cipher or code")
-        .onSubmit(of: .search) { model.pickFirstMatch() }
-        .toolbar {
-            Toggle("Chain", systemImage: "link", isOn: $model.chaining)
-                .toggleStyle(.button)
-                .labelStyle(.titleAndIcon)
-                .help("Add each pick to the end instead of swapping the last one")
-        }
+        .onChange(of: undo, initial: true) { model.undo = undo }
+        .onDisappear { model.forgetUndo() }
         .task { await model.start() }
     }
 }
 
-struct ChainBar: View {
-    let model: TransformModel
+/// The chain, the texts, the filter and the board, in that order. The board gets its own height and the texts the rest;
+/// in a window too small for that the texts keep 120 points and the board scrolls.
+private struct TransformColumn: Layout {
+    private let gap: CGFloat = 6
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(model.steps) { step in
-                        ChainChip(label: model.label(for: step), isLast: step.id == model.steps.last?.id,
-                                  failed: model.failure.map { model.steps.indices.contains($0.stepIndex)
-                                      && model.steps[$0.stepIndex].id == step.id } ?? false,
-                                  remove: model.steps.count > 1 ? { model.remove(step) } : nil)
-                    }
-                    if model.steps.count > 1 {
-                        Button("Clear Chain") { model.clearChain() }
-                        Button("Copy Link") { model.copyLink() }.help("A link that opens this chain on markbarney.net")
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
-            if let param = model.lastTransform?.param {
-                HStack {
-                    Text(param.label).foregroundStyle(.secondary)
-                    TextField(param.default, text: Binding(get: { model.steps.last?.param ?? param.default },
-                                                           set: { model.setParam($0) }))
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 220)
-                        .help(param.hint)
-                }
-            }
-            if let note = model.lastTransform?.note, !note.isEmpty {
-                Text(note).font(.callout).foregroundStyle(.secondary).lineLimit(2).help(note)
-            }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: CGSize(width: 1000, height: 700))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let own = subviews.map { $0.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height }
+        let left = bounds.height - own[0] - own[2] - gap * 3
+        let texts = max(left - own[3], 120)
+        var top = bounds.minY
+        for (subview, height) in zip(subviews, [own[0], texts, own[2], max(left - texts, 0)]) {
+            subview.place(at: CGPoint(x: bounds.minX, y: top), proposal: ProposedViewSize(width: bounds.width, height: height))
+            top += height + gap
         }
-        .controlSize(.small)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-struct ChainChip: View {
-    let label: String
-    let isLast: Bool
-    let failed: Bool
-    let remove: (() -> Void)?
+// MARK: Input and output
 
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(label).fontWeight(isLast ? .semibold : .regular)
-            if let remove {
-                Button("Remove \(label)", systemImage: "xmark", action: remove)
-                    .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-            }
-            if !isLast { Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
-        }
-        .foregroundStyle(failed ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
-        .padding(.vertical, 2)
-    }
-}
-
-struct InputPane: View {
+private struct InputPane: View {
     @Bindable var model: TransformModel
 
     var body: some View {
         TextPane(title: "Input", text: model.input) {
+            PastButton(screen: .transform)
             Menu("Tags") {
                 ForEach(model.catalog?.tagGroups ?? [], id: \.self) { group in
                     Menu(group) {
@@ -118,28 +87,20 @@ struct InputPane: View {
     }
 }
 
-struct OutputPane: View {
+private struct OutputPane: View {
     let model: TransformModel
     @State private var copied = false
 
     var body: some View {
         TextPane(title: "Output", text: model.output) {
-            Button("Use as Input") { model.useOutputAsInput() }.disabled(!model.hasOutput)
-            SendMenu(text: model.hasOutput ? model.output : "", screen: .transform)
-            PutBackButton(text: model.hasOutput ? model.output : "", screen: .transform)
-            Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                model.copyOutput()
-                copied = true
+            // In a small window two names become symbols, so that nothing is cut off.
+            ViewThatFits(in: .horizontal) {
+                OutputButtons(model: model, copied: $copied, isShort: false)
+                OutputButtons(model: model, copied: $copied, isShort: true)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(!model.hasOutput)
         } content: {
             VStack(spacing: 0) {
-                if let problem = model.failure?.message ?? model.engineProblem {
-                    Label(problem, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                }
+                ProblemBar(text: model.failure?.message ?? model.engineProblem)
                 ExactTextView(text: .constant(model.output), editable: false)
             }
         }
@@ -150,68 +111,168 @@ struct OutputPane: View {
     }
 }
 
-struct TransformPicker: View {
+private struct OutputButtons: View {
     let model: TransformModel
-    private let columns = [GridItem(.adaptive(minimum: 120), spacing: 6)]
+    @Binding var copied: Bool
+    let isShort: Bool
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 14) {
-                ForEach(model.visible, id: \.group) { group, items in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(group.capitalized).font(.headline)
-                        LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
-                            ForEach(items) { item in
-                                PickerButton(label: item.label, note: item.note,
-                                             selected: !model.chaining && model.steps.last?.transform == item.id) {
-                                    model.pick(item.id)
-                                }
-                            }
-                        }
-                    }
-                }
+        let text = model.hasOutput ? model.output : ""
+        HStack(spacing: 6) {
+            Button("Use as Input", systemImage: "arrow.left") { model.useOutputAsInput() }
+                .labelStyle(PlainOrSymbol(isSymbol: isShort))
+                .disabled(!model.hasOutput)
+                .help("Use the output as the new input")
+            SendMenu(text: text, screen: .transform)
+            PutAllButton(title: isShort ? "Every Box" : "Put Every Box Back", model: model)
+            PutBackButton(text: text, screen: .transform)
+            Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                model.copyOutput()
+                copied = true
             }
-            .padding(12)
+            .labelStyle(PlainOrSymbol(isSymbol: isShort))
+            .buttonStyle(.borderedProminent)
+            .disabled(!model.hasOutput)
+            .help("Copy the output")
         }
-        .overlay {
-            if model.visible.isEmpty, model.catalog != nil, !model.query.isEmpty {
-                ContentUnavailableView.search(text: model.query)
-            }
-        }
+        .fixedSize()
     }
 }
 
-struct PickerButton: View {
-    let label: String
-    let note: String
-    let selected: Bool
-    let action: () -> Void
+private struct PlainOrSymbol: LabelStyle {
+    let isSymbol: Bool
 
-    var body: some View {
-        Button(action: action) {
-            Text(label).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                .background(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: .rect(cornerRadius: 6))
-                .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .help(note.isEmpty ? label : "\(label): \(note)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+    func makeBody(configuration: Configuration) -> some View {
+        if isSymbol { configuration.icon } else { configuration.title }
     }
 }
 
-/// The Transform menu.
+// MARK: The row between the texts and the board
+
+private struct FilterRow: View {
+    @Bindable var model: TransformModel
+    let pointer: BoardPointer
+    @FocusState private var isFiltering: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            TextField("Find a transform", text: $model.query)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 170)
+                .focused($isFiltering)
+                .onSubmit { model.pickFirstMatch(adding: NSEvent.modifierFlags.contains(.shift)) }
+                .onExitCommand { model.query = "" }
+                .help("Return picks the outlined name, Escape clears (Command-L)")
+            Readout(model: model, pointer: pointer).frame(maxWidth: .infinity, alignment: .leading)
+            if let step = model.settingStep, let param = model.name(of: step)?.param {
+                SettingField(model: model, step: step, param: param).id(step.id)
+            }
+        }
+        .controlSize(.small)
+        .frame(height: 26)
+        .onChange(of: model.filterCalls) { isFiltering = true }
+    }
+}
+
+/// The lit step's own setting.
+private struct SettingField: View {
+    let model: TransformModel
+    let step: ChainStep
+    let param: TransformParam
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Step \((model.steps.firstIndex { $0.id == step.id } ?? 0) + 1), \(param.label)").foregroundStyle(Palette.quiet).fixedSize()
+            TextField(param.default, text: Binding(get: { step.param ?? param.default }, set: { model.setParam($0, of: step.id) }))
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 130)
+                .focused($isTyping)
+        }
+        .help(param.hint)
+        .onChange(of: isTyping) { if !isTyping { model.closeSetting() } }
+    }
+}
+
+/// Says in words what a click will do, and what the name under the pointer does.
+private struct Readout: View {
+    let model: TransformModel
+    let pointer: BoardPointer
+
+    var body: some View {
+        let at = model.litIndex, next = (at.map { $0 + 1 } ?? model.steps.count) + 1
+        let click = at.map { "Click to swap step \($0 + 1)" } ?? "Click to add as step \(next)"
+        let shift = at == nil ? "" : "   Shift-click to add as step \(next)"
+        Text("\(Text(click).foregroundStyle(Palette.lit).fontWeight(.semibold))\(shift)   \(about)")
+            .font(.system(size: 11)).foregroundStyle(Palette.quiet)
+            .lineLimit(1).truncationMode(.tail)
+    }
+
+    /// The name under the pointer, or else the lit step's.
+    private var about: String {
+        if pointer.name == nil, model.matches?.isEmpty == true { return "No name fits \u{201C}\(model.query)\u{201D}." }
+        guard let name = pointer.name ?? model.litIndex.flatMap({ model.name(of: model.steps[$0]) }) else { return "" }
+        // The lit step's setting already has its own box beside this.
+        let setting = pointer.name?.param.map { ", with a setting (\($0.label))" } ?? ""
+        let idle = pointer.name != nil && model.idle.contains(name.id) ? "would not change this text. " : ""
+        return "\(name.label)\(setting): \(idle)\(name.note)"
+    }
+}
+
+// MARK: Menus
+
+/// The Transform menu, and the size of its names in the View menu.
 struct TransformCommands: Commands {
     let desk: Desk
 
     var body: some Commands {
         let model = desk.transform
+        // The chain's own keys count only while you can see it.
+        let isAway = desk.screen != .transform
+        CommandGroup(after: .sidebar) {
+            BoardSizePicker()
+        }
         CommandMenu("Transform") {
             Button("Copy Output") { model.copyOutput() }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(!model.hasOutput)
             Button("Use Output as Input") { model.useOutputAsInput() }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!model.hasOutput)
-            Button(model.chaining ? "Stop Chaining" : "Start Chaining") { model.chaining.toggle() }.keyboardShortcut("k")
+            Button("Copy Link to Chain") { model.copyLink() }.disabled(model.hasScripts)
+            Divider()
+            Group {
+                Button("Find a Transform") { model.askForFilter() }.keyboardShortcut("l")
+                Button("Add a Step") { model.light(nil) }.keyboardShortcut("k")
+                Button("Light Step Before") { model.lightNext(-1) }.keyboardShortcut("[")
+                Button("Light Step After") { model.lightNext(1) }.keyboardShortcut("]")
+            }
+            .disabled(isAway)
+            Divider()
+            LitStepCommands(model: model, isAway: isAway)
             Button("Clear Chain") { model.clearChain() }.disabled(model.steps.count < 2)
+        }
+    }
+}
+
+private struct LitStepCommands: View {
+    let model: TransformModel
+    let isAway: Bool
+
+    var body: some View {
+        let lit = isAway ? nil : model.lit
+        Button("Move Step Left") { if let lit { model.move(lit, by: -1) } }
+            .keyboardShortcut("[", modifiers: [.command, .option]).disabled(lit.map { !model.canMove($0, by: -1) } ?? true)
+        Button("Move Step Right") { if let lit { model.move(lit, by: 1) } }
+            .keyboardShortcut("]", modifiers: [.command, .option]).disabled(lit.map { !model.canMove($0, by: 1) } ?? true)
+        Button("Duplicate Step") { if let lit { model.duplicate(lit) } }.disabled(lit == nil)
+        Button("Remove Step") { if let lit { model.remove(lit) } }
+            .keyboardShortcut(.delete, modifiers: [.command, .shift]).disabled(lit == nil || model.steps.count < 2)
+    }
+}
+
+private struct BoardSizePicker: View {
+    @AppStorage(BoardSize.key) private var chosen = BoardSize.automatic
+
+    var body: some View {
+        Picker("Transform Names", selection: $chosen) {
+            ForEach(BoardSize.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
     }
 }
