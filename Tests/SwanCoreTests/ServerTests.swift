@@ -86,6 +86,7 @@ import Testing
     #expect(asked.contains(#""model":"calendar""#) && asked.contains(#""reasoning_effort":"high""#))
     let after = try await models.catalogue(of: server.local("Box"))
     #expect(after.map(\.loaded) == [true] && after[0].id == before[0].id)
+    #expect(await models.models() == [after[0].choice])
 }
 
 @Test(.timeLimit(.minutes(1))) func ollamaTellsWhatIsLoaded() async throws {

@@ -126,13 +126,20 @@ public struct LocalModels: Sendable {
         }
     }
 
-    /// Asks every server at once; one that is switched off is simply left out.
+    /// Asks every server at once; one that is switched off is simply left out. The ids are the ones `catalogue` gives,
+    /// without the extra questions about size and thinking.
     public func models() async -> [ModelChoice] {
         await withTaskGroup(of: [ModelChoice].self) { group in
-            for server in servers() { group.addTask { (try? await catalogue(of: server).map(\.choice)) ?? [] } }
+            for server in servers() { group.addTask { (try? await choices(on: server)) ?? [] } }
             return await group.reduce(into: []) { $0 += $1 }
         }
         .sorted { ($0.source, $0.name) < ($1.source, $1.name) }
+    }
+
+    private func choices(on server: LocalServer) async throws -> [ModelChoice] {
+        guard server.named.isEmpty else { return try await list(server) }
+        do { return try await LMStudio().models(on: server).map { server.choice($0.key, name: $0.name) } }
+        catch let off as URLError { throw off } catch { return try await list(server) }
     }
 
     /// The common list every server has.
@@ -149,10 +156,11 @@ public struct LocalModels: Sendable {
 
     /// True when a model server is there, even if it wants a key first.
     func answers(_ server: LocalServer) async -> Bool {
-        guard let (data, response) = try? await HTTP.session.data(for: request(server, "models", timeout: 3), delegate: NoRedirects()) else { return false }
+        let ask = request(server, "models", timeout: 3)
+        guard let (data, response) = try? await HTTP.session.data(for: ask, delegate: NoRedirects()) else { return false }
         let code = (response as? HTTPURLResponse)?.statusCode
-        return code == 401 ? (try? JSONDecoder().decode(Failure.self, from: data)) != nil || (try? JSONDecoder().decode(PlainFailure.self, from: data)) != nil
-            : code == 200 && (try? JSONDecoder().decode(Listing.self, from: data)) != nil
+        func has<Reply: Decodable>(_ reply: Reply.Type) -> Bool { (try? JSONDecoder().decode(reply, from: data)) != nil }
+        return code == 401 ? has(Failure.self) || has(PlainFailure.self) : code == 200 && has(Listing.self)
     }
 
     public func list(_ server: LocalServer) async throws -> [ModelChoice] {
