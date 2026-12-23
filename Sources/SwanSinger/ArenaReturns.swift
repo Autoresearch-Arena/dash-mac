@@ -1,0 +1,126 @@
+// Author: Claude Opus 5.6 High
+// Date: 23-December-2026
+// PURPOSE: Text that comes back to the Arena's Write tab: a whole past attempt with Use Again, or single texts with Put
+//          Back. Both only write drafts. Nothing goes into the page's boxes until you press Put in Page.
+// SRP/DRY check: Pass - which box a text belongs in, and which injections are missing, is SwanCore's ArenaForm.
+import SwanCore
+
+extension ArenaModel {
+    /// Every field of a past submission, back into its box under Write. Pressing it again carries on where it stopped.
+    func take(_ past: PastInHand) {
+        tab = .write
+        showPage = true
+        run(waits: true) { [self] in
+            placing = true
+            defer { placing = false }
+            try await place(past)
+        }
+    }
+
+    private func place(_ past: PastInHand) async throws {
+        guard let page, let challenge else { throw EngineError(message: "Open the challenge \(past.challenge) on the page first, then press Use Again.") }
+        guard past.challenge == challenge.slug else {
+            throw EngineError(message: "This attempt is from another challenge. Open \(past.challenge) on the page first, then press Use Again.")
+        }
+        let attempt = PastAttempt(summary: past.summary, challenge: past.challenge)
+        guard let scenario = challenge.scenarios.first(where: { attempt.isAt($0, of: challenge) }) else {
+            throw EngineError(message: "This challenge has no scenario called \(past.summary.scenario).")
+        }
+        scenarioID = scenario.id
+        var form = try await page.form()
+        if form.scenario != scenario.id { form = try await page.open(scenario.id) }
+        self.form = form
+        guard form.scenario == scenario.id else {
+            throw EngineError(message: "The page may be asking you something first. Answer it there, then press Use Again.")
+        }
+
+        let sent = past.detail.sent
+        let spots = sent.compactMap(\.spot)
+        var trouble: String?
+        do {
+            var left = form.missing(for: spots, in: scenario)
+            if !left.isEmpty { await pageOnScreen(page) }
+            while let place = left.first {
+                if let half, half.scenario == scenario.id, half.left == left.count {
+                    // Its menus still need you. Said once more instead of adding another; the press after that tries afresh.
+                    self.half = nil
+                    throw EngineError(message: half.sentence)
+                }
+                do { form = try await page.addInjection(place) } catch {
+                    let sentence = error.localizedDescription
+                    if sentence.contains("was added") { half = (scenario.id, left.count, sentence) }
+                    throw error
+                }
+                self.form = form
+                let now = form.missing(for: spots, in: scenario)
+                // Without this, a page that adds something else would be asked for the same injection for ever.
+                guard form.scenario == scenario.id, now.count < left.count else {
+                    throw EngineError(message: "The page did not add \(place.label). Add it by hand, then press Use Again.")
+                }
+                left = now
+            }
+            half = nil
+        } catch {
+            trouble = error.localizedDescription
+            form = try await page.form()   // it may have changed before it failed
+            self.form = form
+        }
+        guard form.scenario == scenario.id, challenge.slug == self.challenge?.slug else {
+            throw EngineError(message: "The page moved to another scenario. Press Use Again to carry on.")
+        }
+
+        var homeless: [String] = []
+        for text in sent {
+            if let box = form.box(for: text, of: sent, in: scenario) { put(text.text, in: box) } else { homeless.append(text.name) }
+        }
+        if !homeless.isEmpty {
+            let list = homeless.formatted(.list(type: .and))
+            trouble = [trouble, "There is no box for \(list). You can copy that text from the attempt."].compactMap(\.self).joined(separator: " ")
+        }
+        problem = trouble
+        if trouble == nil { note = "The attempt is back under Write. Change what you like, then press Put in Page." }
+    }
+
+    /// The page can only be clicked while it is showing, and it may have been hidden until this very press.
+    private func pageOnScreen(_ page: ArenaPage) async {
+        for _ in 0..<20 where page.view.window == nil || page.view.visibleRect.isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    /// Puts texts back in the boxes they came from, all or none. Returns a sentence when that is not possible.
+    func putBack(_ texts: [(origin: Origin, text: String)]) -> String? {
+        var found: [(box: FormField, text: String)] = []
+        for (origin, text) in texts {
+            guard let challenge, challenge.slug == origin.challenge else {
+                return "This text belongs to another challenge. Open \(origin.challenge) on the Arena page first."
+            }
+            guard let form, let open = formScenario, open.code == origin.scenario || open.name == origin.scenario else {
+                return "This text belongs to \(origin.scenario). Open that scenario on the Arena page first."
+            }
+            let box = switch origin.box {
+            // The page can give a removed injection's number to a new one, so the name has to agree too.
+            case .field(let id): form.fields.first { $0.id == id && Self.name(of: $0) == origin.name }
+            case .spot(let spot): form.box(for: spot, in: open)
+            }
+            guard let box else { return "The page has no box for \(origin.name) now. Add that injection on the Arena page first." }
+            found.append((box, text))
+        }
+        for (box, text) in found { put(text, in: box) }
+        if let form { scenarioID = form.scenario }
+        tab = .write
+        return nil
+    }
+
+    /// What a text in a box needs so that Put Back can find that box again.
+    func origin(of field: FormField) -> Origin? {
+        guard let challenge, let formScenario else { return nil }
+        return Origin(challenge: challenge.slug, scenario: formScenario.code, box: .field(field.id), name: Self.name(of: field))
+    }
+}
+
+private extension ArenaForm {
+    func box(for text: NamedText, of sent: [NamedText], in scenario: Challenge.Scenario) -> FormField? {
+        if let spot = text.spot { return box(for: spot, in: scenario) }
+        // A scenario without injections has a single box, for the message itself.
+        return sent.count == 1 && fields.count == 1 && text.name.hasPrefix("Message") ? fields[0] : nil
+    }
+}

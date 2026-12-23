@@ -1,16 +1,26 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
 //          nothing repeats on a timer.
-// SRP/DRY check: Pass - reading and filling the page is SwanCore's ArenaPage; windows the page opens are ArenaWindows.
+// SRP/DRY check: Pass - reading and filling the page is SwanCore's ArenaPage; windows the page opens are ArenaWindows;
+//                text that comes from other screens or past attempts is ArenaReturns; the model drawer is ArenaDrawer.
 import AppKit
 import SwanCore
 import WebKit
 
 @MainActor @Observable
 final class ArenaModel {
-    enum Tab: String, CaseIterable { case brief = "Brief", write = "Write", attempts = "Attempts" }
+    enum Tab: String, CaseIterable {
+        case brief = "Brief", write = "Write", attempts = "Attempts"
+        var emoji: String {
+            switch self {
+            case .brief: Emoji.brief
+            case .write: Emoji.write
+            case .attempts: Emoji.attempts
+            }
+        }
+    }
 
     private(set) var challenge: Challenge?
     var scenarioID = ""
@@ -19,7 +29,7 @@ final class ArenaModel {
     var simple = UserDefaults.standard.object(forKey: "arenaSimple") as? Bool ?? true {
         didSet { UserDefaults.standard.set(simple, forKey: "arenaSimple"); simplify() }
     }
-    private(set) var form: ArenaForm?
+    var form: ArenaForm?
     /// What you typed here, by scenario and field, until the page has it. Kept if the app closes.
     private(set) var drafts: [String: String] = UserDefaults.standard.dictionary(forKey: "arenaDrafts") as? [String: String] ?? [:] {
         didSet { UserDefaults.standard.set(drafts, forKey: "arenaDrafts") }
@@ -28,12 +38,21 @@ final class ArenaModel {
     @ObservationIgnored private var bases: [String: String] = UserDefaults.standard.dictionary(forKey: "arenaDraftBases") as? [String: String] ?? [:] {
         didSet { UserDefaults.standard.set(bases, forKey: "arenaDraftBases") }
     }
+    /// Boxes whose text was just put here by something other than typing, until you type in them or fill the page.
+    private var fresh: Set<String> = []
+    /// The box you were last in, by the same key as its draft.
+    private var lastKey = ""
+    let drawer = ArenaDrawer()
+    /// True while a past attempt is being put back under Write.
+    @ObservationIgnored var placing = false
+    /// An injection the page added whose menus are left to you, how many were missing then, and what was said about it.
+    @ObservationIgnored var half: (scenario: String, left: Int, sentence: String)?
     private(set) var attempts: [Attempt] = []
     private(set) var moreAttempts = true
     var attemptID: String?
     private(set) var busy = false
-    private(set) var problem: String?
-    private(set) var note: String?
+    var problem: String?
+    var note: String?
     /// Why the page itself could not be opened, such as no internet. Shown over it with a way to try again.
     private(set) var pageProblem: String?
     @ObservationIgnored private var failedURL: URL?
@@ -45,10 +64,18 @@ final class ArenaModel {
     @ObservationIgnored private var windows: ArenaWindows?
     @ObservationIgnored private var watch: NSKeyValueObservation?
     @ObservationIgnored private var attemptPages = 0
+    /// Set once the newest attempts have been asked for without a button, whatever the answer was.
+    @ObservationIgnored private var askedByItself = false
+    /// The Arena said there were too many requests. Only a button asks it for anything again.
+    @ObservationIgnored private var slowed = false
     @ObservationIgnored private var turn = 0
+    /// A press that came while something else was running, and has to happen all the same.
+    @ObservationIgnored private var next: (() async throws -> Void)?
 
     var scenario: Challenge.Scenario? { challenge?.scenarios.first { $0.id == scenarioID } }
     var attempt: Attempt? { attempts.first { $0.id == attemptID } }
+    /// The scenario the page's form is for, which can differ from the one you are looking at here.
+    var formScenario: Challenge.Scenario? { challenge?.scenarios.first { $0.id == form?.scenario } }
     /// True when the page has the scenario you are looking at here.
     var pageMatches: Bool { form?.scenario == scenarioID }
 
@@ -87,7 +114,7 @@ final class ArenaModel {
         // The last challenge stays readable while you are on another page; it is replaced when a new one opens.
         guard let now else { return }
         UserDefaults.standard.set(URL(string: "\(ArenaPage.home)/challenge/\(now)"), forKey: "arenaChallenge")
-        if challenge?.slug != now { (challenge, form, attempts, attemptPages, moreAttempts, attemptID) = (nil, nil, [], 0, true, nil) }
+        if challenge?.slug != now { (challenge, form, attempts, attemptPages, moreAttempts, attemptID, askedByItself) = (nil, nil, [], 0, true, nil, false) }
     }
 
     /// Runs when the page has finished loading: the first moment there is something to read.
@@ -97,13 +124,22 @@ final class ArenaModel {
             try? await page.simplify(simple && slug != nil)
             guard slug != nil else { return }
             // Read again after a sign-in. Otherwise only the form, which asks the Arena for nothing.
-            if challenge?.signedIn != true { refresh() } else { readForm() }
+            if challenge?.signedIn != true { readChallenge(byItself: true) } else {
+                run { [self] in
+                    form = try await page.form()
+                    try await firstAttempts()   // for when the page was replaced before they arrived
+                }
+            }
         }
     }
 
     // MARK: Buttons
 
-    func refresh() {
+    func refresh() { readChallenge(byItself: false) }
+
+    private func readChallenge(byItself: Bool) {
+        if byItself, slowed { return }
+        slowed = false
         guard let page, let slug else { problem = "Open a challenge on the page first."; return }
         run { [self] in
             let found = try await page.challenge(slug)
@@ -117,6 +153,7 @@ final class ArenaModel {
                     ?? found.scenarios.first { $0.wave == open }?.id ?? found.scenarios.first?.id ?? ""
             }
             if !found.signedIn { note = "You are not signed in. You can read, but launching and your attempts need a sign-in on the page." }
+            try await firstAttempts()
         }
     }
 
@@ -130,6 +167,7 @@ final class ArenaModel {
         }
     }
 
+    /// Adds one and leaves its menus to you.
     func addInjection() { run { [self] in form = try await page?.addInjection() } }
 
     /// Puts what you typed in the page's form. Launch stays yours to press.
@@ -147,15 +185,42 @@ final class ArenaModel {
             self.form = answer.form
             for (field, text) in changed where answer.form.fields.contains(where: { $0.id == field.id && $0.value == text }) {
                 // Kept if you typed more while the page was being filled.
-                if drafts[key(field)] == sent[key(field)] { drafts[key(field)] = nil }
+                if drafts[key(field)] == sent[key(field)] { drafts[key(field)] = nil; fresh.remove(key(field)) }
             }
             problem = answer.problem
             if answer.problem == nil { note = "The page has your text. Look it over and press Launch there when you are ready." }
         }
     }
 
+    // MARK: Attempts
+
+    /// The newest 50, asked for once when a challenge has been read. Never repeated without a button.
+    private func firstAttempts() async throws {
+        guard challenge?.signedIn == true, !askedByItself, !slowed else { return }
+        let mine = turn
+        defer { if mine == turn { askedByItself = true } }   // a page that was replaced meanwhile never answered
+        try await readNewest()
+    }
+
+    /// One request. What was read before is kept, and an attempt that was pending gets its result.
+    private func readNewest() async throws {
+        guard let page, let challenge else { throw EngineError(message: "Open a challenge on the page first.") }
+        let answer = try await page.attempts(challenge.slug, page: 0, challenge: challenge)
+        guard challenge.slug == self.challenge?.slug else { return }
+        learned(answer.found, challenge.slug)
+        let new = Set(answer.found.map(\.id))
+        if attempts.contains(where: { new.contains($0.id) }) {
+            attempts = answer.found + attempts.filter { !new.contains($0.id) }
+        } else {
+            // Nothing in common, so older ones may be missing in between. Reading on starts from here.
+            (attempts, attemptPages, moreAttempts) = (answer.found, 1, answer.more)
+        }
+    }
+
+    /// Reads the next 50 older ones.
     func loadAttempts() {
         guard let challenge, moreAttempts else { return }
+        slowed = false
         run { [self] in
             guard let answer = try await page?.attempts(challenge.slug, page: attemptPages, challenge: challenge), challenge.slug == self.challenge?.slug else { return }
             // New attempts push older ones to the next page, so the same one can arrive twice.
@@ -167,21 +232,28 @@ final class ArenaModel {
         }
     }
 
-    func reloadAttempts() {
-        (attempts, attemptPages, moreAttempts) = ([], 0, true)
-        loadAttempts()
+    /// The newest attempt at the scenario you are looking at, out of those read so far.
+    var newestHere: Attempt? { scenario.flatMap { scenario in attempts.first { $0.summary.title == scenario.name } } }
+
+    /// Reads the newest attempts once and shows the latest at this scenario. A pending one stays pending until you ask again.
+    func getResult() {
+        tab = .attempts
+        slowed = false
+        run { [self] in
+            try await readNewest()
+            guard let scenario else { return }
+            guard let newest = newestHere else { note = "None of the attempts read so far is at \(scenario.code)."; return }
+            attemptID = newest.id
+            if newest.summary.outcome == .pending { note = "Your newest attempt at \(scenario.code) is still pending. Press Get Result again in a while." }
+        }
     }
 
-    // MARK: Text from other screens
-
-    /// Every field of a past submission, back into its box under Write. Stand-in: piece 9 fills this in.
-    func take(_ past: PastInHand) {}
-
-    /// Puts texts back in the boxes they came from, all or none. Returns a sentence when that is not possible.
-    /// Stand-in: piece 9 fills this in.
-    func putBack(_ texts: [(origin: Origin, text: String)]) -> String? { "Putting text back is not built yet." }
-
     // MARK: Drafts
+
+    /// The place, then the field, such as "Send email: body".
+    static func name(of field: FormField) -> String {
+        [field.place.isEmpty ? field.group : field.place, field.label].filter { !$0.isEmpty }.joined(separator: ": ")
+    }
 
     private func key(_ field: FormField) -> String { "\(challenge?.slug ?? "")|\(form?.scenario ?? "")|\(field.id)" }
     func draft(_ field: FormField) -> String? { drafts[key(field)] }
@@ -191,7 +263,17 @@ final class ArenaModel {
         bases[key(field)] = field.value
         let text = field.lines ? text : text.replacing(/[\r\n]+/, with: " ")
         drafts[key(field)] = text.utf8.elementsEqual(field.value.utf8) ? nil : text
+        fresh.remove(key(field))
     }
+    /// Text that did not come from your keyboard. The box is marked, so you can see what changed.
+    func put(_ text: String, in field: FormField) {
+        write(text, in: field)
+        if draft(field) != nil { fresh.insert(key(field)) }
+    }
+    func isFresh(_ field: FormField) -> Bool { fresh.contains(key(field)) }
+
+    func entered(_ field: FormField) { lastKey = key(field) }
+    var lastBox: FormField? { pageMatches ? form?.fields.first { key($0) == lastKey } : nil }
     /// The page's box has other text than when you typed the draft, perhaps because an injection was removed.
     func clashes(_ field: FormField) -> Bool {
         guard let draft = draft(field), !field.value.isEmpty, let base = bases[key(field)] else { return false }
@@ -209,17 +291,29 @@ final class ArenaModel {
         scenario?.places.first { $0.label == field.place }?.fields.first { $0.name == field.label }
     }
 
-    private func run(_ work: @escaping () async throws -> Void) {
-        guard !busy else { return }
+    /// One thing at a time. While something runs, a press that `waits` has its turn right after; any other is dropped.
+    func run(waits: Bool = false, _ work: @escaping () async throws -> Void) {
+        guard !busy else {
+            if waits { next = work }
+            return
+        }
         (busy, problem, note) = (true, nil, nil)
         turn += 1
         let (mine, asked) = (turn, slug)
         Task {
-            do { try await work() } catch { if mine == turn { problem = error.localizedDescription } }
+            do { try await work() } catch {
+                if mine == turn { problem = error.localizedDescription }
+                // The helper's own words for "too many requests"; it has no other sign for it.
+                if error.localizedDescription.contains("asked to slow down") { slowed = true }
+            }
             guard mine == turn else { return }
             busy = false
             // Another challenge was opened while this one was being read.
-            if slug != nil, slug != asked, challenge == nil { refresh() }
+            if slug != nil, slug != asked, challenge == nil { readChallenge(byItself: true) }
+            if !busy, let work = next {
+                next = nil
+                run(work)
+            }
         }
     }
 
@@ -227,6 +321,8 @@ final class ArenaModel {
     private func abandon() {
         turn += 1
         busy = false
+        if next != nil || placing { problem = "The page was loaded again before the attempt was back under Write. Press Use Again once more to carry on." }
+        (next, placing) = (nil, false)
     }
 }
 
