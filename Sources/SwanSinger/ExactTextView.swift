@@ -7,6 +7,12 @@
 import AppKit
 import SwiftUI
 
+/// A place in the text with a colour behind it. Only drawn, so the text stays plain and copying takes no colour along.
+struct Tint: Equatable {
+    let range: NSRange
+    let color: Color
+}
+
 struct ExactTextView: NSViewRepresentable {
     @Binding var text: String
     let editable: Bool
@@ -19,13 +25,19 @@ struct ExactTextView: NSViewRepresentable {
     var tallest: CGFloat?
     /// Where to begin showing a text that is there already when the box appears, counted as the text view counts.
     var opensAt: Int?
+    /// Later ones cover earlier ones. They may be a keystroke behind the text.
+    var tints: [Tint] = []
+    /// Called with the places you pick with the mouse or the keyboard; a place without length is a click. Called with
+    /// none when you click beside the text, and once when you begin to type.
+    var onPick: (([NSRange]) -> Void)?
     /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
     /// those. A different length tells it to look.
     private let length: Int
 
     init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false,
-         rightToLeft: Bool = false, tallest: CGFloat? = nil, opensAt: Int? = nil) {
+         rightToLeft: Bool = false, tallest: CGFloat? = nil, opensAt: Int? = nil, tints: [Tint] = [], onPick: (([NSRange]) -> Void)? = nil) {
         (self.singleLine, self.rightToLeft, self.tallest, self.opensAt) = (singleLine, rightToLeft, tallest, opensAt)
+        (self.tints, self.onPick) = (tints, onPick)
         (_text, self.editable, self.font, length) = (text, editable, font, text.wrappedValue.utf8.count)
     }
 
@@ -34,7 +46,12 @@ struct ExactTextView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         // The older text engine, on purpose: with the newer one, Undo and Redo change the box without telling
         // its delegate, so the app would keep working on text that is no longer on screen.
-        let view = NSTextView(usingTextLayoutManager: false)
+        let view = onPick == nil ? NSTextView(usingTextLayoutManager: false) : PickingTextView(usingTextLayoutManager: false)
+        if let view = view as? PickingTextView {
+            view.onClick = { [weak coordinator = context.coordinator] in coordinator?.pick($0) }
+            // What you select here is what is lit, so it has that colour, also after a click elsewhere on the screen.
+            view.selectedTextAttributes = [.backgroundColor: NSColor(Palette.lit.opacity(0.4))]
+        }
         view.autoresizingMask = [.width]
         view.isVerticallyResizable = true
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
@@ -80,9 +97,11 @@ struct ExactTextView: NSViewRepresentable {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
         setDirection(of: view)
+        defer { context.coordinator.draw(tints, in: view) }
         // Never overwrite while an accent or Asian-language character is half typed. Compare exactly: Swift's ==
         // treats differently composed accents as equal, and here that difference matters.
         guard !view.hasMarkedText(), !(view.string as NSString).isEqual(to: text) else { return }
+        context.coordinator.isRedrawDue = true
         let whole = NSRange(location: 0, length: (view.string as NSString).length)
         // Where the new part starts when the text only got longer, or else the beginning. Asked before the box changes,
         // because its string changes along with it.
@@ -142,9 +161,36 @@ struct ExactTextView: NSViewRepresentable {
         }
     }
 
+    /// Tells a click from the insertion point moving for any other reason.
+    private final class PickingTextView: NSTextView {
+        var onClick: (([NSRange]) -> Void)?
+        /// True until the mouse button is up again. The places are final only then.
+        private(set) var isTracking = false
+
+        override func mouseDown(with event: NSEvent) {
+            isTracking = true
+            super.mouseDown(with: event)   // returns when the button is up
+            isTracking = false
+            let places = selectedRanges.map(\.rangeValue)
+            let isBeside = places.allSatisfy { $0.length == 0 } && !isOnText(convert(event.locationInWindow, from: nil))
+            onClick?(isBeside ? [] : places)
+        }
+
+        private func isOnText(_ point: NSPoint) -> Bool {
+            guard let layoutManager, let textContainer, layoutManager.numberOfGlyphs > 0 else { return false }
+            let place = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+            let glyph = layoutManager.glyphIndex(for: place, in: textContainer)
+            return layoutManager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil).insetBy(dx: -4, dy: -4).contains(place)
+        }
+    }
+
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ExactTextView
         var updating = false
+        /// The text changed since the tints were drawn.
+        var isRedrawDue = false
+        private var drawn: [Tint] = []
+        private var isTyping = false
         /// Each box has its own history. Shared, Undo in Notes could change the Transform input off screen.
         private let undo = UndoManager()
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
@@ -159,10 +205,36 @@ struct ExactTextView: NSViewRepresentable {
             return true
         }
         func textDidChange(_ notification: Notification) {
+            isRedrawDue = true
             guard !updating, let view = notification.object as? NSTextView else { return }
             var text = view.string
             text.makeContiguousUTF8()   // a copy Swift can count quickly
             parent.text = text
+            if !isTyping {
+                isTyping = true
+                parent.onPick?([])
+            }
+        }
+        /// Selections made with the keys or a menu. Typing, too, moves the insertion point, but it never leaves anything selected.
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !updating, let view = notification.object as? PickingTextView, !view.isTracking, !view.hasMarkedText(),
+                  !undo.isUndoing, !undo.isRedoing else { return }
+            let places = view.selectedRanges.map(\.rangeValue).filter { $0.length > 0 }
+            if !places.isEmpty { pick(places) }
+        }
+        func pick(_ places: [NSRange]) {
+            isTyping = false
+            parent.onPick?(places)
+        }
+        func draw(_ tints: [Tint], in view: NSTextView) {
+            guard tints != drawn || isRedrawDue && !tints.isEmpty, let layout = view.layoutManager else { return }
+            (drawn, isRedrawDue) = (tints, false)
+            let whole = NSRange(location: 0, length: (view.string as NSString).length)
+            layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: whole)
+            for tint in tints {
+                let range = NSIntersectionRange(tint.range, whole)
+                if range.length > 0 { layout.addTemporaryAttribute(.backgroundColor, value: NSColor(tint.color), forCharacterRange: range) }
+            }
         }
     }
 }
