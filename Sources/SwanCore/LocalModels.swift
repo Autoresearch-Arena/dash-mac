@@ -282,15 +282,18 @@ public struct LocalModels: Sendable {
         let last: Bool
         /// The server's own tokens a second, which LM Studio and llama.cpp send near the end.
         var speed: Double?
+        /// True on the one piece that says the server refused the temperature and top p.
+        var plain = false
     }
 
     /// Sends the whole conversation and yields the reply as it is written.
-    public func reply(from model: ModelChoice, to messages: [ChatMessage], thinking: Thinking = .automatic) -> AsyncThrowingStream<Piece, Error> {
-        reply(from: model, to: messages, thinking: thinking, copy: model.model)
+    public func reply(from model: ModelChoice, to messages: [ChatMessage], thinking: Thinking = .automatic,
+                      sampling: Sampling? = nil) -> AsyncThrowingStream<Piece, Error> {
+        reply(from: model, to: messages, thinking: thinking, sampling: sampling, copy: model.model)
     }
 
     /// `copy` is what the server calls the model right now, which for a loaded copy in LM Studio can be a name of its own.
-    func reply(from model: ModelChoice, to messages: [ChatMessage], thinking: Thinking, copy: String) -> AsyncThrowingStream<Piece, Error> {
+    func reply(from model: ModelChoice, to messages: [ChatMessage], thinking: Thinking, sampling: Sampling? = nil, copy: String) -> AsyncThrowingStream<Piece, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -298,14 +301,26 @@ public struct LocalModels: Sendable {
                     // Large models on a cold server can think for minutes before the first word.
                     var request = request(server, "chat/completions", timeout: 600)
                     request.httpMethod = "POST"
-                    func send(_ effort: String?) async throws -> (URLSession.AsyncBytes, URLResponse) {
-                        request.httpBody = try JSONEncoder().encode(Ask(model: copy, messages: Self.turns(messages), reasoning_effort: effort))
+                    let sampling = sampling.flatMap { $0.isEmpty ? nil : $0 }
+                    func send(_ effort: String?, _ sampling: Sampling?) async throws -> (URLSession.AsyncBytes, URLResponse) {
+                        request.httpBody = try JSONEncoder().encode(Ask(model: copy, messages: Self.turns(messages), reasoning_effort: effort,
+                                                                        temperature: sampling?.temperature, top_p: sampling?.topP))
                         return try await HTTP.session.bytes(for: request, delegate: NoRedirects())
                     }
-                    var (bytes, response) = try await send(thinking.effort)
-                    // A server or model that does not take the thinking setting still gets the question, without it.
-                    if thinking.effort != nil, let code = (response as? HTTPURLResponse)?.statusCode, [400, 422].contains(code) {
-                        (bytes, response) = try await send(nil)
+                    // A server or model that does not take a setting still gets the question, without it. Thinking is
+                    // dropped first, because more servers refuse it; the answer says so if the sampling had to go.
+                    var tries: [(effort: String?, sampling: Sampling?)] = [(thinking.effort, sampling)]
+                    if thinking.effort != nil { tries.append((nil, sampling)) }
+                    if sampling != nil {
+                        if thinking.effort != nil { tries.append((thinking.effort, nil)) }
+                        tries.append((nil, nil))
+                    }
+                    var (bytes, response) = try await send(tries[0].effort, tries[0].sampling)
+                    var kept = tries[0].sampling
+                    for next in tries.dropFirst() {
+                        guard let code = (response as? HTTPURLResponse)?.statusCode, [400, 422].contains(code) else { break }
+                        (bytes, response) = try await send(next.effort, next.sampling)
+                        kept = next.sampling
                     }
                     if let code = (response as? HTTPURLResponse)?.statusCode, code >= 300 {
                         var body = Data()
@@ -313,6 +328,7 @@ public struct LocalModels: Sendable {
                         for try await byte in bytes { body.append(byte); if body.count > 4000 { break } }
                         try server.check(response, body: body)
                     }
+                    if sampling != nil, kept == nil { continuation.yield(Piece(text: "", reasoning: "", last: false, plain: true)) }
                     var lines = LineCollector()
                     var (answered, complete) = (false, false)
                     func take(_ line: Data?) throws {
@@ -373,6 +389,9 @@ public struct LocalModels: Sendable {
         let messages: [Message]
         /// The one field LM Studio, llama.cpp, vLLM and Ollama all document. Left out of the request when nil.
         var reasoning_effort: String?
+        /// Left out of the request when nil, so the server's own setting stands.
+        var temperature: Double?
+        var top_p: Double?
         let stream = true
     }
     private struct Chunk: Decodable {

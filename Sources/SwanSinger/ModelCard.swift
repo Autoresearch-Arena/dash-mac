@@ -15,11 +15,14 @@ struct ModelCard: View {
         let (main, fallback) = (desk.roles.main, desk.roles.fallback)
         Button { open = true } label: {
             VStack(alignment: .leading, spacing: 3) {
-                if main == nil, fallback == nil {
+                if main == nil, fallback == nil, desk.roles.translator == nil {
                     Text("No model yet, optional").foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
                 } else {
                     RoleLine(emoji: Emoji.main, role: "Main model", choice: main, presence: main.map(desk.models.presence))
                     RoleLine(emoji: Emoji.fallback, role: "Fallback", choice: fallback, presence: fallback.map(desk.models.presence))
+                    if let translator = desk.roles.translator {
+                        RoleLine(emoji: Emoji.translator, role: "Translator", choice: translator, presence: desk.models.presence(of: translator))
+                    }
                 }
             }
             .font(.system(size: 11))
@@ -90,6 +93,11 @@ private struct RolesPicker: View {
         !models.servers.isEmpty && models.servers.allSatisfy { models.states[$0.url] != .checking && models.rows(of: $0).isEmpty }
     }
 
+    /// The smallest model any server lists a size for.
+    private var smallest: ModelChoice? {
+        ModelRoles.smallest(of: models.servers.flatMap(models.rows).compactMap { row in row.choice.map { ($0, row.detail) } })
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if nothingToPick {
@@ -98,11 +106,16 @@ private struct RolesPicker: View {
             }
             RolePicker(emoji: Emoji.main, title: "Main", chosen: roles.main, models: models, choose: roles.setMain)
             RolePicker(emoji: Emoji.fallback, title: "Fallback", chosen: roles.fallback, models: models, choose: roles.setFallback)
+            RolePicker(emoji: Emoji.translator, title: "Translator", chosen: roles.translator, models: models) { roles.translator = $0 }
+            if roles.translator == nil, let small = smallest {
+                Button("Use \(small.name), the Smallest, as Translator") { roles.translator = small }
+                    .help("Translating wants the fastest model you have, not the best one.")
+            }
             HStack {
                 NameLabel(emoji: Emoji.thinking, text: "Thinking").frame(width: 90, alignment: .leading)
                 ThinkingPicker(thinking: $roles.thinking, levels: roles.main.map(models.levels) ?? [])
             }
-            Text("Used by Chat, the Arena and Scripts. The fallback is asked only if the main model does not answer.")
+            Text("Used by Chat, the Arena and Scripts. The fallback is asked only if the main model does not answer. The translator is a small fast model that Scripts asks first; without one it asks the main model.")
                 .font(.callout).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
             Button("All Models", action: showAll)
         }

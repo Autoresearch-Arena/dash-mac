@@ -11,7 +11,7 @@ enum Emoji {
     // MARK: Used on several screens
 
     static let past = "📤", you = "👤", answer = "🤖", thinking = "💭", tool = "🔧", waiting = "✋", paid = "💰"
-    static let main = "⭐", fallback = "🛟"
+    static let main = "⭐", fallback = "🛟", translator = "🐇"
 
     // MARK: Arena
 

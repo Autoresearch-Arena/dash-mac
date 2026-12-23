@@ -47,7 +47,7 @@ final class ScriptsModel {
     private(set) var picked: [String] { didSet { UserDefaults.standard.set(picked, forKey: "scriptsPicked") } }
     /// The language to translate into, by script id.
     private var languages: [String: String] { didSet { UserDefaults.standard.set(languages, forKey: "scriptsLanguages") } }
-    /// Empty means your main model; otherwise the id of another of your own models.
+    /// Empty means your translator model, or the main one if none is picked; otherwise the id of another of your own models.
     var service: String { didSet { UserDefaults.standard.set(service, forKey: "translateService") } }
     /// Newest first.
     private(set) var answers: [ScriptAnswer] = []
@@ -162,11 +162,19 @@ final class ScriptsModel {
     private func ownModel(in models: [ModelChoice]) -> ModelChoice? { models.first { $0.id == service } }
 
     /// False when there is no model to ask at all.
-    var hasModel: Bool { !service.isEmpty || !roles.line().isEmpty }
-    var mainModel: ModelChoice? { roles.main }
+    var hasModel: Bool { !service.isEmpty || !roles.translateLine().isEmpty }
+    /// Who translates when nothing else is picked here, and whether that is the translator or only the main model.
+    var usualModel: (model: ModelChoice, isTranslator: Bool)? {
+        roles.translator.map { ($0, true) } ?? roles.main.map { ($0, false) }
+    }
+    /// Google refused not long ago. Asking again too soon is what gets a whole address shut out for hours.
+    private(set) var googleRestsUntil: Date? = (UserDefaults.standard.object(forKey: "googleRestsUntil") as? Date).flatMap { $0 > .now ? $0 : nil } {
+        didSet { UserDefaults.standard.set(googleRestsUntil, forKey: "googleRestsUntil") }
+    }
+    var googleResting: Bool { googleRestsUntil.map { $0 > .now } ?? false }
     private var canAsk: Bool { !running && translator != nil && hasText }
     var canTranslate: Bool { canAsk && hasModel && !translatable.isEmpty }
-    var canAskGoogle: Bool { canAsk && lit != nil }
+    var canAskGoogle: Bool { canAsk && lit != nil && !googleResting }
 
     /// Asks your own model for every picked script, one after another: one model answers fastest undisturbed.
     func translate(models: [ModelChoice], from origin: Origin?) {
@@ -176,9 +184,9 @@ final class ScriptsModel {
             problem = "That model is not available right now. Pick another."
             return
         }
-        run(translatable, service: first?.id ?? roles.line().first?.id ?? "", from: origin) { [roles] text, language, id in
+        run(translatable, service: first?.id ?? roles.translateLine().first?.id ?? "", from: origin) { [roles] text, language, id in
             var (written, credit, speaker) = ("", "", "")
-            for try await part in roles.ask([ChatMessage(role: .user, text: Translator.request(text, to: language))], first: first) {
+            for try await part in roles.askTranslator([ChatMessage(role: .user, text: Translator.request(text, to: language))], first: first) {
                 switch part {
                 case .speaker(let model, let reason):
                     (credit, speaker) = ("Translated by \(model.name) on \(model.source)\(reason == nil ? "" : ", stepping in")", model.id)
@@ -190,6 +198,9 @@ final class ScriptsModel {
                     // Filed under who really answered, so that the main model is still asked once it is back.
                     if !soFar.isEmpty { self.update(id) { ($0.text, $0.maker, $0.service) = (soFar, credit, speaker) } }
                 case .speed: break
+                case .plain:
+                    credit += ", at its server's own settings because it refused the temperature"
+                    self.update(id) { if !$0.text.isEmpty { $0.maker = credit } }
                 }
             }
             try Task.checkCancellation()
@@ -202,7 +213,11 @@ final class ScriptsModel {
         guard canAskGoogle, let lit, let translator else { return }
         run([lit], service: "google", from: origin) { text, language, id in
             self.update(id) { $0.maker = "Asking Google" }
-            let translated = try await translator.google(text, to: language)
+            let translated: String
+            do { translated = try await translator.google(text, to: language) } catch let refused as Translator.Refused {
+                self.googleRestsUntil = Date.now.addingTimeInterval(10 * 60)
+                throw refused
+            }
             self.update(id) { ($0.text, $0.maker) = (translated, "Translated by Google") }
         }
     }
@@ -469,28 +484,50 @@ private struct ActionBar: View {
                 }
                 Text("with")
                 Picker("Translate with", selection: $model.service) {
-                    Text(model.mainModel.map { "Main Model, \($0.name)" } ?? "Main Model").tag("")
+                    Text(model.usualModel.map { "\($0.isTranslator ? "Translator" : "Main Model"), \($0.model.name)" } ?? "Translator").tag("")
                     ForEach(ownModels) { Text("\($0.name) (\($0.source))").tag($0.id) }
                     if !model.service.isEmpty, !ownModels.contains(where: { $0.id == model.service }) {
                         Text("Model not available").tag(model.service)
                     }
                 }
                 .labelsHidden().frame(maxWidth: 240).disabled(model.running)
+                HeatFields(roles: desk.roles).disabled(model.running)
                 Spacer(minLength: 0)
-                Button(model.lit.map { "Ask Google for \($0.language.label)" } ?? "Ask Google") {
-                    model.askGoogle(from: desk.origin(for: .scripts))
+                // A last resort, for someone with no model of their own.
+                if !model.hasModel {
+                    Button(model.googleResting ? "Google Is Resting" : model.lit.map { "Ask Google for \($0.language.label)" } ?? "Ask Google") {
+                        model.askGoogle(from: desk.origin(for: .scripts))
+                    }
+                        .disabled(!model.canAskGoogle)
+                        .help(model.googleRestsUntil.map { "Google refused. It can be asked again after \($0.formatted(date: .omitted, time: .shortened))." }
+                              ?? "Sends this text to Google Translate, for this one language.")
                 }
-                    .disabled(!model.canAskGoogle)
-                    .help("Sends this text to Google Translate, for this one language.")
             }
             PickedRow(model: model)
             Text("Respelling is not translation: it keeps the words and changes the letters. " + (model.hasModel
-                 ? "Only Google's button sends your text to Google."
-                 : "To translate with your own model, pick a main model under Models."))
+                 ? "Translating is done by your own model and never by Google."
+                 : "To translate with your own model, pick a small fast one as Translator under Models. Until then Google can be asked, one language at a time."))
                 .font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(1)
         }
         .controlSize(.small)
         .task { if ownModels.isEmpty { await desk.chat.loadModels() } }
+    }
+}
+
+/// The two numbers that say how freely the translator picks its words. They start high on purpose.
+private struct HeatFields: View {
+    @Bindable var roles: ModelRoles
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("temperature")
+            TextField("Temperature", value: $roles.translateTemperature, format: .number.precision(.fractionLength(0...2)))
+                .frame(width: 40).help("How freely the model picks its words when translating, from 0 to 2. Starts at \(ModelRoles.usualTemperature.formatted()), which is high: livelier wording, and a wrong word now and then.")
+            Text("top p")
+            TextField("Top p", value: $roles.translateTopP, format: .number.precision(.fractionLength(0...2)))
+                .frame(width: 40).help("How much of the model's list of likely words it may pick from, up to 1, which is all of it. Starts at \(ModelRoles.usualTopP.formatted()).")
+        }
+        .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
     }
 }
 

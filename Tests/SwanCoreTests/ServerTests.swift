@@ -217,6 +217,7 @@ private func collect(_ answers: AsyncThrowingStream<Answer, Error>) async -> [St
             case .loading: lines.append("loading")
             case .piece(let text, _): lines.append(text)
             case .speed(let speed): lines.append("speed \(speed)")
+            case .plain: lines.append("plain")
             }
         }
     } catch { lines.append("error \(error.localizedDescription)") }
@@ -273,4 +274,12 @@ private final class TinyServer: Sendable {
                             completion: .contentProcessed { _ in })
         }
     }
+}
+
+@Test func temperatureIsSentOnlyWhenChosen() throws {
+    let turns = [LocalModels.Ask.Message(role: "user", content: "Hi")]
+    let plain = try JSONEncoder().encode(LocalModels.Ask(model: "m", messages: turns))
+    #expect(!String(decoding: plain, as: UTF8.self).contains("temperature") && !String(decoding: plain, as: UTF8.self).contains("top_p"))
+    let hot = try JSONSerialization.jsonObject(with: JSONEncoder().encode(LocalModels.Ask(model: "m", messages: turns, temperature: 1.2, top_p: 1))) as? [String: Any]
+    #expect(hot?["temperature"] as? Double == 1.2 && hot?["top_p"] as? Double == 1)
 }

@@ -285,6 +285,7 @@ final class ChatModel {
                     loading = nil
                     change { $0.text += text; $0.reasoning += reasoning }
                 case .speed(let speed): change { $0.speed = speed }
+                case .plain: break   // Chat asks for no temperature, so this never comes
                 }
             }
             try Task.checkCancellation()   // a stopped stream just ends, without an error of its own
