@@ -13,7 +13,7 @@ The clickable picture is [23-Dec-2026-version-0.4-picture.html](23-Dec-2026-vers
 
 ## Where this stands
 
-Twelve pieces. Almost none of them has to wait for another, because each owns its own files and the names they share are agreed below. Only piece 0 comes first, and only piece 12 comes last.
+Twelve pieces at first, and two that came later. Almost none of them has to wait for another, because each owns its own files and the names they share are agreed below. Only piece 0 comes first, and only piece 12 comes last.
 
 Keep this table true. Before you start a piece, change its line to "in progress" with your name and the time, and push that, so two people never build the same one. Push whenever something works.
 
@@ -32,7 +32,9 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 9. Arena screen | 0 | Done, Claude Opus 5.6 High; Use Again and Get Result not yet tried on the live page |
 | 10. Scripts screen | 0 | Done, Claude Opus 5.6 High |
 | 11. Tape, Tags and Notes | 0 | Done, Claude Opus 5.6 High |
-| 12. Fit together: review, README, changelog, version number, install | all | In progress, Claude Opus 5.6 Max: every fix is in; the last build and the install on the owner's Mac are left |
+| 12. Fit together: review, README, changelog, version number, install | all | Done, Claude Opus 5.6 Max |
+| 13. Everyone's own settings: Settings window and first-start walkthrough, made-up Tape examples with Keep as Mine, no built-in results folder | 12 | Done, Claude Opus 5.6 High and Max |
+| 14. Public download of 0.4.0 | the owner has tried it | Not started; waits for the owner |
 
 ## What was asked for
 

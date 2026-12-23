@@ -1,7 +1,7 @@
 <!--
 Author: Claude Opus 5.6 (Low, later Max)
 Date: 23-December-2026
-PURPOSE: What Swan Singer does, how to get it, how to connect models and the Arena, what it sends where, and who
+PURPOSE: What Swan Singer does, how to get it and set it up, how to connect models and the Arena, what it sends where, and who
          to credit. For anyone who finds the repo.
 SRP/DRY check: Pass - the only guide; details live in each file's header.
 -->
@@ -38,6 +38,19 @@ cd swan-singer
 scripts/build-app.sh --install
 ```
 
+## Set it up
+
+The app comes with nobody's settings in it. The first time you open it, a small Settings window goes through four short steps. All of them are optional, and Transform, Tape, Tags, Notes and most of Scripts work without any. Open it again with Command-comma, or with Set Up Swan Singer in the Help menu.
+
+1. 🦢 **Sign in to the Arena.** Press Show the Arena and sign in on the page, as you would in a browser. You stay signed in on this Mac. The step gets its check mark once you open a challenge.
+2. 🧠 **Connect your models.** The easiest start is LM Studio on this Mac: Get LM Studio takes you to its site, and Start Server switches it on. If you have Tailscale, your own machines on it are looked at by themselves. Add Another Machine takes you to the Models screen, where you can type an address.
+3. ⭐ **Pick who answers.** Choose a main model. If you like, add a 🛟 fallback that steps in when the main one does not answer, and a 🐇 small fast translator.
+4. 🏆 **Your saved results.** Skip this unless you save your Arena results to a folder yourself. The app keeps the attempts it reads from the Arena on its own.
+
+One more, on the 📼 Tape screen: its examples use a made-up bot, server and sender. Type your own under Channel and people and press Keep as Mine, and every example starts with them. Forget Mine goes back.
+
+Everything you choose is kept in a settings file in your own user folder, never in the app. Show Settings File, at the foot of the window, shows you where. Keys are kept in your Mac's Keychain. Anyone you give the app to starts with an empty file.
+
 ## The Arena screen
 
 1. Sign in on the page inside the app. It is the real site; Swan Singer never sees or stores your password. As in any browser, you stay signed in on your own Mac until the Arena ends the session. The sign-in is kept in your user folder, not in the app, so a copy you give someone starts signed out. If a sign-in service refuses to work inside an app, use another sign-in method the Arena offers.
@@ -71,6 +84,8 @@ scripts/build-app.sh --install
 5. The names are small so that all of them fit. Large windows get larger names by themselves, and View > Transform Names lets you choose.
 
 ## Connect your models
+
+The four steps above are enough to start. This is the detail.
 
 1. LM Studio on this Mac: open Models and press Start Server if it is off. Load and Unload work there too.
 2. LM Studio on another machine: turn on Serve on Local Network in LM Studio there. Then add its address, or find it through Tailscale.
@@ -123,7 +138,7 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 4. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
 5. Nothing else. There is no tracking and no account.
 
-Notes, chats and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the server list, your model choices and which attempts you brought in are in the app's preferences.
+Notes, chats and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
 
 ## Contributing
 
