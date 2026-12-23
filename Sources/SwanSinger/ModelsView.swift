@@ -1,14 +1,28 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
-// PURPOSE: The Models screen: every model server you have, loading and unloading in LM Studio, finding servers on
-//          your Tailscale network, and adding one by address. Tailscale machines are only looked at when you ask.
-// SRP/DRY check: Pass - the work is in SwanCore (LMStudio, Tailscale, ServerList, LocalModels).
+// PURPOSE: The Models screen: every model on every server you have in one table, loading and unloading in LM Studio,
+//          picking the main model and the fallback, finding servers on your Tailscale network, and adding one by
+//          address. Your own Tailscale machines are looked at once per launch, the others only when you ask.
+// SRP/DRY check: Pass - the work is in SwanCore (LocalModels, LMStudio, Tailscale, ServerList); the picks are ModelRoles.
 import SwanCore
 import SwiftUI
 
+/// One line of the table.
+struct ModelRow: Identifiable, Equatable {
+    /// Nil for a model that OpenCode's settings leave out. It can be loaded, but not picked.
+    let choice: ModelChoice?
+    let name, detail: String
+    let loaded: Bool
+    let levels: [Thinking]
+    /// LM Studio's own entry, where the server is LM Studio. Only those can be loaded and unloaded from here.
+    let studio: LMStudioModel?
+    var id: String { choice?.id ?? studio?.key ?? name }
+}
+
 @MainActor @Observable
 final class ModelsModel {
-    enum State { case checking, off, refused(String), studio([LMStudioModel]), other([ModelChoice]) }
+    enum State: Equatable { case checking, off, refused(String), on([ModelRow]) }
+    enum Presence { case unknown, there, missing }
 
     private(set) var servers: [LocalServer] = []
     private(set) var states: [URL: State] = [:]
@@ -22,37 +36,97 @@ final class ModelsModel {
     private(set) var starting = false
     private(set) var problem: String?
 
+    @ObservationIgnored private var started = false
     private let studio = LMStudio()
     private let local = LocalModels()
 
-    /// Once per launch. Stand-in: piece 8 looks for your own machines here.
-    func start() async {}
+    /// Once per launch: which of your models are there, and which servers your own Tailscale machines have.
+    func start() async {
+        guard !started else { return }
+        started = true
+        await refresh()
+        let mine = devices.filter { $0.canServe && $0.own && !$0.tagged }
+        if !mine.isEmpty { await look(on: mine, asked: false) }
+    }
 
     func refresh() async {
+        async let machines: Void = loadDevices()
+        await checkServers()
+        await machines
+    }
+
+    private func checkServers() async {
         // Off the main thread, because reading a key can wait on a question from macOS.
         servers = await Task.detached { LocalModels().servers() }.value
         await withTaskGroup(of: Void.self) { group in
             for server in servers { group.addTask { await self.check(server) } }
-            group.addTask { await self.loadDevices() }
         }
     }
 
     private func check(_ server: LocalServer) async {
         if states[server.url] == nil { states[server.url] = .checking }
-        if let models = try? await studio.models(on: server) {
-            states[server.url] = .studio(models)
-        } else {
-            do { states[server.url] = .other(try await local.list(server)) } catch let refusal as EngineError {
-                states[server.url] = .refused(ServerList.keyIsLocked(server.url) ? "macOS did not hand over the saved key. Enter it again under Options."
-                    : "\(refusal.message) If it wants a key, add one under Options.")
-            } catch { states[server.url] = .off }
+        async let own = try? studio.models(on: server)
+        do { states[server.url] = .on(Self.rows(try await local.catalogue(of: server), await own ?? [])) } catch let refusal as EngineError {
+            states[server.url] = .refused(ServerList.keyIsLocked(server.url) ? "macOS did not hand over the saved key. Enter it again under Options."
+                : "\(refusal.message) If it wants a key, add one under Options.")
+        } catch { states[server.url] = .off }
+    }
+
+    private static func rows(_ listed: [ServerModel], _ studio: [LMStudioModel]) -> [ModelRow] {
+        let rows = listed.map { model in
+            let own = studio.first { $0.key == model.choice.model }
+            return ModelRow(choice: model.choice, name: model.choice.name, detail: model.detail,
+                            loaded: own.map { !$0.loaded.isEmpty } ?? model.loaded, levels: model.levels, studio: own)
         }
+        let rest = studio.filter { own in !listed.contains { $0.choice.model == own.key } }.map {
+            ModelRow(choice: nil, name: $0.name, detail: $0.detail, loaded: !$0.loaded.isEmpty, levels: [], studio: $0)
+        }
+        let all = rows + rest
+        return all.filter(\.loaded) + all.filter { !$0.loaded }
     }
 
     private func loadDevices() async {
         guard Tailscale.isInstalled else { tailscaleProblem = "Tailscale is not installed on this Mac."; return }
         do { (devices, tailscaleProblem) = (try await Tailscale().devices(), nil) } catch { (devices, tailscaleProblem) = ([], error.localizedDescription) }
     }
+
+    // MARK: For the table, the card and other screens
+
+    func isOff(_ server: LocalServer) -> Bool { states[server.url] == .off }
+
+    func rows(of server: LocalServer) -> [ModelRow] {
+        if case .on(let rows) = states[server.url] { rows } else { [] }
+    }
+
+    /// Whether a picked model can be asked right now, as of the last look.
+    func presence(of choice: ModelChoice) -> Presence {
+        guard case .local(let url) = choice.route, !servers.isEmpty else { return .unknown }
+        switch states[url] {
+        case .checking: return .unknown
+        case .on(let rows): return rows.contains { $0.choice?.id == choice.id } ? .there : .missing
+        case .off, .refused, nil: return .missing
+        }
+    }
+
+    func levels(of choice: ModelChoice) -> [Thinking] {
+        guard case .local(let url) = choice.route, case .on(let rows) = states[url] else { return [] }
+        return rows.first { $0.choice?.id == choice.id }?.levels ?? []
+    }
+
+    func emoji(of server: LocalServer) -> String {
+        switch server.origin {
+        case .thisMac: return Emoji.thisMac
+        case .openCode: return Emoji.openCode
+        case .saved:
+            let host = server.url.host()?.lowercased() ?? ""
+            let parts = host.split(separator: ".").compactMap { Int($0) }
+            let onTailscale = host.hasSuffix(".ts.net") || (parts.count == 4 && parts[0] == 100 && (64...127).contains(parts[1]))
+                || devices.contains { $0.name.lowercased() == host }
+            return onTailscale ? Emoji.tailscale : Emoji.byAddress
+        }
+    }
+
+    // MARK: What the buttons do
 
     func startStudio() async {
         (starting, problem) = (true, nil)
@@ -74,8 +148,14 @@ final class ModelsModel {
         await check(server)
     }
 
+    /// Servers you removed. The look at launch leaves them out, or Remove would only last until the next one.
+    private var removed: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "removedServers") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "removedServers") }
+    }
+
     /// One machine at a time, four small requests each.
-    func look(on machines: [TailscaleDevice]) async {
+    func look(on machines: [TailscaleDevice], asked: Bool = true) async {
         for machine in machines where looking.insert(machine.id).inserted {
             let servers = await Tailscale().servers(on: machine)
             // One that was added by its Tailscale name is the same server under another address.
@@ -84,11 +164,11 @@ final class ModelsModel {
                 let name = machine.name.lowercased()
                 return host == machine.address || host == name || (host.hasPrefix(name + ".") && host.hasSuffix(".ts.net"))
             }.map(\.port)
-            ServerList.saved += servers.filter { !known.contains($0.url.port) }
+            ServerList.saved += servers.filter { !known.contains($0.url.port) && (asked || !removed.contains($0.url.absoluteString)) }
             found[machine.id] = servers.count
             looking.remove(machine.id)
         }
-        await refresh()
+        await checkServers()
     }
 
     /// Returns true when the server was added.
@@ -106,6 +186,7 @@ final class ModelsModel {
     func remove(_ server: LocalServer) async {
         try? ServerList.setKey("", for: server.url)
         ServerList.saved.removeAll { $0.url == server.url }
+        if !removed.contains(server.url.absoluteString) { removed.append(server.url.absoluteString) }
         states[server.url] = nil
         await refresh()
     }
@@ -120,6 +201,19 @@ final class ModelsModel {
     }
 }
 
+extension ModelRoles {
+    /// The same model cannot step in for itself, so making one the other role takes it out of its old one.
+    func setMain(_ choice: ModelChoice?) {
+        main = choice
+        if let choice, fallback?.id == choice.id { fallback = nil }
+    }
+
+    func setFallback(_ choice: ModelChoice?) {
+        fallback = choice
+        if let choice, main?.id == choice.id { main = nil }
+    }
+}
+
 struct ModelsView: View {
     let model: ModelsModel
     @Environment(Desk.self) private var desk
@@ -127,19 +221,19 @@ struct ModelsView: View {
     private func changed() async { await desk.chat.loadModels() }
 
     var body: some View {
-        Form {
-            ForEach(model.servers, id: \.url) { ServerSection(server: $0, model: model, changed: changed) }
-            TailscaleSection(model: model, changed: changed)
-            AddServerSection(model: model, changed: changed)
-        }
-        .formStyle(.grouped)
-        // Above the list, so it is seen however far down the button was.
-        .safeAreaInset(edge: .top) {
-            if let problem = model.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(10).background(.bar)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(model.servers.filter { !model.isOff($0) }, id: \.url) { ServerCard(server: $0, model: model, changed: changed) }
+                ForEach(model.servers.filter(model.isOff), id: \.url) { ServerHeader(server: $0, model: model, changed: changed).foregroundStyle(Palette.quiet) }
+                AddServerCard(model: model, changed: changed)
+                TailscaleCard(model: model, changed: changed)
             }
+            .font(.system(size: 12))
+            .padding(12)
         }
+        .background(Palette.ground)
+        // Above the list, so it is seen however far down the button was.
+        .safeAreaInset(edge: .top, spacing: 0) { ProblemBar(text: model.problem).background(.bar) }
         .navigationTitle("Models")
         .toolbar {
             Button("Refresh", systemImage: "arrow.clockwise") { model.clearProblem(); Task { await model.refresh(); await changed() } }.keyboardShortcut("r")
@@ -148,7 +242,53 @@ struct ModelsView: View {
     }
 }
 
-struct ServerSection: View {
+/// A panel with a thin edge whose rows run from side to side, unlike Kit's Card, which has a margin inside.
+private struct TableCard<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(.bottom, 4)
+            .background(Palette.panel, in: .rect(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line) }
+    }
+}
+
+private struct ServerCard: View {
+    let server: LocalServer
+    let model: ModelsModel
+    let changed: () async -> Void
+
+    var body: some View {
+        TableCard {
+            ServerHeader(server: server, model: model, changed: changed)
+            Palette.line.frame(height: 1).padding(.bottom, 2)
+            switch model.states[server.url] ?? .checking {
+            case .checking: ProgressView().controlSize(.small).padding(.horizontal, 12).frame(height: 22)
+            case .off: EmptyView()
+            case .refused(let reason): Note(text: reason)
+            case .on(let rows):
+                if rows.isEmpty { Note(text: "No models are downloaded or ready.") }
+                ForEach(rows) { row in
+                    ModelLine(row: row, working: row.studio.map { model.working.contains(ModelsModel.job($0, server)) } ?? false) { item in
+                        Task { await model.toggle(item, on: server); await changed() }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct Note: View {
+    let text: String
+
+    var body: some View {
+        Text(text).foregroundStyle(Palette.quiet).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 4)
+    }
+}
+
+private struct ServerHeader: View {
     let server: LocalServer
     let model: ModelsModel
     let changed: () async -> Void
@@ -156,41 +296,19 @@ struct ServerSection: View {
     @State private var key = ""
 
     var body: some View {
-        SwiftUI.Section {
-            switch model.states[server.url] ?? .checking {
-            case .checking: ProgressView().controlSize(.small)
-            case .off:
-                HStack {
-                    Text(server.origin == .thisMac ? "The server is off." : "Not answering. It may be off, or want a key.").foregroundStyle(.secondary)
-                    Spacer()
-                    if server.origin == .thisMac, LMStudio.canStart {
-                        Button(model.starting ? "Starting…" : "Start Server") { Task { await model.startStudio(); await changed() } }
-                            .disabled(model.starting)
-                    }
-                }
-            case .refused(let reason): Text(reason).foregroundStyle(.secondary).textSelection(.enabled)
-            case .studio(let models):
-                if models.isEmpty { Text("No models are downloaded.").foregroundStyle(.secondary) }
-                ForEach(models) { item in
-                    StudioRow(item: item, working: model.working.contains(ModelsModel.job(item, server))) {
-                        Task { await model.toggle(item, on: server); await changed() }
-                    }
-                }
-            case .other(let models):
-                Text(models.isEmpty ? "No models are ready." : models.map(\.name).joined(separator: ", ")).textSelection(.enabled)
+        let off = model.isOff(server)
+        let reason = server.origin == .thisMac ? "The server is off." : "Not answering. It may be off, or want a key."
+        PaneHeader(emoji: model.emoji(of: server), title: server.name, detail: [server.url.host() ?? "", off ? reason : ""].joined(separator: "   ")) {
+            if off, server.origin == .thisMac, LMStudio.canStart {
+                Button(model.starting ? "Starting…" : "Start Server") { Task { await model.startStudio(); await changed() } }
+                    .disabled(model.starting)
             }
-        } header: {
-            HStack {
-                Text(server.name)
-                Text(verbatim: server.url.host() ?? "").font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Menu("Options", systemImage: "ellipsis.circle") {
-                    if server.origin != .openCode { Button(ServerList.hasKey(server.url) ? "Change Key…" : "Add Key…") { askingKey = true } }
-                    if server.origin == .saved { Button("Remove", role: .destructive) { Task { await model.remove(server); await changed() } } }
-                    if server.origin == .openCode { Text("Set in OpenCode's settings file") }
-                }
-                .labelStyle(.iconOnly).menuStyle(.borderlessButton).fixedSize()
+            Menu("Options", systemImage: "ellipsis.circle") {
+                if server.origin != .openCode { Button(ServerList.hasKey(server.url) ? "Change Key…" : "Add Key…") { askingKey = true } }
+                if server.origin == .saved { Button("Remove", role: .destructive) { Task { await model.remove(server); await changed() } } }
+                if server.origin == .openCode { Text("Set in OpenCode's settings file") }
             }
+            .labelStyle(.iconOnly).menuStyle(.borderlessButton).fixedSize()
         }
         .alert("Key for \(server.name)", isPresented: $askingKey) {
             SecureField("Key", text: $key)
@@ -202,64 +320,96 @@ struct ServerSection: View {
     }
 }
 
-struct StudioRow: View {
-    let item: LMStudioModel
+private struct ModelLine: View {
+    let row: ModelRow
     let working: Bool
-    let toggle: () -> Void
+    let toggle: (LMStudioModel) -> Void
+    @Environment(Desk.self) private var desk
 
     var body: some View {
-        HStack {
-            Image(systemName: item.loaded.isEmpty ? "circle" : "circle.fill").foregroundStyle(item.loaded.isEmpty ? Color.secondary : .green)
-                .accessibilityLabel(item.loaded.isEmpty ? "Not loaded" : "Loaded")
-            VStack(alignment: .leading) {
-                Text(item.name)
-                Text(item.detail).font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+            Image(systemName: row.loaded ? "circle.fill" : "circle").font(.system(size: 8))
+                .foregroundStyle(row.loaded ? Palette.accent : Palette.quiet).accessibilityHidden(true)
+            Text(row.name).lineLimit(1).truncationMode(.middle).help(row.name).frame(maxWidth: .infinity, alignment: .leading)
+            Text(row.detail).foregroundStyle(Palette.quiet).lineLimit(1).help(row.detail).frame(width: 170, alignment: .leading)
+            Text(row.loaded ? "Loaded" : "On disk").foregroundStyle(row.loaded ? Palette.accent : Palette.quiet).frame(width: 52, alignment: .leading)
+            Group {
+                if working { ProgressView().controlSize(.small) } else if let item = row.studio {
+                    Button(row.loaded ? "Unload" : "Load") { toggle(item) }
+                }
             }
-            Spacer()
-            if working { ProgressView().controlSize(.small) }
-            Button(item.loaded.isEmpty ? "Load" : "Unload", action: toggle).disabled(working)
+            .frame(width: 58)
+            Group {
+                if let choice = row.choice {
+                    RoleButton(emoji: Emoji.main, title: "Main", chosen: desk.roles.main?.id == choice.id) { desk.roles.setMain($0 ? choice : nil) }
+                }
+            }
+            .frame(width: 96)
+            Group {
+                if let choice = row.choice {
+                    RoleButton(emoji: Emoji.fallback, title: "Fallback", chosen: desk.roles.fallback?.id == choice.id) { desk.roles.setFallback($0 ? choice : nil) }
+                }
+            }
+            .frame(width: 112)
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .frame(height: 22)
+    }
+}
+
+/// Picks a model for a role. The one that has it is marked, and a second click lets it go.
+private struct RoleButton: View {
+    let emoji, title: String
+    let chosen: Bool
+    let pick: (Bool) -> Void
+
+    var body: some View {
+        if chosen {
+            Button { pick(false) } label: { Chip(emoji: emoji, text: title, lit: true) }
+                .buttonStyle(.plain).help("In use. Click to stop using it as the \(title.lowercased()) model.")
+        } else {
+            Button("Make \(title)") { pick(true) }
         }
     }
 }
 
-struct TailscaleSection: View {
+private struct TailscaleCard: View {
     let model: ModelsModel
     let changed: () async -> Void
 
     var body: some View {
-        SwiftUI.Section {
-            if let problem = model.tailscaleProblem { Text(problem).foregroundStyle(.secondary) }
+        let mine = model.devices.filter { $0.canServe && $0.own }
+        TableCard {
+            PaneHeader(emoji: Emoji.tailscale, title: "Tailscale") {
+                Button("Look on All of Mine") { look(mine) }.disabled(!model.looking.isEmpty || mine.isEmpty)
+            }
+            Palette.line.frame(height: 1).padding(.bottom, 2)
+            if let problem = model.tailscaleProblem { Note(text: problem) }
             ForEach(model.devices) { device in
-                HStack {
-                    VStack(alignment: .leading) {
-                        Text(device.name)
-                        Text(device.online ? device.system : "\(device.system), offline").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                HStack(spacing: 8) {
+                    NameLabel(emoji: Emoji.machine(device.system), text: device.name).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(device.online ? device.system : "\(device.system), offline").foregroundStyle(Palette.quiet).frame(width: 130, alignment: .leading)
                     if model.looking.contains(device.id) { ProgressView().controlSize(.small) } else {
                         if let found = model.found[device.id] {
-                            Text(found == 0 ? "Nothing found" : "\(found) found").font(.callout).foregroundStyle(.secondary)
+                            Text(found == 0 ? "Nothing found" : "\(found) found").foregroundStyle(Palette.quiet)
                         }
                         if device.canServe { Button("Look for Models") { look([device]) } }
                     }
                 }
+                .foregroundStyle(device.online ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.quiet))
+                .controlSize(.small)
+                .padding(.horizontal, 12)
+                .frame(height: 22)
             }
-        } header: {
-            HStack {
-                Text("Tailscale")
-                Spacer()
-                Button("Look on All of Mine") { look(model.devices.filter { $0.canServe && $0.own }) }
-                    .controlSize(.small).disabled(!model.looking.isEmpty || !model.devices.contains { $0.canServe && $0.own })
-            }
-        } footer: {
-            Text("A server has to accept other machines: in LM Studio on that machine, turn on Serve on Local Network.")
+            Note(text: "A server has to accept other machines: in LM Studio on that machine, turn on Serve on Local Network. Your own machines are looked at each time Swan Singer opens.")
         }
     }
 
     private func look(_ devices: [TailscaleDevice]) { Task { await model.look(on: devices); await changed() } }
 }
 
-struct AddServerSection: View {
+private struct AddServerCard: View {
     let model: ModelsModel
     let changed: () async -> Void
     @State private var name = ""
@@ -267,16 +417,23 @@ struct AddServerSection: View {
     @State private var key = ""
 
     var body: some View {
-        SwiftUI.Section("Add a server") {
-            TextField("Name", text: $name, prompt: Text("Optional"))
-            TextField("Address", text: $address, prompt: Text(verbatim: "192.168.1.5:1234"))
-            SecureField("Key", text: $key, prompt: Text("Only if the server wants one"))
-            Button("Add") {
-                guard model.add(name: name, address: address, key: key) else { return }
-                (name, address, key) = ("", "", "")
-                Task { await model.refresh(); await changed() }
+        TableCard {
+            PaneHeader(emoji: Emoji.byAddress, title: "Add a Server") {}
+            HStack {
+                TextField("Name", text: $name, prompt: Text("Name, optional"))
+                TextField("Address", text: $address, prompt: Text(verbatim: "192.168.1.5:1234"))
+                SecureField("Key", text: $key, prompt: Text("Key, only if the server wants one"))
+                Button("Add", action: add).disabled(address.isEmpty)
             }
-            .disabled(address.isEmpty)
+            .textFieldStyle(.roundedBorder).labelsHidden()
+            .onSubmit(add)
+            .padding(.horizontal, 8).padding(.bottom, 4)
         }
+    }
+
+    private func add() {
+        guard !address.isEmpty, model.add(name: name, address: address, key: key) else { return }
+        (name, address, key) = ("", "", "")
+        Task { await model.refresh(); await changed() }
     }
 }
