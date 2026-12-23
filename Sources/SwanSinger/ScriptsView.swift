@@ -23,7 +23,14 @@ struct ScriptAnswer: Identifiable {
     var problem: String?
     var working = false
 
-    var name: String { language.map { "\(script.name), \($0.label)" } ?? script.name }
+    var name: String { language.map(script.label) ?? script.name }
+}
+
+private extension Script {
+    /// The script with the language it is translated into, without saying "Arabic: Arabic".
+    func label(_ language: TranslateLanguage) -> String {
+        language.label.hasPrefix(name) ? language.label : "\(name): \(language.label)"
+    }
 }
 
 @MainActor @Observable
@@ -53,6 +60,7 @@ final class ScriptsModel {
     @ObservationIgnored private var translator: Translator?
     @ObservationIgnored private var limit = 0
     @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private var respelling: Task<Void, Never>?
 
     init(roles: ModelRoles) {
         self.roles = roles
@@ -85,7 +93,7 @@ final class ScriptsModel {
     private func pickFirst() {
         let old = UserDefaults.standard.stringArray(forKey: "translateLanguages") ?? ["ar"]
         for script in Scripts.all {
-            guard let language = choices[script.id]?.first(where: { old.contains($0.code) }) else { continue }
+            guard !picked.contains(script.id), let language = choices[script.id]?.first(where: { old.contains($0.code) }) else { continue }
             languages[script.id] = language.code
             picked.append(script.id)
         }
@@ -129,14 +137,20 @@ final class ScriptsModel {
     func respell() {
         let scripts = respellable
         answers.removeAll { answer in answer.language == nil && scripts.contains(answer.script) }
-        answers.insert(contentsOf: scripts.map {
-            ScriptAnswer(script: $0, text: Scripts.respell(input, in: $0), maker: "Respelled on this Mac")
-        }, at: 0)
+        answers.insert(contentsOf: scripts.map { ScriptAnswer(script: $0, maker: "Respelled on this Mac") }, at: 0)
+        respellAgain()
     }
 
+    /// Away from the main thread, because a long text in many scripts takes long enough to make typing stutter.
     private func respellAgain() {
-        for index in answers.indices where answers[index].language == nil {
-            answers[index].text = Scripts.respell(input, in: answers[index].script)
+        respelling?.cancel()
+        let (text, cards) = (input, answers.filter { $0.language == nil })
+        respelling = Task {
+            for card in cards {
+                let respelled = await Task.detached { Scripts.respell(text, in: card.script) }.value
+                if Task.isCancelled { return }
+                update(card.id) { $0.text = respelled }
+            }
         }
     }
 
@@ -266,8 +280,8 @@ struct ScriptsView: View {
             TileBoard(picked: Set(model.picked), pick: model.toggle)
                 // The tiles get their room first; in a small window they scroll.
                 .layoutPriority(1)
-            ActionBar(model: model)
-            AnswerList(model: model).frame(minHeight: 130)
+            ActionBar(model: model).fixedSize(horizontal: false, vertical: true)
+            AnswerList(model: model).frame(minHeight: 150)
         }
         .padding(10)
         .background(Palette.ground)
@@ -392,14 +406,15 @@ private struct ActionBar: View {
                         .keyboardShortcut(.return).disabled(!model.canTranslate)
                         .help("Ask your own model, one language after another. Command-Return")
                 }
-                Picker("with", selection: $model.service) {
+                Text("with")
+                Picker("Translate with", selection: $model.service) {
                     Text(model.mainModel.map { "Main Model, \($0.name)" } ?? "Main Model").tag("")
                     ForEach(ownModels) { Text("\($0.name) (\($0.source))").tag($0.id) }
                     if !model.service.isEmpty, !ownModels.contains(where: { $0.id == model.service }) {
                         Text("Model not available").tag(model.service)
                     }
                 }
-                .frame(maxWidth: 260).disabled(model.running)
+                .labelsHidden().frame(maxWidth: 240).disabled(model.running)
                 Spacer(minLength: 0)
                 Button(model.lit.map { "Ask Google for \($0.language.label)" } ?? "Ask Google") { model.askGoogle() }
                     .disabled(!model.canAskGoogle)
@@ -452,11 +467,11 @@ private struct PickedChip: View {
             Menu {
                 ForEach(choices) { choice in Button(choice.label) { choose(choice) } }
             } label: {
-                Chip(text: "\(script.name): \(language.label) ▾", lit: lit)
+                Chip(text: "\(script.label(language)) ▾", lit: lit)
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         } else if let language {
-            Button(action: light) { Chip(text: language.label == script.name ? script.name : "\(script.name): \(language.label)", lit: lit) }
+            Button(action: light) { Chip(text: script.label(language), lit: lit) }
                 .buttonStyle(.plain)
         } else {
             Chip(text: "\(script.name): respell only").foregroundStyle(Palette.quiet)
@@ -543,6 +558,7 @@ private struct AnswerText: View {
                 .overlay {
                     ExactTextView(text: .constant(text), editable: false, font: .systemFont(ofSize: 17), rightToLeft: script.reading == .rightToLeft)
                 }
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
