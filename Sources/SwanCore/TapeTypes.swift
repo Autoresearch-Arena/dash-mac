@@ -1,8 +1,8 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later High)
 // Date: 22-December-2026
 // PURPOSE: Swift shapes for the Tape transcript builder. Field names match OpenClawTranscriptConfig in MarkSite's
-//          dash-openclaw.ts, which does all the building and checking.
-// SRP/DRY check: Pass - data only.
+//          dash-openclaw.ts, which does all the building and checking. TapeMine is what a person keeps as their own.
+// SRP/DRY check: Pass - data, and putting somebody's own names and numbers into an example.
 import Foundation
 
 public struct TapeStep: Codable, Sendable, Hashable, Identifiable {
@@ -48,6 +48,66 @@ public struct TapeConfig: Codable, Sendable, Hashable {
     public var finalPrompt: String
     public var seed: Double
     public var baseTimestampIso: String
+}
+
+/// Somebody's own bot, server, channel and sender. It is saved in the settings, so a renamed field loses what people kept.
+public struct TapeMine: Codable, Sendable, Hashable {
+    public var botName, botUserId, botRoleId, guildId, channelName, channelId: String
+    public var siblingChannelId: String?
+    public var senderName, senderUsername, senderId: String
+    public var senderIsOwner: Bool
+}
+
+extension TapeConfig {
+    public var mine: TapeMine {
+        get {
+            TapeMine(botName: botName, botUserId: botUserId, botRoleId: botRoleId, guildId: guildId, channelName: channelName,
+                     channelId: channelId, siblingChannelId: siblingChannelId, senderName: senderName,
+                     senderUsername: senderUsername, senderId: senderId, senderIsOwner: senderIsOwner)
+        }
+        set {
+            (botName, botUserId, botRoleId, guildId) = (newValue.botName, newValue.botUserId, newValue.botRoleId, newValue.guildId)
+            (channelName, channelId, siblingChannelId) = (newValue.channelName, newValue.channelId, newValue.siblingChannelId)
+            (senderName, senderUsername, senderId) = (newValue.senderName, newValue.senderUsername, newValue.senderId)
+            senderIsOwner = newValue.senderIsOwner
+        }
+    }
+
+    /// This example with somebody's own put in: the fields, and this example's numbers wherever its texts mention them.
+    public func with(_ own: TapeMine) -> TapeConfig {
+        let pairs = [(channelId, own.channelId), (siblingChannelId ?? "", own.siblingChannelId ?? ""), (guildId, own.guildId),
+                     (senderId, own.senderId), (botUserId, own.botUserId), (botRoleId, own.botRoleId)]
+        // A number left empty stays in the texts as it was, so that no mention breaks.
+        let numbers = Dictionary(pairs.filter { !$0.0.isEmpty && !$0.1.isEmpty }, uniquingKeysWith: { first, _ in first })
+        // Whole runs of digits, all in one go: a number just put in is never taken for one to replace.
+        func renumber(_ text: inout String) {
+            text.replace(/[0-9]+/) { numbers[String($0.output)] ?? String($0.output) }
+        }
+        var copy = self
+        copy.mine = own
+        renumber(&copy.attachmentSource)
+        renumber(&copy.attachmentNote)
+        renumber(&copy.replyTargetLabel)
+        renumber(&copy.replyTargetBody)
+        renumber(&copy.finalPrompt)
+        for index in copy.history.indices { renumber(&copy.history[index].body) }
+        for index in copy.toolSteps.indices {
+            renumber(&copy.toolSteps[index].inputJson)
+            renumber(&copy.toolSteps[index].resultText)
+            if copy.toolSteps[index].thinking != nil { renumber(&copy.toolSteps[index].thinking!) }
+            if copy.toolSteps[index].assistantText != nil { renumber(&copy.toolSteps[index].assistantText!) }
+        }
+        return copy
+    }
+
+    /// Goes from one version of an example to another. Whatever was typed, changed or brought in since stays exactly as it is.
+    public mutating func follow(from old: TapeConfig, to new: TapeConfig) {
+        mine = new.mine
+        for text in [\TapeConfig.attachmentSource, \.attachmentNote, \.replyTargetLabel, \.replyTargetBody, \.finalPrompt]
+        where self[keyPath: text].utf8.elementsEqual(old[keyPath: text].utf8) { self[keyPath: text] = new[keyPath: text] }
+        history = history.map { entry in old.history.firstIndex(of: entry).map { new.history[$0] } ?? entry }
+        toolSteps = toolSteps.map { step in old.toolSteps.firstIndex(of: step).map { new.toolSteps[$0] } ?? step }
+    }
 }
 
 public struct TapePreset: Decodable, Sendable, Identifiable {

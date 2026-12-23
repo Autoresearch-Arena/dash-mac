@@ -20,7 +20,9 @@ final class TapeModel {
     var place: Place { didSet { UserDefaults.standard.set(place.rawValue, forKey: "tapePlace") } }
     /// The tool step or chat message that has just been added, so the form can show it.
     var arrived: UUID?
-    var presetID = "" { didSet { if presetID != oldValue, let preset { config = preset.config } } }
+    var presetID = "" { didSet { if presetID != oldValue { reset() } } }
+    /// Your own names and numbers, which every example starts with.
+    private(set) var kept = UserDefaults.standard.data(forKey: "tapeMine").flatMap { try? JSONDecoder().decode(TapeMine.self, from: $0) }
     private(set) var catalog: TapeCatalog?
     private(set) var result: TapeResult?
     private(set) var problem: String?
@@ -32,6 +34,8 @@ final class TapeModel {
     @ObservationIgnored private var work: Task<Void, Never>?
 
     var preset: TapePreset? { catalog?.presets.first { $0.id == presetID } }
+    /// The chosen example as it starts: with your own in it, if you keep any.
+    private var example: TapeConfig? { kept.flatMap { preset?.config.with($0) } ?? preset?.config }
     /// The Messages API format is one JSON file; the others are one record per line.
     var fileExtension: String { config?.dialect == "api" ? "json" : "jsonl" }
 
@@ -52,12 +56,29 @@ final class TapeModel {
         } catch { problem = error.localizedDescription }
     }
 
-    func reset() { if let preset { config = preset.config } }
+    func reset() { if let example { config = example } }
+
+    func keep() { if let config { change(to: config.mine) } }
+    func forget() { change(to: nil) }
+
+    /// The example's own texts follow, so their mentions still match the fields.
+    private func change(to mine: TapeMine?) {
+        guard let old = example else { return }
+        kept = mine
+        UserDefaults.standard.set(mine.flatMap { try? JSONEncoder().encode($0) }, forKey: "tapeMine")
+        if let new = example { config?.follow(from: old, to: new) }
+    }
 
     func newIDs() {
         guard let engine, let config else { return }
         Task {
-            do { self.config = try await engine.tapeNewIDs(config) } catch { problem = error.localizedDescription }
+            do {
+                let fresh = try await engine.tapeNewIDs(config)
+                // Only the numbers: rows read back from the engine would count as new ones, and no longer as the example's own.
+                guard var now = self.config else { return }
+                (now.mine, now.seed) = (fresh.mine, fresh.seed)
+                self.config = now
+            } catch { problem = error.localizedDescription }
         }
     }
 
@@ -116,7 +137,7 @@ extension TapeModel: TextScreen {
         guard place == .closing else { return false }
         let now = config?.finalPrompt ?? waiting.last { $0.place == .closing }?.text ?? ""
         // The preset's own prompt is nothing you typed.
-        return now.isEmpty || [pulled, preset?.config.finalPrompt].contains { $0?.utf8.elementsEqual(now.utf8) ?? false }
+        return now.isEmpty || [pulled, example?.finalPrompt].contains { $0?.utf8.elementsEqual(now.utf8) ?? false }
     }
 
     private func put(_ text: String, in place: Place) {
@@ -167,7 +188,7 @@ struct TapeForm: View {
                 VStack(spacing: 6) {
                     TapeStart(config: $config, model: model)
                     TapeClosing(config: $config, model: model)
-                    TapePeople(config: $config)
+                    TapePeople(config: $config, model: model)
                     TapeOptions(config: $config)
                     TapeAttached(config: $config)
                     TapeSection(emoji: Emoji.history, title: "Skipped chat history", count: config.history.count, open: $historyOpen) {
@@ -329,9 +350,21 @@ struct TapeClosing: View {
 
 struct TapePeople: View {
     @Binding var config: TapeConfig
+    let model: TapeModel
 
     var body: some View {
-        TapeSection(emoji: Emoji.channel, title: "Channel and people") {} content: {
+        TapeSection(emoji: Emoji.channel, title: "Channel and people") {
+            // No taller than the title, so the card keeps its height.
+            HStack(spacing: 6) {
+                if model.kept != nil {
+                    Button("Forget Mine") { model.forget() }.help("Go back to the made-up names and numbers")
+                }
+                Button(config.mine == model.kept ? "Kept as Mine" : "Keep as Mine") { model.keep() }
+                    .disabled(config.mine == model.kept)
+                    .help("Every example then starts with these names and numbers. They are kept in your own settings on this Mac.")
+            }
+            .fixedSize().frame(height: 14)
+        } content: {
             TapeRow {
                 TapeField(label: "Channel", text: $config.channelName)
                 TapeField(label: "Channel ID", text: $config.channelId)
