@@ -22,7 +22,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 0.3.1: slimmer sides, emoji sidebar, Arena at launch | | Done, on main, not a public download |
 | 0. The desk: moves text between screens, main and fallback model, window | nothing | Done, Claude Opus 5.6 Max |
 | 1. Look and icon | nothing | Done, Claude Opus 5.6 High |
-| 2. Transform | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
+| 2. Transform | 0 | First slice in, by Claude Opus 5.6 High; still to do: a second look with past submissions in hand |
 | 3. Model servers | nothing | First slice in, by Claude Opus 5.6 High; still to do: a last check of the rules |
 | 4. Arena page helper | nothing | Done, on main; adding injections not yet tried on the live form |
 | 5. Scripts and letter tables | nothing | First slice in, by Claude Opus 5.6 High; still to do: last check |
