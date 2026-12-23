@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
 // PURPOSE: Talks directly to model servers on your own machines (LM Studio, Ollama, llama.cpp, vLLM and
 //          anything else that speaks the common OpenAI-style chat format). The list is LM Studio on this Mac,
@@ -25,10 +25,39 @@ public struct LocalServer: Sendable, Hashable {
         if let key, !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
         return request
     }
+
+    /// One of the server's own calls. Saved addresses end in /v1, the common chat format; these sit beside it.
+    func ask(_ path: String, _ body: [String: String]? = nil, seconds: TimeInterval) async throws -> Data {
+        guard let url = URL(string: path, relativeTo: url) else { throw EngineError(message: "That address does not work.") }
+        var request = request(url, timeout: seconds)
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        let (data, response) = try await HTTP.session.data(for: request, delegate: NoRedirects())
+        try HTTP.check(response, body: data)
+        return data
+    }
+
+    /// The same server can be written two ways, such as localhost and 127.0.0.1, or with a slash at the end.
+    static func address(_ url: URL) -> String {
+        var text = url.absoluteString.lowercased().replacing("//localhost", with: "//127.0.0.1", maxReplacements: 1)
+        while text.hasSuffix("/") { text.removeLast() }
+        return text
+    }
+}
+
+extension LocalServer {
+    func choice(_ model: String, name: String? = nil) -> ModelChoice {
+        ModelChoice(route: .local(server: url), model: model, name: name ?? model, source: self.name, costsMoney: false)
+    }
 }
 
 public struct LocalModels: Sendable {
-    public init() {}
+    /// Set only by tests, which bring a server of their own.
+    private let given: [LocalServer]?
+    public init() { given = nil }
+    init(servers: [LocalServer]) { given = servers }
 
     private struct Settings: Decodable {
         struct Provider: Decodable {
@@ -42,6 +71,7 @@ public struct LocalModels: Sendable {
     }
 
     public func servers() -> [LocalServer] {
+        if let given { return given }
         let here = LMStudio.here
         var found = [LocalServer(name: "LM Studio on this Mac", url: here, key: ServerList.key(for: here), origin: .thisMac)]
         found += ServerList.saved.map { LocalServer(name: $0.name, url: $0.url, key: ServerList.key(for: $0.url), origin: .saved) }
@@ -58,12 +88,28 @@ public struct LocalModels: Sendable {
                                          named: named.sorted { $0.name < $1.name }))
             }
         }
-        // One entry per address. The first name wins, but a key given only in OpenCode's settings still counts.
-        return found.reduce(into: []) { list, server in
-            guard let index = list.firstIndex(where: { $0.url == server.url }) else { return list.append(server) }
+        return Self.merged(found)
+    }
+
+    /// One entry per address. The app's own entries come first and win, and show everything the server has. A key given
+    /// only in OpenCode's settings still counts, and two OpenCode entries for one address share their models.
+    static func merged(_ found: [LocalServer]) -> [LocalServer] {
+        found.reduce(into: []) { list, server in
+            guard let index = list.firstIndex(where: { LocalServer.address($0.url) == LocalServer.address(server.url) }) else {
+                return list.append(server)
+            }
             let first = list[index]
-            if first.key == nil { list[index] = LocalServer(name: first.name, url: first.url, key: server.key, origin: first.origin) }
+            let named = first.origin == .openCode ? first.named + server.named.filter { !first.named.contains($0) } : []
+            list[index] = LocalServer(name: first.name, url: first.url, key: first.key ?? server.key, origin: first.origin, named: named)
         }
+    }
+
+    func server(for choice: ModelChoice) throws -> LocalServer {
+        guard case .local(let url) = choice.route,
+              let server = servers().first(where: { LocalServer.address($0.url) == LocalServer.address(url) }) else {
+            throw EngineError(message: "That model's server is no longer in your list. Look under Models.")
+        }
+        return server
     }
 
     static func isPrivate(_ url: URL) -> Bool {
@@ -83,54 +129,152 @@ public struct LocalModels: Sendable {
     /// Asks every server at once; one that is switched off is simply left out.
     public func models() async -> [ModelChoice] {
         await withTaskGroup(of: [ModelChoice].self) { group in
-            for server in servers() { group.addTask { (try? await list(server)) ?? [] } }
+            for server in servers() { group.addTask { (try? await catalogue(of: server).map(\.choice)) ?? [] } }
             return await group.reduce(into: []) { $0 += $1 }
         }
         .sorted { ($0.source, $0.name) < ($1.source, $1.name) }
     }
 
+    /// The common list every server has.
+    private struct Listing: Decodable {
+        struct Item: Decodable {
+            /// Only llama.cpp sends this, when it looks after several models.
+            struct Status: Decodable { let value: String }
+            let id: String
+            let owned_by: String?
+            let status: Status?
+        }
+        let data: [Item]?   // Ollama sends null when empty
+    }
+
     /// True when a model server is there, even if it wants a key first.
     func answers(_ server: LocalServer) async -> Bool {
         guard let (data, response) = try? await HTTP.session.data(for: request(server, "models", timeout: 3), delegate: NoRedirects()) else { return false }
-        struct Reply: Decodable { struct Item: Decodable { let id: String }; let data: [Item]? }   // Ollama sends null when empty
         let code = (response as? HTTPURLResponse)?.statusCode
         return code == 401 ? (try? JSONDecoder().decode(Failure.self, from: data)) != nil || (try? JSONDecoder().decode(PlainFailure.self, from: data)) != nil
-            : code == 200 && (try? JSONDecoder().decode(Reply.self, from: data)) != nil
+            : code == 200 && (try? JSONDecoder().decode(Listing.self, from: data)) != nil
     }
-
 
     public func list(_ server: LocalServer) async throws -> [ModelChoice] {
-        struct Reply: Decodable { struct Item: Decodable { let id: String }; let data: [Item]? }   // Ollama sends null when empty
+        let items = try await listing(server)
+        guard server.named.isEmpty else { return server.named.map { server.choice($0.id, name: $0.name) } }
+        return items.map { server.choice($0.id) }
+    }
+
+    private func listing(_ server: LocalServer) async throws -> [Listing.Item] {
         let (data, response) = try await HTTP.session.data(for: request(server, "models", timeout: 5), delegate: NoRedirects())
         try HTTP.check(response, body: data)
-        guard server.named.isEmpty else {
-            return server.named.map { ModelChoice(route: .local(server: server.url), model: $0.id, name: $0.name, source: server.name, costsMoney: false) }
-        }
-        return (try JSONDecoder().decode(Reply.self, from: data).data ?? [])
+        return (try JSONDecoder().decode(Listing.self, from: data).data ?? [])
             .filter { !$0.id.localizedCaseInsensitiveContains("embed") }   // these cannot chat
-            .map { ModelChoice(route: .local(server: server.url), model: $0.id, name: $0.id,
-                               source: server.name, costsMoney: false) }
     }
+
+    /// Everything a server says it has, with what each kind of server tells about its models beyond the common list.
+    func everything(on server: LocalServer) async throws -> [ServerModel] {
+        do {
+            return try await LMStudio().models(on: server).map {
+                ServerModel(choice: server.choice($0.key, name: $0.name), detail: $0.detail, loaded: !$0.loaded.isEmpty, levels: $0.levels)
+            }
+        } catch let off as URLError { throw off } catch {}   // any other error means it is not LM Studio
+        let items = try await listing(server)
+        if let running: OllamaList = await tell(server, "/api/ps") { return await ollama(server, items.map(\.id), running) }
+        return await withTaskGroup(of: (Int, ServerModel).self) { group in
+            for (index, item) in items.enumerated() {
+                group.addTask {
+                    let loaded = item.status.map { ["loaded", "sleeping"].contains($0.value) } ?? true
+                    let levels = loaded && item.owned_by == "llamacpp" ? await llamaLevels(server, item.id, several: item.status != nil) : []
+                    return (index, ServerModel(choice: server.choice(item.id), detail: "", loaded: loaded, levels: levels))
+                }
+            }
+            return await group.reduce(into: []) { $0.append($1) }.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+
+    // MARK: Ollama and llama.cpp
+
+    private struct OllamaList: Decodable {
+        struct Model: Decodable {
+            struct Details: Decodable { let parameter_size, quantization_level: String? }
+            let name: String
+            let size: Int64?
+            let details: Details?
+        }
+        let models: [Model]
+    }
+
+    /// The common list has everything on disk, so what is loaded, sizes and thinking levels come from Ollama's own calls.
+    private func ollama(_ server: LocalServer, _ names: [String], _ running: OllamaList) async -> [ServerModel] {
+        struct Shown: Decodable {
+            struct Thinking: Decodable { let values: [Value]? }
+            /// Ollama mixes true and false with level names.
+            struct Value: Decodable {
+                let text: String
+                init(from decoder: Decoder) throws {
+                    let value = try decoder.singleValueContainer()
+                    text = try (try? value.decode(Bool.self)).map { $0 ? "on" : "off" } ?? value.decode(String.self)
+                }
+            }
+            let thinking: Thinking?
+        }
+        let disk: OllamaList? = await tell(server, "/api/tags")
+        let loaded = Set(running.models.map(\.name))
+        return await withTaskGroup(of: (Int, ServerModel).self) { group in
+            for (index, name) in names.enumerated() {
+                group.addTask {
+                    let shown: Shown? = await tell(server, "/api/show", ["model": name])
+                    let facts = disk?.models.first { $0.name == name }
+                    let detail = LMStudio.detail(facts?.details?.parameter_size, facts?.details?.quantization_level, facts?.size)
+                    return (index, ServerModel(choice: server.choice(name), detail: detail, loaded: loaded.contains(name),
+                                               levels: Thinking.levels(from: shown?.thinking?.values?.map(\.text) ?? [])))
+                }
+            }
+            return await group.reduce(into: []) { $0.append($1) }.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+    }
+
+    private func llamaLevels(_ server: LocalServer, _ model: String, several: Bool) async -> [Thinking] {
+        struct Properties: Decodable {
+            struct Template: Decodable { let reasoning_effort_levels: [String]? }
+            let chat_template_caps: Template?
+        }
+        // Asking about a model would otherwise load it.
+        let query = several ? "?autoload=false&model=" + (model.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? model) : ""
+        let found: Properties? = await tell(server, "/props" + query)
+        let levels = found?.chat_template_caps?.reasoning_effort_levels ?? []
+        return levels.isEmpty ? [] : Thinking.levels(from: ["none"] + levels)   // llama.cpp can always turn thinking off
+    }
+
+    /// Extra facts are worth one small question, never an error.
+    private func tell<Reply: Decodable>(_ server: LocalServer, _ path: String, _ body: [String: String]? = nil) async -> Reply? {
+        guard let data = try? await server.ask(path, body, seconds: 5) else { return nil }
+        return try? JSONDecoder().decode(Reply.self, from: data)
+    }
+
+    // MARK: Asking
 
     public struct Piece: Sendable {
         public let text: String
         public let reasoning: String
         /// True when the server says the reply is complete.
         let last: Bool
+        /// The server's own tokens a second, which LM Studio and llama.cpp send near the end.
+        var speed: Double?
     }
 
     /// Sends the whole conversation and yields the reply as it is written.
-    public func reply(from model: ModelChoice, to messages: [ChatMessage]) -> AsyncThrowingStream<Piece, Error> {
+    public func reply(from model: ModelChoice, to messages: [ChatMessage], thinking: Thinking = .automatic) -> AsyncThrowingStream<Piece, Error> {
+        reply(from: model, to: messages, thinking: thinking, copy: model.model)
+    }
+
+    /// `copy` is what the server calls the model right now, which for a loaded copy in LM Studio can be a name of its own.
+    func reply(from model: ModelChoice, to messages: [ChatMessage], thinking: Thinking, copy: String) -> AsyncThrowingStream<Piece, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    guard case .local(let url) = model.route, let server = servers().first(where: { $0.url == url }) else {
-                        throw EngineError(message: "That model's server is no longer in your list. Look under Models.")
-                    }
+                    let server = try server(for: model)
                     // Large models on a cold server can think for minutes before the first word.
                     var request = request(server, "chat/completions", timeout: 600)
                     request.httpMethod = "POST"
-                    request.httpBody = try JSONEncoder().encode(Ask(model: model.model, messages: Self.turns(messages)))
+                    request.httpBody = try JSONEncoder().encode(Ask(model: copy, messages: Self.turns(messages), reasoning_effort: thinking.effort))
                     let (bytes, response) = try await HTTP.session.bytes(for: request, delegate: NoRedirects())
                     if let code = (response as? HTTPURLResponse)?.statusCode, code >= 300 {
                         var body = Data()
@@ -157,7 +301,7 @@ public struct LocalModels: Sendable {
         }
     }
 
-    /// One line of the stream; nil for blank lines, keep-alives and usage.
+    /// One line of the stream; nil for blank lines, keep-alives and token counts.
     static func piece(_ line: Data) throws -> Piece? {
         let marker = Data("data:".utf8)
         guard line.starts(with: marker) else { return nil }
@@ -167,10 +311,12 @@ public struct LocalModels: Sendable {
         if String(decoding: payload, as: UTF8.self).trimmingCharacters(in: .whitespaces) == "[DONE]" {
             return Piece(text: "", reasoning: "", last: true)
         }
-        guard let choice = (try? JSONDecoder().decode(Chunk.self, from: payload))?.choices.first else { return nil }
-        return Piece(text: choice.delta?.content ?? "",
-                     reasoning: choice.delta?.reasoning_content ?? choice.delta?.reasoning ?? "",
-                     last: choice.finish_reason != nil)
+        guard let chunk = try? JSONDecoder().decode(Chunk.self, from: payload) else { return nil }
+        let (choice, speed) = (chunk.choices?.first, chunk.timings?.predicted_per_second ?? chunk.stats?.tokens_per_second)
+        guard choice != nil || speed != nil else { return nil }   // the speed can come after the last word, on its own
+        return Piece(text: choice?.delta?.content ?? "",
+                     reasoning: choice?.delta?.reasoning_content ?? choice?.delta?.reasoning ?? "",
+                     last: choice?.finish_reason != nil, speed: speed)
     }
 
     /// The conversation as alternating turns. Some models refuse two messages in a row from the same side, which
@@ -189,13 +335,19 @@ public struct LocalModels: Sendable {
         struct Message: Encodable, Equatable { let role: String; let content: String }
         let model: String
         let messages: [Message]
+        /// The one field LM Studio, llama.cpp, vLLM and Ollama all document. Left out of the request when nil.
+        var reasoning_effort: String?
         let stream = true
     }
     private struct Chunk: Decodable {
         struct Choice: Decodable { let delta: Delta?; let finish_reason: String? }
         // Servers disagree on the name of the thinking field, so both are read.
         struct Delta: Decodable { let content: String?; let reasoning_content: String?; let reasoning: String? }
-        let choices: [Choice]
+        struct Timings: Decodable { let predicted_per_second: Double? }   // llama.cpp
+        struct Stats: Decodable { let tokens_per_second: Double? }         // LM Studio
+        let choices: [Choice]?
+        let timings: Timings?
+        let stats: Stats?
     }
     private struct Failure: Decodable { struct Detail: Decodable { let message: String }; let error: Detail }
     private struct PlainFailure: Decodable { let error: String }

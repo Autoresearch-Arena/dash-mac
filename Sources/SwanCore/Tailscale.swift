@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
 // PURPOSE: Lists the machines on your Tailscale network and looks for model servers on one of them. Asks the
 //          Tailscale program already on this Mac; no Tailscale account or key is needed here.
@@ -14,6 +14,8 @@ public struct TailscaleDevice: Sendable, Hashable, Identifiable {
     public let tagged: Bool
     /// Phones and TVs do not run model servers.
     public var canServe: Bool { online && !["iOS", "android", "tvOS"].contains(system) }
+    /// Tagged machines and those other people shared wait for a button.
+    var isWorthAsking: Bool { canServe && own && !tagged }
 }
 
 public struct Tailscale: Sendable {
@@ -29,6 +31,9 @@ public struct Tailscale: Sendable {
         guard result.succeeded else { throw EngineError(message: "Tailscale did not answer. Is it switched on?") }
         return try Self.parse(result.output)
     }
+
+    /// Your own machines that are on and could have a model server: few enough to look at without being asked.
+    public func ownMachines() async throws -> [TailscaleDevice] { try await devices().filter(\.isWorthAsking) }
 
     static func parse(_ data: Data) throws -> [TailscaleDevice] {
         struct Status: Decodable {

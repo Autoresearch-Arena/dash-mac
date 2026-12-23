@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later High)
 // Date: 23-December-2026
 // PURPOSE: LM Studio's own interface (version 0.4 and later): what is downloaded, what is loaded, load and
 //          unload. Works for LM Studio on this Mac and on any other machine in the server list. Also starts the
@@ -11,7 +11,12 @@ public struct LMStudioModel: Sendable, Hashable, Identifiable {
     public let key, name, detail: String
     /// One id per loaded copy. Empty when the model is only on disk.
     public let loaded: [String]
+    /// The thinking choices LM Studio lists for it. Empty when there is nothing to choose.
+    public let levels: [Thinking]
     public var id: String { key }
+
+    /// The loaded copy to ask. A copy can have a name of its own, and asking by the key would then load a second one.
+    func copy(for name: String) -> String? { loaded.contains(name) ? name : loaded.first }
 }
 
 public struct LMStudio: Sendable {
@@ -36,7 +41,18 @@ public struct LMStudio: Sendable {
 
     /// Throws when the server is off, or is not LM Studio.
     public func models(on server: LocalServer) async throws -> [LMStudioModel] {
-        try Self.parse(await ask(server, "models", seconds: 5))
+        try Self.parse(await server.ask("/api/v1/models", seconds: 5))
+    }
+
+    /// Nil when the server is not LM Studio, or does not have the model. Throws only when nothing answers there.
+    func model(_ name: String, on server: LocalServer) async throws -> LMStudioModel? {
+        do { return try await models(on: server).first { $0.key == name || $0.loaded.contains(name) } }
+        catch let off as URLError { throw off } catch { return nil }
+    }
+
+    /// Such as "8B, Q4_K_M, 4.7 GB".
+    static func detail(_ parameters: String?, _ quantization: String?, _ bytes: Int64?) -> String {
+        [parameters, quantization, bytes?.formatted(.byteCount(style: .file))].compactMap(\.self).joined(separator: ", ")
     }
 
     static func parse(_ data: Data) throws -> [LMStudioModel] {
@@ -44,6 +60,7 @@ public struct LMStudio: Sendable {
             struct Model: Decodable {
                 struct Quantization: Decodable { let name: String? }
                 struct Copy: Decodable { let id: String }
+                struct Abilities: Decodable { struct Reasoning: Decodable { let allowed_options: [String]? }; let reasoning: Reasoning? }
                 let type: String?
                 let key: String
                 let display_name: String?
@@ -51,39 +68,30 @@ public struct LMStudio: Sendable {
                 let quantization: Quantization?
                 let size_bytes: Int64?
                 let loaded_instances: [Copy]?
+                let capabilities: Abilities?
             }
             let models: [Model]
         }
         return try JSONDecoder().decode(Reply.self, from: data).models
-            .filter { $0.type != "embedding" }   // these cannot chat
+            .filter { !["embedding", "decision"].contains($0.type) }   // these cannot chat
             .map { model in
-                let size = model.size_bytes.map { $0.formatted(.byteCount(style: .file)) }
-                return LMStudioModel(key: model.key, name: model.display_name ?? model.key,
-                                     detail: [model.params_string, model.quantization?.name, size].compactMap(\.self).joined(separator: ", "),
-                                     loaded: (model.loaded_instances ?? []).map(\.id))
+                LMStudioModel(key: model.key, name: model.display_name ?? model.key,
+                                     detail: detail(model.params_string, model.quantization?.name, model.size_bytes),
+                                     loaded: (model.loaded_instances ?? []).map(\.id),
+                                     levels: Thinking.levels(from: model.capabilities?.reasoning?.allowed_options ?? []))
             }
             .sorted { ($0.loaded.isEmpty ? 1 : 0, $0.name) < ($1.loaded.isEmpty ? 1 : 0, $1.name) }
     }
 
-    /// Loads with the settings saved for that model in LM Studio. A big one can take minutes.
-    public func load(_ model: LMStudioModel, on server: LocalServer) async throws {
-        _ = try await ask(server, "models/load", ["model": model.key], seconds: 900)
+    /// Loads with the settings saved for that model in LM Studio. A big one can take minutes. Returns the name of the loaded copy.
+    @discardableResult
+    public func load(_ model: LMStudioModel, on server: LocalServer) async throws -> String {
+        struct Reply: Decodable { let instance_id: String? }
+        let data = try await server.ask("/api/v1/models/load", ["model": model.key], seconds: 900)
+        return (try? JSONDecoder().decode(Reply.self, from: data))?.instance_id ?? model.key
     }
 
     public func unload(_ model: LMStudioModel, on server: LocalServer) async throws {
-        for copy in model.loaded { _ = try await ask(server, "models/unload", ["instance_id": copy], seconds: 60) }
-    }
-
-    private func ask(_ server: LocalServer, _ path: String, _ body: [String: String]? = nil, seconds: TimeInterval) async throws -> Data {
-        // Saved addresses end in /v1, the common chat format. LM Studio's own calls sit beside it.
-        guard let url = URL(string: "/api/v1/\(path)", relativeTo: server.url) else { throw EngineError(message: "That address does not work.") }
-        var request = server.request(url, timeout: seconds)
-        if let body {
-            request.httpMethod = "POST"
-            request.httpBody = try JSONEncoder().encode(body)
-        }
-        let (data, response) = try await HTTP.session.data(for: request, delegate: NoRedirects())
-        try HTTP.check(response, body: data)
-        return data
+        for copy in model.loaded { _ = try await server.ask("/api/v1/models/unload", ["instance_id": copy], seconds: 60) }
     }
 }
