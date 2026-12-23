@@ -26,7 +26,7 @@ struct ChatView: View {
                     .contextMenu { Button("Delete Chat", role: .destructive) { model.delete(chat.id) } }
                 }
             }
-            .frame(minWidth: 160, idealWidth: 200, maxWidth: 280, maxHeight: .infinity)
+            .frame(minWidth: 160, idealWidth: 200, maxWidth: 230, maxHeight: .infinity)
             VStack(spacing: 0) {
                 MessageList(messages: model.current?.messages ?? [], busy: answering, loading: answering ? model.loading : nil,
                             broughtFrom: model.brought.flatMap { $0.chat == model.selection ? $0.from : nil }, hasModel: model.picked != nil)
@@ -83,6 +83,7 @@ struct ModelButton: View {
         Button { open = true } label: {
             let name = model.picked?.name ?? "Pick a Model"
             Label(model.picked?.costsMoney == true ? "\(name) \(Emoji.paid)" : name, systemImage: "cpu").labelStyle(.titleAndIcon)
+                .lineLimit(1).truncationMode(.middle).frame(maxWidth: 260)
         }
         .popover(isPresented: $open, arrowEdge: .bottom) {
             ModelPicker(models: model.models, favorites: model.favorites, loading: model.loadingModels,
@@ -216,8 +217,8 @@ struct MessageRow: View {
                 NameLabel(emoji: mine ? Emoji.you : Emoji.answer, text: mine ? "You" : message.speaker ?? "Model").fontWeight(.semibold)
                 Group {
                     if message.byFallback == true {
-                        Text("\(Emoji.fallback) fallback").help("The model you asked did not answer, so the fallback did.")
-                            .accessibilityLabel("The fallback answered")
+                        Text("\(Emoji.fallback) the fallback answered").accessibilityLabel("The fallback answered")
+                            .help("The model you asked did not answer, so the fallback did.")
                     }
                     if let speed = message.speed { Text("\(speed.formatted(.number.precision(.fractionLength(speed < 10 ? 1 : 0)))) tokens/s") }
                 }
