@@ -140,7 +140,14 @@ final class Desk {
         if let origin = origins[screen] { hand([(origin, text)]) }
     }
 
-    /// Several fields of one past submission at once, each with its new text.
+    /// The whole submission again with new text in some of its fields. The Arena adds injections that are missing.
+    func useAgain(_ past: PastInHand, changing texts: [(field: NamedText, text: String)]) {
+        var changed = past
+        changed.detail = PastLayout.changed(past.detail, texts)
+        bring(changed, to: .arena)
+    }
+
+    /// Only some fields of a past submission, each with its new text, into boxes that are there already.
     func putBack(_ texts: [(field: NamedText, text: String)], of past: PastInHand) {
         hand(texts.compactMap { item in Self.origin(of: item.field, in: past).map { ($0, item.text) } })
     }

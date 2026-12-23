@@ -11,7 +11,7 @@ struct PastInHand: Equatable, Sendable {
     let summary: RunSummary
     /// The challenge's short name.
     let challenge: String
-    let detail: RunDetail
+    var detail: RunDetail
     /// Nil only when the attempt holds no text at all.
     var field: NamedText?
 }

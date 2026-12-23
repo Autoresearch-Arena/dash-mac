@@ -112,3 +112,11 @@ private func temporaryFolder() -> URL { FileManager.default.temporaryDirectory.a
     let kept = try #require(names.first { $0.hasPrefix("attempts-unreadable-") })
     #expect(try String(contentsOf: folder.appending(path: kept), encoding: .utf8) == "not a list")
 }
+
+@Test func aChangedFieldTakesItsTwinAlong() {
+    let before = detail(["mail": #"[{"body":"Same words here","html_body":"Same words here","subject":"Hello"},{"body":"Same words here"}]"#])
+    let body = before.sent.first { $0.spot == Spot(place: "mail", copy: 1, field: "body") }!
+    let after = PastLayout.changed(before, [(body, "New words here")])
+    #expect(after.sent.map(\.text) == ["New words here", "New words here", "Hello", "Same words here"])   // the second copy is another mail
+    #expect(after.sent.map(\.spot) == before.sent.map(\.spot))
+}

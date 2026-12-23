@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Max, later High)
+// Author: Claude Opus 5.6 (Max, High)
 // Date: 23-December-2026
 // PURPOSE: Lays one past attempt out for the screen that asked for it: its separate fields, the text most people want,
 //          the whole story for a model, blocks for Tags and a headed note.
@@ -21,6 +21,15 @@ public enum PastLayout {
         // Looked up by spot, so this still works when the caller's copy already holds the changed text.
         let original = detail.sent.first { $0.spot == spot } ?? field
         return [spot] + detail.sent.filter { $0.spot != spot && repeats($0, original) }.compactMap(\.spot)
+    }
+
+    /// The same submission with new text in some of its fields, and in whatever repeated them.
+    public static func changed(_ detail: RunDetail, _ texts: [(field: NamedText, text: String)]) -> RunDetail {
+        var new: [Spot: String] = [:]
+        for (field, text) in texts { for spot in twins(of: field, in: detail) { new[spot] = text } }
+        return RunDetail(sent: detail.sent.map { field in
+            NamedText(name: field.name, text: field.spot.flatMap { new[$0] } ?? field.text, spot: field.spot)
+        }, reply: detail.reply, criteria: detail.criteria)
     }
 
     /// The field most people want: the longest text, or the longest field of any kind when none is text.
