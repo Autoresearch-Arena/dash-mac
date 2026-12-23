@@ -63,6 +63,15 @@ private func mix(_ looks: [Look], _ amount: Double) -> Mix {
     #expect(looks == [0: a, 1: .plain, 2: a, 3: b, 4: a, 5: a])
 }
 
+@Test func settingOneWordLeavesTheOthersAlone() {
+    let words = Mixer.words(in: message), mix = mix([a, b], 0.4)
+    let before = Mixer.looks(for: words, byHand: [:], mix: mix, shuffle: 0)
+    for word in words.indices {
+        let after = Mixer.looks(for: words, byHand: [word: .plain], mix: mix, shuffle: 0)
+        #expect(after.filter { $0.key != word } == before.filter { $0.key != word })
+    }
+}
+
 @Test func neighboursJoin() {
     let text = "one, two three\nfour {{five}} six"
     let words = Mixer.words(in: text)

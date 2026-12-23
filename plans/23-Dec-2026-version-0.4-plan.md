@@ -217,7 +217,7 @@ What it does:
 How it is built:
 
 1. `Mixer` finds the words and chooses. A word is what the Mac calls one, so scripts without spaces work too. Ranges count UTF-16, like the Mac's text boxes.
-2. Which words the slider takes: each free word gets a number made from its own letters, which time that word occurs, and the shuffle count. The lowest numbers go first, as many as the share asks for, rounded up. The same number says which look the word gets, so a new word never changes the look of another. The number must be the same after a restart, so it cannot come from Swift's own `Hasher`.
+2. Which words the slider takes: each word that is not left alone gets a number made from its own letters, which time that word occurs, and the shuffle count. The lowest numbers go first, as many as the share asks for, rounded up. The same number says which look the word gets, so a new word never changes the look of another. Words set by hand keep their place in the queue, so setting one never changes the rest. The number must be the same after a restart, so it cannot come from Swift's own `Hasher`.
 3. `carry` moves what you set by hand along with its words when the message is edited, by comparing the old and new list of words. A word that was itself changed loses its look, unless it is one word in the same place, as when you fix a typo.
 4. `MixModel` holds everything, runs the pieces with a `ChainRunner` of its own, and remembers what each look made of each piece, so a slow name is not run twice. A newer change cancels an older run. A piece that fails stays plain, and the screen says how many failed and why.
 5. Typing lights nothing, or the word at the end would be lit all the time. Only a click, a drag or a selection made with the keys does.

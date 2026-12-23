@@ -85,21 +85,21 @@ public enum Mixer {
     public static func looks(for words: [MixWord], byHand: [Int: Look], mix: Mix, shuffle: Int) -> [Int: Look] {
         guard !mix.looks.isEmpty, mix.amount > 0 else { return byHand }
         var seen: [String: Int] = [:]
-        var free: [(number: UInt64, word: Int)] = []
+        var queue: [(number: UInt64, word: Int)] = []
         for (index, word) in words.enumerated() {
             let text = word.text.lowercased()
-            // Words that are not free count too. Otherwise setting one by hand would give its later twins new numbers.
             let time = seen[text, default: 0]
             seen[text] = time + 1
-            if byHand[index] == nil, !word.isKept { free.append((number(text, time: time, shuffle: shuffle), index)) }
+            if !word.isKept { queue.append((number(text, time: time, shuffle: shuffle), index)) }
         }
-        free.sort { ($0.number, $0.word) < ($1.number, $1.word) }
+        queue.sort { ($0.number, $0.word) < ($1.number, $1.word) }
         // The tiny bit less keeps 55% of 100 words at 55, which multiplies out to slightly more than that.
-        let count = Int((Double(free.count) * min(mix.amount, 1) - 1e-9).rounded(.up))
+        let count = Int((Double(queue.count) * min(mix.amount, 1) - 1e-9).rounded(.up))
         var looks = byHand
         // Out of the word's own number, not its turn in the queue. By turns, one new word would change the look of every
         // word behind it. The queue goes by the front of the number, so what is left over from dividing says nothing about it.
-        for pick in free.prefix(count) { looks[pick.word] = mix.looks[Int(pick.number % UInt64(mix.looks.count))] }
+        // Words set by hand keep their place in it. Without them, setting one word would change or free another.
+        for pick in queue.prefix(count) where byHand[pick.word] == nil { looks[pick.word] = mix.looks[Int(pick.number % UInt64(mix.looks.count))] }
         return looks
     }
 
