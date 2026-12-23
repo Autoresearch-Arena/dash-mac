@@ -103,6 +103,7 @@ private struct OutputPane: View {
                 ProblemBar(text: model.failure?.message ?? model.engineProblem)
                 ExactTextView(text: .constant(model.output), editable: false)
             }
+            .clipped()   // a very long problem in a very small window; the step's own help has all of it
         }
         .task(id: copied) {
             guard copied, (try? await Task.sleep(for: .seconds(1.2))) != nil else { return }
