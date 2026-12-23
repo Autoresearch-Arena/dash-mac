@@ -275,7 +275,7 @@ struct PastStrip: View {
                     }
                     Button("Close", systemImage: "xmark") { past.letGo() }
                         .labelStyle(.iconOnly).buttonStyle(.borderless)
-                        .help("Stop working from this attempt. The text stays.")
+                        .help(past.problem == nil ? "Stop working from this attempt. The text stays." : "Hide this message")
                 }
                 .padding(.horizontal, 8)
                 .frame(minHeight: 28)

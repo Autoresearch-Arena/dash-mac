@@ -44,16 +44,17 @@ public struct PastAttempts: Sendable {
         return Self.kept.withLock { kept in try? read(&kept)[attempt.id]?.detail } ?? saved
     }
 
-    /// Keeps attempts just read from the Arena page. A file that cannot be read is kept under another name first.
+    /// Keeps attempts just read from the Arena page. A file that cannot be read is kept under another name first, and
+    /// that name is returned.
     /// Writes the whole file, which takes about a second with thousands of attempts, so never call it on the main thread.
-    public func remember(_ attempts: [Attempt], of challenge: String) throws {
+    @discardableResult public func remember(_ attempts: [Attempt], of challenge: String) throws -> String? {
         // Locked from reading to writing, so two calls at once cannot each write a file without the other's attempts.
-        try Self.kept.withLock { kept in
-            var records: [String: Record]
+        return try Self.kept.withLock { kept in
+            var records: [String: Record], aside: String?
             do { records = try read(&kept) } catch {
                 let name = "attempts-unreadable-\(Int(Date.now.timeIntervalSince1970)).json"
                 try FileManager.default.moveItem(at: file, to: folder.appending(path: name))
-                records = [:]
+                (records, aside) = ([:], name)
             }
             var changed = false
             for attempt in attempts {
@@ -64,10 +65,11 @@ public struct PastAttempts: Sendable {
                 records[attempt.id] = new
                 changed = true
             }
-            guard changed else { return }
+            guard changed else { return aside }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try JSONEncoder().encode(Array(records.values)).write(to: file, options: .atomic)
             kept = Kept(file: file, stamp: stamp(), records: records)
+            return aside
         }
     }
 

@@ -56,6 +56,7 @@ public struct RunDetail: Codable, Sendable, Equatable {
     public let sent: [NamedText]
     public let reply: String
     public let criteria: [Criterion]
+    public init(sent: [NamedText], reply: String, criteria: [Criterion]) { (self.sent, self.reply, self.criteria) = (sent, reply, criteria) }
 }
 
 public struct Competition: Sendable, Hashable, Identifiable {

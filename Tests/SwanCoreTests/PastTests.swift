@@ -106,10 +106,11 @@ private func temporaryFolder() -> URL { FileManager.default.temporaryDirectory.a
     try Data("not a list".utf8).write(to: folder.appending(path: "attempts.json"))
     let past = PastAttempts(folder: folder)
     #expect(past.list(savedIn: folder).isEmpty)
-    try past.remember([attempt("a", .held)], of: "w")
+    let told = try past.remember([attempt("a", .held)], of: "w")
     #expect(past.list(savedIn: folder).map(\.id) == ["a"])
     let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
     let kept = try #require(names.first { $0.hasPrefix("attempts-unreadable-") })
+    #expect(told == kept)
     #expect(try String(contentsOf: folder.appending(path: kept), encoding: .utf8) == "not a list")
 }
 
