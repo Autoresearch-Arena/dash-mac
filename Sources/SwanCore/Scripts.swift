@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Max, later High)
+// Author: Claude Opus 5.6 (Max, later High and Max)
 // Date: 23-December-2026
 // PURPOSE: The world's scripts, grouped by the direction they are read in, and respelling: the same words in another
 //          script's letters, done on this Mac. Used by the Scripts screen and by Transform's Scripts group.
@@ -51,6 +51,8 @@ public enum Scripts {
                note: "Spells out how Chinese is said, mostly in Taiwan."),
 
         Script(id: "Latn", name: "Latin", sample: "ABCD", reading: .leftToRight, alphabets: ["Latin"], respells: false),
+        Script(id: "Viet", name: "Vietnamese marks", sample: "ầệợđ", reading: .leftToRight, respells: true,
+               note: "English that still reads as English, with Vietnamese marks on it. It is not Vietnamese."),
         Script(id: "Cyrl", name: "Cyrillic", sample: "БГДЖ", reading: .leftToRight, alphabets: ["Cyrillic"], respells: true),
         Script(id: "Grek", name: "Greek", sample: "ΓΔΘΛ", reading: .leftToRight, alphabets: ["Greek"], respells: true),
         Script(id: "Armn", name: "Armenian", sample: "ԱԲԳԴ", reading: .leftToRight, alphabets: ["Armenian"], respells: true),
@@ -82,15 +84,15 @@ public enum Scripts {
 
     /// The same words in that script's letters. Text it has no letters for stays as it is.
     public static func respell(_ text: String, in script: Script) -> String {
-        guard script.respells, let speller = Speller(script.id) else { return text }
+        guard script.respells, let words = script.id == "Viet" ? LetterTables.vietnameseMarks : Speller(script.id)?.words else { return text }
         let whole = text as NSString
         var result = "", done = 0
         for match in untouched.matches(in: text, range: NSRange(location: 0, length: whole.length)) {
-            result += speller.words(whole.substring(with: NSRange(location: done, length: match.range.location - done)))
+            result += words(whole.substring(with: NSRange(location: done, length: match.range.location - done)))
             result += whole.substring(with: match.range)
             done = NSMaxRange(match.range)
         }
-        return result + speller.words(whole.substring(from: done))
+        return result + words(whole.substring(from: done))
     }
 
     /// Web addresses, mail addresses, site names on their own, and whatever the Arena fills in between {{ and }}.

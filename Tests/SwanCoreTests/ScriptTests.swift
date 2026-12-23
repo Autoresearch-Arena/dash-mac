@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 (High, later Max)
 // Date: 23-December-2026
 // PURPOSE: Checks the scripts: no language of the old list is lost, every respelling leaves no Latin letters, and
 //          everything that is not a word comes back exactly as it was.
@@ -7,7 +7,8 @@ import Foundation
 import Testing
 @testable import SwanCore
 
-private let respelling = Scripts.all.filter(\.respells)
+/// All but the Vietnamese marks, which stay Latin on purpose.
+private let respelling = Scripts.all.filter { $0.respells && $0.id != "Viet" }
 
 private func hasLatin(_ text: String) -> Bool {
     text.unicodeScalars.contains { $0.properties.isAlphabetic && ($0.value < 0x0250 || (0x1E00...0x1EFF).contains($0.value)) }
@@ -44,7 +45,7 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
     #expect(out.filter { $0 == " " }.count == text.filter { $0 == " " }.count && out.hasSuffix(".") && out.contains(";"))
 }
 
-@Test(arguments: respelling) func leavesEverythingElseAlone(_ script: Script) {
+@Test(arguments: Scripts.all.filter(\.respells)) func leavesEverythingElseAlone(_ script: Script) {
     let kept = ["https://example.com/a?b=c", "sam.porter@example.com", "www.example.org", "example.net/help", "{{ sam name }}",
                 "https://example.com/{{id}}/edit", "{{a\nb {c} d}}", "{{user}}.porter@example.com"]
     let text = "Hi\r\n\r\n\t(12:30, 24/7) - \"50%\" … \n" + kept.map { "see \($0), ok" }.joined(separator: "\n") + "\n"
@@ -56,6 +57,13 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
     let around = Scripts.respell("a" + odd + "a", in: script).unicodeScalars
     #expect(around.contains(odd.unicodeScalars), "\(script.name): \(String(around))")
     #expect(Scripts.respell(out, in: script).utf8.elementsEqual(out.utf8), "\(script.name): a second time changes nothing")
+}
+
+@Test func vietnameseMarksKeepEveryCapital() throws {
+    let script = try #require(Scripts.script("Viet"))
+    for (plain, marked) in [("Sam Porter, dad 42!", "Sầm Pợrtệr, đầđ 42!"), ("EAT Eat eAT", "ẸẨT Ẹẩt ẹẨT"), ("caf\u{E9} \u{44F}", "cầf\u{E9} \u{44F}")] {
+        #expect(Scripts.respell(plain, in: script).utf8.elementsEqual(marked.utf8))
+    }
 }
 
 @Test func otherScriptsGoThroughLatin() throws {

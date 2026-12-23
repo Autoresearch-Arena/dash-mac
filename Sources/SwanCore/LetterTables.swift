@@ -1,7 +1,8 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 (High, later Max); the Vietnamese marks by Claude Fable 5.2 Low
 // Date: 23-December-2026
 // PURPOSE: Letter tables for the five scripts macOS cannot respell into: traditional Mongolian, Tibetan, N'Ko, Adlam and
-//          Tifinagh. No reader of these scripts has checked them. Where each came from:
+//          Tifinagh. No reader of these scripts has checked them. Also Vietnamese marks, which are for the look of it.
+//          Where the five came from:
 //          Mongolian: the Library of Congress table for vertical script, and the Unicode names for the letters made for
 //          foreign sounds (f, k, kh, ts, z, h), with zh as Wikipedia lists it. It has one letter for v and w.
 //          Tibetan: the Library of Congress table (Wylie), with f and v as Extended Wylie writes them. Every syllable
@@ -111,4 +112,29 @@ enum LetterTables {
         }
         return result
     }
+
+    // MARK: Vietnamese marks
+
+    /// English that still reads as English, with Vietnamese marks on every vowel and a bar through every d. Not
+    /// Vietnamese spelling, and not meant to be. The other letters have no marked form in Vietnamese, so they stay.
+    static func vietnameseMarks(_ text: String) -> String {
+        var result = String.UnicodeScalarView(), rest = text.unicodeScalars[...]
+        func marked(_ letters: Substring.UnicodeScalarView) -> String? { vietnamese[String(letters).lowercased()] }
+        while let first = rest.first {
+            let length = marked(rest.prefix(2)) != nil ? 2 : 1
+            let plain = rest.prefix(length)
+            // One marked letter for each plain one, so each keeps its own capital.
+            for (letter, mark) in zip(plain, (marked(plain) ?? String(first)).unicodeScalars) {
+                result.append(contentsOf: letter.properties.isUppercase ? String(mark).uppercased().unicodeScalars : String(mark).unicodeScalars)
+            }
+            rest = rest.dropFirst(length)
+        }
+        return String(result)
+    }
+
+    /// Two vowels in a row get other marks than one, for variety.
+    private static let vietnamese = [
+        "a": "ầ", "e": "ệ", "i": "ỉ", "o": "ợ", "u": "ữ", "y": "ỹ", "d": "đ",
+        "aa": "ắẫ", "ee": "ếể", "oo": "ốỡ", "ou": "ỗử", "ea": "ẹẩ", "ai": "ặĩ", "io": "ịờ",
+    ]
 }
