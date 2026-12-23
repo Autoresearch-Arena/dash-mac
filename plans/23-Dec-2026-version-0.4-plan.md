@@ -23,7 +23,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 0. The desk: moves text between screens, main and fallback model, window | nothing | Done, Claude Opus 5.6 Max |
 | 1. Look and icon | nothing | Done, Claude Opus 5.6 High |
 | 2. Transform | 0 | Done, Claude Opus 5.6 High |
-| 3. Model servers | nothing | First slice in, by Claude Opus 5.6 High; still to do: a last check of the rules |
+| 3. Model servers | nothing | Done, Claude Opus 5.6 High |
 | 4. Arena page helper | nothing | Done, on main; adding injections not yet tried on the live form |
 | 5. Scripts and letter tables | nothing | Done, Claude Opus 5.6 High |
 | 6. Past submissions, reading and layout | nothing | Done, on main: Claude Opus 5.6 High, 23 Dec 2026 |
