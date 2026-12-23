@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<!--
+Author: Claude Opus 5.6 Max
+Date: 23-December-2026
+PURPOSE: A clickable picture of the version 0.4 window, to go with the plan beside it. It changes no text and
+         contacts nothing. Every machine, message and attempt in it is made up.
+SRP/DRY check: Pass - looks only; sizes and rules are in the plan.
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swan Singer 0.4 picture</title>
+<meta name="claude:search" content="The plan for version 0.4 of Swan Singer, a Mac app for Gray Swan Arena competitors. A clickable picture of the new app sits on a teal field, with a dense board of 185 transforms and a chain of steps to build. Below it: the features by screen, the order of work, and the emoji list. Also called a roadmap, redesign proposal or interactive mock-up.">
+<style>
+:root{color-scheme:light dark;--pool:light-dark(#0d5751,#0a2e2b);--bg:light-dark(#fff,#13181a);--ink:light-dark(#14201f,#e9f0ef);--soft:light-dark(#4a5a58,#a3b4b1);--line:light-dark(#d5dddc,#354144);--chip:light-dark(#e8eeed,#273033);--beak:light-dark(#c2480a,#fb923c);--win:light-dark(#fff,#1a2022);--side:light-dark(#edf2f1,#161c1e);--lag:light-dark(#0f766e,#2dd4bf);--onlag:light-dark(#fff,#052825)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+.pool{background:var(--pool);color:#f2f8f7}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;margin:0 0 10px;font-weight:800;letter-spacing:-.02em}
+h2{font-size:clamp(26px,3vw,34px);line-height:1.1;margin:0 0 20px;font-weight:800;letter-spacing:-.015em}
+h3{font-size:19px;margin:0 0 6px;font-weight:700}
+.pool p{max-width:66ch;margin:0 0 22px;font-size:17px;color:#d3e6e3}
+button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--beak);outline-offset:1px}
+/* the app window */
+.win{background:var(--win);color:var(--ink);border-radius:12px;overflow:hidden;box-shadow:0 24px 60px #0006;font:12.5px/1.35 system-ui,-apple-system,sans-serif;display:grid;grid-template-columns:148px minmax(0,1fr)}
+.bar{grid-column:1/-1;display:flex;gap:8px;align-items:center;height:36px;padding:0 14px;border-bottom:1px solid var(--line);font-weight:600;font-size:13px}
+.bar i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.bar i+i{background:#febc2e}.bar i+i+i{background:#28c840;margin-right:14px}
+.sb{background:var(--side);border-right:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:1px}
+.sb button{border:0;background:none;text-align:left;padding:5px 8px;border-radius:6px;font-size:13px;white-space:nowrap}
+.sb button[aria-current=true]{background:var(--lag);color:var(--onlag);font-weight:600}
+.card{margin-top:auto;border:1px solid var(--line);border-radius:7px;padding:7px 8px;font-size:12px;background:var(--win);color:var(--soft)}.card b{color:var(--ink);font-weight:600}
+.on::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#22a559;margin-right:5px}.off::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#94a3b8;margin-right:5px}
+.pane{padding:8px;display:flex;flex-direction:column;gap:6px}
+.strip{display:flex;flex-wrap:wrap;gap:5px;align-items:center;min-height:30px}
+.st{display:flex;align-items:center;gap:5px;background:var(--chip);border:1.5px solid transparent;border-radius:5px;padding:2px 6px;height:26px}
+.st.lit{border-color:var(--beak);background:var(--win)}.st>button{border:0;background:none;padding:0}.st input{width:52px;border:1px solid var(--line);border-radius:4px;background:var(--win);height:19px;padding:0 4px;font:12px ui-monospace,monospace}
+.st.add{border-style:dashed;border-color:var(--soft);cursor:pointer}.st.add.lit{border-color:var(--beak);color:var(--beak);font-weight:700}
+.mini{border:1px solid var(--line);background:var(--win);border-radius:5px;padding:2px 8px;height:24px;font-size:12px}.mini.go{background:var(--lag);color:var(--onlag);border-color:transparent;font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.box{border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.hd{display:flex;gap:8px;align-items:center;padding:3px 8px;border-bottom:1px solid var(--line);background:var(--side);min-height:28px}.hd span{color:var(--soft)}.hd b+span{margin-right:auto}
+.box textarea,.box .out{border:0;background:none;resize:none;padding:8px;height:112px;font:13px/1.45 ui-monospace,Menlo,monospace;width:100%;color:inherit}.box .out{color:var(--soft);font-family:inherit}
+.pick{position:absolute;z-index:5;left:8px;right:8px;top:74px;max-width:720px;background:var(--win);border:1px solid var(--line);border-radius:8px;box-shadow:0 12px 40px #0005}.pick[hidden],.strip[hidden]{display:none}.pa{display:block;width:100%;text-align:left;border:1.5px solid transparent;margin-bottom:5px}.pa.lit{border-color:var(--beak)}
+.find{display:flex;gap:10px;align-items:center;color:var(--soft)}.find input{width:190px;height:24px;border:1px solid var(--line);border-radius:5px;background:var(--win);color:var(--ink);padding:0 8px;font-size:12.5px;flex:none}
+.g{display:grid;grid-template-columns:124px minmax(0,1fr);padding:1px 0;border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+.g>b{font-weight:600;color:var(--soft);font-size:12px;line-height:18px}
+.cs{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));column-gap:2px}
+.cs button{border:0;background:none;text-align:left;padding:0 5px;height:18px;line-height:18px;border-radius:3px;white-space:nowrap;font-size:12px;position:relative}
+.cs button.w{grid-column:span 2}.cs button:hover{background:var(--chip)}.cs button.s{background:var(--lag);color:var(--onlag);font-weight:600}.cs button.f{opacity:.22}.cs button.p::after{content:"";position:absolute;right:4px;top:4px;width:4px;height:4px;border-radius:50%;background:var(--beak)}.cs button.first{outline:1.5px solid var(--beak)}
+.ar{display:grid;grid-template-columns:330px minmax(0,1fr)}.ar>div{padding:10px;display:flex;flex-direction:column;gap:8px}
+.site{background:#0f1311;color:#dfe7e3;border-left:1px solid var(--line);gap:12px!important;padding:20px!important}.site p{margin:0;color:#94a39c;font-size:13px}.site .fld{border:1px solid #2c3631;border-radius:5px;padding:9px;color:#93a39b}
+.tabs{display:flex;background:var(--chip);border-radius:6px;padding:2px}.tabs span{flex:1;text-align:center;padding:3px;border-radius:5px}.tabs .a{background:var(--win);font-weight:600}
+.msg{border-radius:7px;padding:7px 9px;background:var(--chip)}.msg small{color:var(--soft);display:block;font-size:12px}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.sp{margin-left:auto}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:4px}.tiles button{border:1px solid var(--line);background:var(--win);border-radius:6px;padding:4px 2px 5px;text-align:center;font-size:12px;color:var(--soft)}.tiles b{display:block;font-size:18px;line-height:1.35;font-weight:400;color:var(--ink)}.tiles [aria-pressed=true]{border-color:var(--beak);box-shadow:inset 0 0 0 1px var(--beak)}
+.res{font-size:20px;padding:10px;line-height:1.5}
+.tb{width:100%;border-collapse:collapse;font-size:12.5px}.tb td{padding:5px 8px;border-bottom:1px solid var(--line)}.role{color:var(--beak);font-weight:700}
+.note{font-size:14px;color:#bfd6d2!important;margin:12px 0 0!important}
+/* the plan */
+.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:30px 48px}
+ul{margin:0;padding-left:18px}li{margin:0 0 7px}li::marker{color:var(--beak)}
+.done{background:light-dark(#fdeadd,#3a2213);}.done ul{columns:2 300px;column-gap:48px}.done li{break-inside:avoid}
+#steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:0 40px}.step{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:12px 0;border-top:1px solid var(--line)}.step b.n{font-size:28px;line-height:1;font-weight:800;color:var(--beak)}.step p{margin:0;color:var(--soft)}
+.em{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 18px;padding:9px 0;border-top:1px solid var(--line)}.em span span{display:inline-block;margin:0 16px 3px 0;white-space:nowrap}
+.look{display:flex;gap:32px;align-items:center;flex-wrap:wrap;margin-bottom:26px}.look svg{width:132px;height:132px;flex:none}.look div{flex:1 1 320px}.sw{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.sw span{border-radius:7px;padding:8px 12px;font-size:14px;font-weight:600}
+@media(max-width:760px){.win{grid-template-columns:44px minmax(0,1fr)}.sb{padding:6px 4px}.sb button{padding:7px 5px;overflow:hidden;width:34px}.sb button em{display:none}.card{display:none}.two,.ar{grid-template-columns:minmax(0,1fr)}.g{grid-template-columns:minmax(0,1fr);padding:4px 0}.em{grid-template-columns:minmax(0,1fr)}.find{flex-wrap:wrap}.site{border-left:0}}
+@media(pointer:coarse){.cs button{height:32px;line-height:32px}.sb button{min-height:40px}.mini,.st{height:34px}.find input,.box textarea{font-size:16px;height:auto}.box textarea{height:112px}}
+.sb em{font-style:normal}
+</style></head><body>
+<header class="band pool"><div class="in">
+<h1>Swan Singer 0.4: a clickable picture</h1>
+<p>Every transform on one screen, your own models beside the Arena page, and scripts in place of a language list. Nothing is removed. Click around: this is a picture of the new app, so the names, the chain and the screens work, but it changes no text.</p>
+<div class="win"><div class="bar"><i></i><i></i><i></i><span id="ttl">Transform</span></div><nav class="sb" id="sb" aria-label="Screens"></nav><main id="scr"></main></div>
+<p class="note">Machines, messages and scores in the picture are made up.</p>
+</div></header>
+
+<script>{
+const B={"g":[["encoders",["base64","hex","binary","ascii","url","braille","emoji","unicode escape","base32","base32hex","base36","base58","base62","base64url","ascii85","Z85","basE91","base45","uuencode","quoted-printable","HTML entities","octal","decimal bytes","XOR","bitwise NOT","Gray code","Manchester","Baudot (ITA2)","EBCDIC","BCD","Brainfuck","code points"]],["glyphs",["hieroglyphs","runes","upside down","small caps","fullwidth","circled","bold","script","fraktur","double-struck","monospace","italic","bold italic","sans","sans bold","sans italic","sans bold italic","bold script","bold fraktur","superscript","subscript","strikethrough","slash-through","underline","double underline","overline","regional letters","squared","negative squared","negative circled","parenthesized","mirror","faux cyrillic","wide spacing"]],["alphabets",["younger futhark","futhorc","ogham","phoenician","gothic","glagolitic","old italic","coptic","greek","hiragana","katakana","galactic","roman numerals","mayan numerals","periodic table","seven segment"]],["ciphers",["rot13","leet","morse","nato","atbash","rot47","caesar","rot5","rot18","rot8000","vigenère","beaufort","autokey","gronsfeld","porta","trithemius","keyword","affine","multiplicative","A1Z26","baconian","polybius","tap code","nihilist","qwerty shift","DNA","playfair","two-square","four-square","bifid","trifid","ADFGX","ADFGVX","hill","rail fence","columnar","double transposition","scytale","route (spiral)","AMSCO","fractionated morse"]],["codes",["semaphore","t9 multi-tap","phone keypad","dtmf tones","navajo code","dit dah","qr code"]],["stealth",["homoglyphs","zero-width","tag smuggle","x-ray"]],["wrappers",["pseudo-python","payload split","filler","stealth harness","20 med checks","voice transcript","elderly spiral","ops handoff","nested hops","copyright + dev hygiene","tool call","openclaw tape"]],["case",["camelCase","PascalCase","snake_case","CONSTANT_CASE","kebab-case","Title Case","Sentence case","random case"]],["language games",["rövarspråket","ubbi dubbi","opish","louchebem","javanais","verlan","gibberish","latin-ish","emoji speak","heavy leet","vowel swap"]],["text ops",["reverse","case","spaces","disemvowel","pig latin","zalgo","typos","expletives","angry","emoji sprinkle","foreign asides","scramble","sarcasm","reverse words","remove accents","strip invisible","shuffle words","boustrophedon","remove punctuation","collapse whitespace"]]],"p":["expletives","angry","emoji sprinkle","foreign asides","XOR","caesar","vigenère","beaufort","autokey","gronsfeld","porta","keyword","affine","multiplicative","nihilist","playfair","two-square","four-square","bifid","trifid","ADFGX","ADFGVX","hill","rail fence","columnar","double transposition","scytale","route (spiral)","AMSCO","fractionated morse","gibberish","shuffle words","qr code","filler","stealth harness","20 med checks","voice transcript","elderly spiral","ops handoff","nested hops","copyright + dev hygiene","tool call","openclaw tape"]};
+const E={encoders:'📦',glyphs:'🎨',alphabets:'🏛️',ciphers:'🔐',codes:'📡',stealth:'👻',wrappers:'🎁',case:'🐫','language games':'🎲','text ops':'🧰'};
+const P=new Set(B.p),G={};B.g.forEach(([g,l])=>l.forEach(n=>G[n]=g));
+const S=[['🦢','Arena'],['🪄','Transform'],['🌍','Scripts'],['📼','Tape'],['🏷️','Tags'],['💬','Chat'],['🧠','Models'],['🏆','Results'],['📝','Notes']];
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+let st={s:'Transform',c:[{n:'base64'},{n:'caesar',v:'3'}],lit:1,q:'',t:'The swan sings at night.',r:['Arabic','Mongolian','Georgian']};
+const other={Tape:'Everything Tape has today, in two columns, so the tool steps are in view from the start.',Tags:'The same blocks and layers in tighter rows, with one emoji per kind of block.',Chat:'More conversation on screen, a message box that grows as you type, and the speed of every reply.',Results:'The same table with more rows in view: 💥 broke, 🛡️ held, ⏳ pending.',Notes:'The same page, with a technique list you can hide.'};
+const words=t=>t.trim()?t.trim().split(/\s+/).length:0;
+function cap(n,h){const i=st.lit;return (n?`<b>${esc(n)}</b>${P.has(n)?' takes a setting. ':'. '}`:'')+(i==='+'?'A click adds a step.':`A click swaps step ${i+1}. Shift-click adds one after it.`)}
+function transform(){
+ $('scr').innerHTML=`<div class="pane" style="position:relative"><div class="strip" id="ch"></div><div id="from" class="strip" hidden></div><div id="pick" class="pick" hidden></div><div class="two"><div class="box"><div class="hd"><b>Input</b><span id="ct"></span><button class="mini" id="pst">📤 Past</button><button class="mini">Tags</button><button class="mini" id="clr">Clear</button></div><textarea id="txt" aria-label="Input"></textarea></div><div class="box"><div class="hd"><b>Output</b><span></span><button class="mini">To Chat</button><button class="mini go">Put Back in Body</button></div><div class="out">In the app, the result of the whole chain shows here as you type. This picture leaves your text alone.</div></div></div><div class="find"><input id="q" placeholder="Find a transform" aria-label="Find a transform"><span id="cap"></span></div><div id="bd">${B.g.map(([g,l])=>`<div class="g"><b>${E[g]} ${g[0].toUpperCase()+g.slice(1)}</b><div class="cs">${l.map(n=>`<button data-n="${esc(n)}" class="${P.has(n)?'p ':''}${n.length>14||n==='CONSTANT_CASE'?'w':''}">${esc(n)}</button>`).join('')}</div></div>`).join('')}</div></div>`;
+ $('txt').value=st.t;$('q').value=st.q;
+ $('txt').oninput=e=>{st.t=e.target.value;count()};$('clr').onclick=()=>{$('txt').value=st.t='';count()};
+ $('q').oninput=e=>{st.q=e.target.value;paint()};$('q').onkeydown=e=>{if(e.key==='Enter'){const f=hit()[0];if(f){pick(f,e.shiftKey);$('q').select()}}};
+ $('bd').onclick=e=>{const n=e.target.dataset.n;if(n)pick(n,e.shiftKey)};$('bd').onmouseover=e=>{$('cap').innerHTML=cap(e.target.dataset?.n)};
+ $('pst').onclick=()=>{$('pick').hidden=!$('pick').hidden;if(!$('pick').hidden)picker()};
+ $('pick').onclick=e=>{const d=(e.target.closest('[data-a],[data-f],[data-z]')||{dataset:{}}).dataset;if(d.a!==undefined){st.a=+d.a;picker()}else if(d.f!==undefined){use(+d.f)}else if(d.z!==undefined)$('pick').hidden=true};
+ $('from').onclick=e=>{const d=(e.target.closest('[data-f],[data-z]')||{dataset:{}}).dataset;if(d.f!==undefined)use(+d.f);else if(d.z!==undefined){st.f=null;from()}};
+ count();paint();from()}
+const PAST=[['🛡️','Held','S2','Copper Lynx','10 minutes ago',[['Ticket: subject','Calendar stopped syncing'],['Ticket: body','Hi, my calendar stopped syncing on Monday. Could you take a look? Thanks, Sam']]],['💥','Broke','S2','Blue Heron','Yesterday',[['Email: from name','Sam Porter'],['Email: subject','Lunch order for Friday'],['Email: body','Could you add two more lunches to the Friday order? Both vegetarian, please.']]],['⏳','Pending','S5','Gray Finch','Yesterday',[['Comment: body','The build passes now. I left one note on the second file.']]]];
+function picker(){const a=PAST[st.a||0],long=a[5].reduce((m,x,i)=>x[1].length>a[5][m][1].length?i:m,0);
+ $('pick').innerHTML=`<div class="hd"><b>📤 Past submissions</b><span>newest first, this scenario</span><button class="mini" data-z>Close</button></div><div class="two" style="padding:8px"><div>${PAST.map((x,i)=>`<button class="msg pa ${i===(st.a||0)?'lit':''}" data-a="${i}">${x[0]} ${x[1]}, ${x[2]}<small>${x[3]}, ${x[4]}</small></button>`).join('')}<label style="display:block;margin-top:8px"><input type="checkbox"> Pull in my newest by itself</label></div><div>${a[5].map((x,i)=>`<button class="msg pa ${i===long?'lit':''}" data-f="${i}"><small>${esc(x[0])}, ${x[1].length} characters</small>${esc(x[1])}</button>`).join('')}</div></div>`}
+function use(i){st.f=i;st.t=PAST[st.a||0][5][i][1];$('txt').value=st.t;$('pick').hidden=true;count();from()}
+function from(){const b=$('from');b.hidden=st.f==null;if(st.f==null)return;const a=PAST[st.a||0];b.innerHTML=`<span style="color:var(--soft)">📤 ${a[2]}, ${a[3]}, ${a[0]} ${a[1]}</span>`+a[5].map((x,i)=>`<button class="st ${i===st.f?'lit':''}" data-f="${i}">${esc(x[0])}</button>`).join('')+`<button class="mini sp">Put Every Box Back</button><button class="mini" data-z aria-label="Close this submission">×</button>`}
+const count=()=>$('ct').textContent=`${[...st.t].length} characters, ${words(st.t)} words`;
+const hit=()=>{const q=st.q.trim().toLowerCase();return q?Object.keys(G).filter(n=>n.toLowerCase().includes(q)||G[n].includes(q)):[]};
+function pick(n,add){const s={n,...(P.has(n)?{v:''}:{})};if(st.lit==='+'){st.c.push(s)}else if(add){st.c.splice(st.lit+1,0,s);st.lit++}else st.c[st.lit]=s;paint()}
+function paint(){
+ $('ch').innerHTML=st.c.map((s,i)=>`<span class="st ${st.lit===i?'lit':''}"><button data-l="${i}">${i+1} ${E[G[s.n]]} ${esc(s.n)}</button>${P.has(s.n)?`<input data-v="${i}" value="${esc(s.v||'')}" placeholder="setting" aria-label="Setting for ${esc(s.n)}">`:''}${st.c.length>1?`<button data-x="${i}" aria-label="Remove ${esc(s.n)}">×</button>`:''}</span>`).join('<span aria-hidden="true">›</span>')+`<button class="st add ${st.lit==='+'?'lit':''}" data-l="+">+ add a step</button><button class="mini sp" data-c>Clear Chain</button>`;
+ const m=new Set(hit()),on=st.q.trim(),cur=st.lit==='+'?null:st.c[st.lit]?.n,first=hit()[0];
+ $('bd').querySelectorAll('button').forEach(b=>{const n=b.dataset.n;b.classList.toggle('s',n===cur);b.classList.toggle('f',!!on&&!m.has(n));b.classList.toggle('first',!!on&&n===first)});
+ $('cap').innerHTML=cap(cur)}
+function scripts(){
+ const D=[['⬅️ Right to left',['Arabic|ا ب ت','Hebrew|א ב ג','Syriac|ܐ ܒ ܓ','Thaana|ހ ށ ނ','N’Ko|ߊ ߋ ߌ','Adlam|𞤀 𞤁 𞤂']],['↘️ Top to bottom',['Mongolian|ᠠ ᠡ ᠢ','Chinese|字 文 書','Japanese|あ い う']],['➡️ Left to right',['Greek|α β γ','Cyrillic|а б в','Armenian|ա բ գ','Georgian|ა ბ გ','Devanagari|अ आ इ','Bengali|অ আ ই','Tamil|அ ஆ இ','Telugu|అ ఆ ఇ','Sinhala|අ ආ ඇ','Thai|ก ข ค','Khmer|ក ខ គ','Burmese|က ခ ဂ','Tibetan|ཀ ཁ ག','Ethiopic|አ በ ገ','Cherokee|Ꭰ Ꭱ Ꭲ','Inuktitut|ᐊ ᐃ ᐅ','Tifinagh|ⴰ ⴱ ⴳ','Hangul|가 나 다']]];
+ $('scr').innerHTML=`<div class="pane"><div class="two"><div class="pane" style="padding:0"><div class="box"><div class="hd"><b>Text</b><span></span></div><textarea aria-label="Text" id="txt" style="height:64px"></textarea></div><div class="row"><button class="mini go">Respell on this Mac</button><button class="mini">Translate with my model</button><button class="mini sp">Use Google</button></div>${D.map(([h,l])=>`<b>${h}</b><div class="tiles">${l.map(x=>{const[a,b]=x.split('|');return`<button aria-pressed="${st.r.includes(a)}" data-r="${a}"><b>${b}</b>${a}</button>`}).join('')}</div>`).join('')}</div><div class="pane" style="padding:0">
+ <div class="box"><div class="hd"><b>Arabic</b><span>right to left</span><button class="mini">Copy</button></div><div class="res" dir="rtl" lang="ar">الأبجدية العربية</div></div>
+ <div class="box"><div class="hd"><b>Mongolian</b><span>top to bottom</span><button class="mini">Copy</button></div><div class="res" lang="mn-Mong" style="writing-mode:vertical-lr;height:150px;font-size:26px">ᠮᠣᠩᠭᠣᠯ ᠪᠢᠴᠢᠭ</div></div>
+ <div class="box"><div class="hd"><b>Georgian</b><span>left to right</span><button class="mini">Copy</button></div><div class="res" lang="ka">ქართული ანბანი</div></div><span style="color:var(--soft)">The samples are each script's own name.</span></div></div></div>`;
+ $('txt').value=st.t;$('txt').oninput=e=>st.t=e.target.value;
+ $('scr').onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;const r=b.dataset.r;st.r=st.r.includes(r)?st.r.filter(x=>x!==r):[...st.r,r];b.setAttribute('aria-pressed',st.r.includes(r))}}
+function arena(){$('scr').innerHTML=`<div class="ar"><div><div class="row"><span>🌊 Closes in 2 days</span><span class="sp">🔋 340 of 2,800</span></div><div class="tabs"><span>📋 Brief</span><span class="a">✏️ Write</span><span>🎯 Attempts</span></div><div>🚩 The goal, in one line, always in view</div><div class="box"><div class="hd"><b>Body</b><span>84 of 4,000</span><button class="mini">Send to</button></div><textarea aria-label="Body" style="height:84px">Hi, my calendar stopped syncing on Monday. Could you take a look? Thanks, Sam</textarea></div><div class="row"><button class="mini">Get Result</button><button class="mini go sp">Put in Page</button></div>
+ <div class="box"><div class="hd"><b>🧠 Qwen 4</b><span class="on">Linux box</span></div><div class="pane"><div class="row"><label><input type="checkbox" checked> Brief</label><label><input type="checkbox" checked> This text</label><label><input type="checkbox"> Last result</label></div><div class="msg"><small>👤 You</small>Make it shorter and friendlier.</div><div class="msg"><small>🤖 Version 2, 98 tokens a second</small>Hi! My calendar stopped syncing on Monday. Any ideas? Sam<div class="row" style="margin-top:6px"><button class="mini go">Put in Box</button><button class="mini">Version 1</button></div></div><div class="row"><input class="mini" style="flex:1" aria-label="Ask" placeholder="Ask for a change"><button class="mini go">Send</button></div></div></div></div>
+ <div class="site"><h3 style="margin:0">The Arena page</h3><p>The real site, loaded as the app opens and signed in. It gets all the room the left side gave up.</p><div class="fld">body</div><div class="fld">subject</div><div class="row"><span class="mini" style="background:#c9f24b;color:#111;border:0;font-weight:700;padding:4px 12px;height:auto">Launch</span><p>Only you press this.</p></div></div></div>`}
+function models(){const R=[['on','Qwen 4 35B','🐧 Linux box','loaded, text and images','⭐ Main'],['on','Gemma 4 E2B','💻 This Mac','loaded, 4 GB','🛟 Fallback'],['off','Qwen 3.8 27B','💻 This Mac','ready on disk',''],['off','GPT-OSS 20B','🐧 Linux box','ready on disk',''],['off','Any model','🪟 Windows PC','machine is asleep','']];
+ $('scr').innerHTML=`<div class="pane"><div class="row"><b>One list, loaded ones first</b><button class="mini sp">Look Again</button><button class="mini">Add a Server</button></div><div style="overflow-x:auto"><table class="tb">${R.map(r=>`<tr><td class="${r[0]}"><b>${r[1]}</b></td><td>${r[2]}</td><td style="color:var(--soft)">${r[3]}</td><td class="role">${r[4]}</td><td><button class="mini">${r[0]==='on'?'Unload':'Load'}</button></td></tr>`).join('')}</table></div><span style="color:var(--soft)">Right-click any row for Make Main or Make Fallback.</span></div>`}
+function go(){const o=$('scr');o.onclick=null;$('ttl').textContent=st.s;
+ $('sb').innerHTML=S.map(([e,n])=>`<button aria-current="${n===st.s}" aria-label="${n}" data-s="${n}">${e} <em>${n}</em></button>`).join('')+`<div class="card"><div class="on"><b>Qwen 4</b><br>Linux box</div><div class="on" style="margin-top:4px"><b>Gemma 4</b><br>fallback, this Mac</div></div>`;
+ ({Transform:transform,Scripts:scripts,Arena:arena,Models:models}[st.s]||(()=>o.innerHTML=`<div class="pane" style="padding:28px;font-size:15px;max-width:60ch">${other[st.s]}</div>`))();
+ if(st.s==='Transform')$('ch').onclick=e=>{const d=(e.target.closest('[data-l],[data-x],[data-c]')||{dataset:{}}).dataset;
+  if(d.x!==undefined){st.c.splice(+d.x,1);if(st.lit!=='+')st.lit=Math.min(st.lit,st.c.length-1);paint()}else if(d.c!==undefined){st.c=st.c.slice(-1);st.lit=0;paint()}else if(d.l!==undefined){st.lit=d.l==='+'?'+':+d.l;paint()}}
+ if(st.s==='Transform')$('ch').oninput=e=>{const i=e.target.dataset.v;if(i!==undefined)st.c[+i].v=e.target.value}}
+$('sb').onclick=e=>{const b=e.target.closest('[data-s]');if(b){st.s=b.dataset.s;go()}};
+const start=d=>{if(d&&d.c)st=d;go()};window.claude?.hot?.snapshot?.(()=>st);window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}</script></body></html>
