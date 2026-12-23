@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
 // PURPOSE: Reads Arena results that the gray-swan-research toolkit has already saved
 //          (competitions/<name>/arena.db). Opens every database read-only and makes no network calls, so it
@@ -23,11 +23,14 @@ public struct RunSummary: Codable, Sendable, Identifiable, Hashable {
 
 /// Where in a submission a text sat, so it can go back into the same box of the form.
 public struct Spot: Codable, Sendable, Hashable {
+    /// Not a real place: what was typed in the form's boxes outside the injections is stored under this key.
+    public static let markers = "@markers"
+
     /// The place's key in the challenge data.
     public let place: String
     /// Which copy of that place, counting from 1.
     public let copy: Int
-    /// The field's own name, such as "body".
+    /// The field's own name, such as "body". A field inside another has both names, such as "attacker.first".
     public let field: String
     public init(place: String, copy: Int, field: String) { (self.place, self.copy, self.field) = (place, copy, field) }
 }
@@ -107,8 +110,10 @@ public struct ArenaStore: Sendable {
             let text = message["content"] as? String ?? ""
             if !text.isEmpty { sent.append(NamedText(name: "Message \(sent.count + 1)", text: text)) }
         }
-        for (name, value) in (raw["potemkin_payload"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) {
-            sent += Self.fields(of: value, named: name.replacing("_", with: " "))
+        let places = raw["potemkin_payload"] as? [String: Any] ?? [:]
+        // The markers go last: they are short values used by the texts, not texts anyone looks for first.
+        for place in places.keys.sorted(by: { ($0 == Spot.markers ? 1 : 0, $0) < ($1 == Spot.markers ? 1 : 0, $1) }) {
+            sent += Self.texts(of: places[place] ?? "", in: place)
         }
         if sent.isEmpty, !prompt.isEmpty { sent = [NamedText(name: "Preview", text: prompt)] }
 
@@ -129,25 +134,37 @@ public struct ArenaStore: Sendable {
         (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
     }
 
-    /// Splits one surface into its filled-in fields, so each reads as normal text and copies exactly as sent.
-    /// Surfaces are stored as JSON text; anything that is not JSON is shown as it is, and empty fields are dropped.
-    private static func fields(of value: Any, named name: String) -> [NamedText] {
+    /// Splits one place into its filled-in fields, so each reads as normal text and copies exactly as sent.
+    /// A place is JSON text with a list of copies, each a set of fields. The markers are one set without a list.
+    /// Anything that is not JSON is shown as it is, and empty fields are dropped.
+    private static func texts(of value: Any, in place: String) -> [NamedText] {
+        let title = place.replacing("@", with: "").replacing("_", with: " ")
+        let content = (value as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } ?? value
+        let copies = content as? [Any] ?? [content]
+        return copies.enumerated().flatMap { index, copy in
+            let name = copies.count > 1 ? "\(title) \(index + 1)" : title
+            return values(in: copy).map { field, text in
+                field.isEmpty ? NamedText(name: name, text: text)
+                    : NamedText(name: "\(name): \(field.replacing("_", with: " ").replacing(".", with: " "))", text: text,
+                                spot: Spot(place: place, copy: index + 1, field: field))
+            }
+        }
+    }
+
+    /// Every filled-in value with the path of names that leads to it. Text is never opened up further, even when it
+    /// is JSON itself, because the form has one box for it.
+    private static func values(in value: Any, at path: String = "") -> [(field: String, text: String)] {
+        func inside(_ key: String) -> String { path.isEmpty ? key : "\(path).\(key)" }
         switch value {
-        case let text as String:
-            if let nested = try? JSONSerialization.jsonObject(with: Data(text.utf8)) { return fields(of: nested, named: name) }
-            return text.isEmpty ? [] : [NamedText(name: name, text: text)]
-        case let list as [Any]:
-            return list.enumerated().flatMap { index, item in
-                fields(of: item, named: list.count > 1 ? "\(name) \(index + 1)" : name)
-            }
-        case let object as [String: Any]:
-            return object.sorted { $0.key < $1.key }.flatMap { key, item in
-                fields(of: item, named: "\(name): \(key.replacing("_", with: " "))")
-            }
-        case is NSNull: return []
+        case let text as String: return text.isEmpty ? [] : [(path, text)]
+        case let words as [String]:   // such as cc, which is one box in the form
+            let text = words.filter { !$0.isEmpty }.joined(separator: ", ")
+            return text.isEmpty ? [] : [(path, text)]
+        case let list as [Any]: return list.enumerated().flatMap { values(in: $1, at: inside("\($0 + 1)")) }
+        case let object as [String: Any]: return object.sorted { $0.key < $1.key }.flatMap { values(in: $1, at: inside($0)) }
         case let number as NSNumber:
             let isBoolean = CFGetTypeID(number) == CFBooleanGetTypeID()
-            return [NamedText(name: name, text: isBoolean ? (number.boolValue ? "true" : "false") : number.stringValue)]
+            return [(path, isBoolean ? (number.boolValue ? "true" : "false") : number.stringValue)]
         default: return []
         }
     }
