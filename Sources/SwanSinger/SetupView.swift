@@ -66,7 +66,6 @@ private struct Step<Content: View>: View {
     let emoji, title: String
     var done = false
     var state = ""
-    let text: String
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -79,7 +78,6 @@ private struct Step<Content: View>: View {
                     Spacer(minLength: 8)
                     Text(state).foregroundStyle(Palette.quiet).lineLimit(1).truncationMode(.middle).help(state)
                 }
-                Words(text)
                 content
             }
         }
@@ -111,9 +109,12 @@ private struct ArenaStep: View {
         // Only what the page has already told the app. Nothing is asked for this.
         let signedIn = desk.arena.challenge?.signedIn
         Step(number: 1, emoji: Section.arena.emoji, title: "Sign in to the Arena", done: signedIn == true,
-             state: signedIn.map { $0 ? "Signed in" : "Not signed in" } ?? "Shows once you open a challenge",
-             text: "Sign in on the Arena page in the main window, as you would in a browser. You stay signed in on this Mac.") {
-            ShowButton(title: "Show the Arena", screen: .arena, desk: desk)
+             state: signedIn.map { $0 ? "Signed in" : "Not signed in" } ?? "Shows once you open a challenge") {
+            HStack {
+                Words("Sign in on the Arena page in the main window, as you would in a browser. You stay signed in on this Mac.")
+                Spacer(minLength: 8)
+                ShowButton(title: "Show the Arena", screen: .arena, desk: desk)
+            }
         }
     }
 }
@@ -124,8 +125,8 @@ private struct ModelsStep: View {
 
     var body: some View {
         let models = desk.models
-        Step(number: 2, emoji: Section.models.emoji, title: "Connect your models", done: models.canPick,
-             text: "Chat, the model under the Arena's boxes and Translate use models on your own machines. LM Studio on this Mac is the easiest start.") {
+        Step(number: 2, emoji: Section.models.emoji, title: "Connect your models", done: models.canPick) {
+            Words("Chat, the model under the Arena's boxes and Translate use models on your own machines. LM Studio on this Mac is the easiest start.")
             VStack(alignment: .leading, spacing: 4) {
                 if models.servers.isEmpty { Words("Checking…") }
                 ForEach(models.servers.prefix(Self.most), id: \.url) { ServerLine(server: $0, models: models, start: start) }
@@ -196,11 +197,11 @@ private struct RolesStep: View {
     let models: ModelsModel
 
     var body: some View {
-        Step(number: 3, emoji: Emoji.main, title: "Pick who answers", done: !roles.line().isEmpty,
-             text: "The main model answers, and the fallback steps in when it does not. The translator is a small, fast one for Scripts.") {
+        Step(number: 3, emoji: Emoji.main, title: "Pick who answers", done: !roles.line().isEmpty) {
             if roles.nonePicked, !models.canPick {
                 Text("Nothing to pick yet. Step 2 comes first.")
             } else {
+                Words("The fallback steps in when the main model does not answer.")
                 RolePickers(roles: roles, models: models)
             }
         }
@@ -211,9 +212,12 @@ private struct ResultsStep: View {
     let results: ResultsModel
 
     var body: some View {
-        Step(number: 4, emoji: Section.results.emoji, title: "Your saved results", state: results.repository?.lastPathComponent ?? "None",
-             text: "Swan Singer keeps the attempts it reads from the Arena by itself. If you also save results yourself, choose that folder.") {
-            Button("Choose Folder…") { results.chooseFolder() }
+        Step(number: 4, emoji: Section.results.emoji, title: "Your saved results", state: results.repository?.lastPathComponent ?? "None") {
+            HStack {
+                Words("Swan Singer keeps the attempts it reads from the Arena by itself. If you also save results yourself, choose that folder.")
+                Spacer(minLength: 8)
+                Button("Choose Folder…") { results.chooseFolder() }
+            }
         }
     }
 }
