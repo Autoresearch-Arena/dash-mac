@@ -7,6 +7,7 @@ import Foundation
 
 public enum PastLayout {
     /// Every field once. A field that only repeats another one of the same copy, as html_body often does, is left out.
+    /// Its box still needs the text, so whatever goes back to the form goes to every spot in `twins`.
     public static func fields(_ detail: RunDetail) -> [NamedText] {
         var kept: [NamedText] = []
         for field in detail.sent where !kept.contains(where: { repeats($0, field) }) { kept.append(field) }

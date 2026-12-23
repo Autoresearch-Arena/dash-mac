@@ -45,6 +45,7 @@ public struct PastAttempts: Sendable {
     }
 
     /// Keeps attempts just read from the Arena page. A file that cannot be read is kept under another name first.
+    /// Writes the whole file, which takes about a second with thousands of attempts, so never call it on the main thread.
     public func remember(_ attempts: [Attempt], of challenge: String) throws {
         // Locked from reading to writing, so two calls at once cannot each write a file without the other's attempts.
         try Self.kept.withLock { kept in
