@@ -277,9 +277,9 @@ final class ChatModel {
         do {
             for try await part in roles.ask(history, first: model) {
                 switch part {
-                case .speaker(let who, let fallback):
+                case .speaker(let who, let reason):
                     loading = nil
-                    change { $0.speaker = who.name; $0.byFallback = fallback }
+                    change { $0.speaker = who.name; $0.byFallback = reason != nil; $0.passedOver = reason }
                 case .loading(let who): loading = who
                 case .piece(let text, let reasoning):
                     loading = nil

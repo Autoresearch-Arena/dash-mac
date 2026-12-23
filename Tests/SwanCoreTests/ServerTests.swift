@@ -142,6 +142,9 @@ import Testing
     #expect(refuses.asked.isEmpty)
     #expect(await collect(ask(refuses.local("Refuses"), good.local("Good"))) == ["ask Refuses", "fallback Good", "Good"])
     #expect(await collect(ask(off, good.local("Good"))) == ["ask Off", "fallback Good", "Good"])
+    var why = ""
+    for try await case .speaker(_, let reason?) in ask(off, good.local("Good")) { why = reason }
+    #expect(why.hasPrefix("Off (Off): "))
 
     let before = good.asked.count
     #expect(await collect(ask(breaks.local("Breaks"), good.local("Good")))
@@ -210,7 +213,7 @@ private func collect(_ answers: AsyncThrowingStream<Answer, Error>) async -> [St
     do {
         for try await answer in answers {
             switch answer {
-            case .speaker(let choice, let fallback): lines.append((fallback ? "fallback " : "ask ") + choice.name)
+            case .speaker(let choice, let reason): lines.append((reason.map { _ in "fallback " } ?? "ask ") + choice.name)
             case .loading: lines.append("loading")
             case .piece(let text, _): lines.append(text)
             case .speed(let speed): lines.append("speed \(speed)")

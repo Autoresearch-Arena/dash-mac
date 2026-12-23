@@ -180,8 +180,8 @@ final class ScriptsModel {
             var (written, credit, speaker) = ("", "", "")
             for try await part in roles.ask([ChatMessage(role: .user, text: Translator.request(text, to: language))], first: first) {
                 switch part {
-                case .speaker(let model, let fallback):
-                    (credit, speaker) = ("Translated by \(model.name) on \(model.source)\(fallback ? ", your fallback" : "")", model.id)
+                case .speaker(let model, let reason):
+                    (credit, speaker) = ("Translated by \(model.name) on \(model.source)\(reason == nil ? "" : ", stepping in")", model.id)
                     self.update(id) { $0.maker = "Asking \(model.name)" }
                 case .loading(let model): self.update(id) { $0.maker = "Loading \(model.name), which can take minutes" }
                 case .piece(let piece, _):

@@ -36,8 +36,8 @@ public enum Thinking: String, Codable, Sendable, CaseIterable { case automatic, 
 public enum Answer: Sendable {
     /// The model is only on disk and is being loaded first, which can take minutes.
     case loading(ModelChoice)
-    /// Who is being asked. Comes before anything else, and again if the fallback takes over.
-    case speaker(ModelChoice, fallback: Bool)
+    /// Who is being asked. Comes before anything else, and again if the fallback takes over, then with why the model before it did not answer.
+    case speaker(ModelChoice, steppingIn: String?)
     case piece(text: String, reasoning: String)
     /// Tokens a second, once the answer is complete.
     case speed(Double)
@@ -63,8 +63,8 @@ extension LocalModels {
                 do {
                     guard !line.isEmpty else { throw EngineError(message: "Pick a model under Models first.") }
                     var problems: [String] = []
-                    for (index, choice) in line.enumerated() {
-                        continuation.yield(.speaker(choice, fallback: index > 0))
+                    for choice in line {
+                        continuation.yield(.speaker(choice, steppingIn: problems.last))
                         var (first, count, speed) = (ContinuousClock.Instant?.none, 0, Double?.none)
                         do {
                             let ready = try await ready(choice) { continuation.yield(.loading(choice)) }

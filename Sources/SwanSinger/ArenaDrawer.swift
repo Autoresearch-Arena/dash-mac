@@ -105,9 +105,10 @@ struct DrawerView: View {
 
     var body: some View {
         let chat = model.drawerChat(in: desk.chat)
+        let asked = desk.roles.line().first ?? chat?.model
         VStack(spacing: 0) {
             DrawerEdge(height: $height, most: most)
-            PaneHeader(emoji: Section.models.emoji, title: "Model", detail: (desk.roles.main ?? chat?.model)?.name ?? "none picked yet") {
+            PaneHeader(emoji: Section.models.emoji, title: "Model", detail: asked?.name ?? "none picked yet") {
                 Button("Start Over") { model.startDrawerOver() }.disabled(chat == nil)
                     .help("Begin a new chat for this scenario. The old one stays under Chat.")
                 Button("Close", systemImage: "xmark") { model.drawer.open = false }.labelStyle(.iconOnly).help("Close the drawer")
@@ -116,7 +117,7 @@ struct DrawerView: View {
             DrawerAnswers(model: model, messages: chat?.messages ?? [], unanswered: unanswered(chat), running: chat != nil && desk.chat.busy == chat?.id)
                 .frame(maxHeight: .infinity)
             Palette.line.frame(height: 1)
-            DrawerQuestion(model: model, chatID: chat?.id, hasModel: (desk.roles.main ?? chat?.model) != nil)
+            DrawerQuestion(model: model, chatID: chat?.id, hasModel: asked != nil)
         }
         .background(Palette.ground)
         .frame(height: min(height, most))
@@ -161,11 +162,13 @@ struct DrawerAnswers: View {
     let messages: [ChatMessage]
     let unanswered: String?
     let running: Bool
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         let answers = messages.filter { $0.role == .assistant }
+        let waiting = desk.chat.loading.map { "Loading \($0.name) on \($0.source). A big model can take minutes." } ?? "Waiting for the first words…"
         if answers.isEmpty, unanswered == nil {
-            Text(running ? "Waiting for the first words…" : "Tick what the model should see, then ask. Answers can go straight into the box you were last in.")
+            Text(running ? waiting : "Tick what the model should see, then ask. Answers can go straight into the box you were last in.")
                 .font(.callout).foregroundStyle(Palette.quiet).multilineTextAlignment(.center)
                 .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -185,7 +188,7 @@ struct DrawerAnswers: View {
                         .font(.callout)
                     }
                     ForEach(answers.enumerated().reversed(), id: \.element.id) { index, answer in
-                        DrawerAnswer(model: model, answer: answer, number: index + 1, writing: running && index == answers.count - 1)
+                        DrawerAnswer(model: model, answer: answer, number: index + 1, waiting: running && index == answers.count - 1 ? waiting : nil)
                     }
                 }
                 .padding(8)
@@ -198,28 +201,30 @@ struct DrawerAnswer: View {
     let model: ArenaModel
     let answer: ChatMessage
     let number: Int
-    let writing: Bool
+    /// What it is waiting for while it is still being written. Nil once it is done.
+    let waiting: String?
 
     var body: some View {
         let box = model.lastBox
+        let writing = waiting != nil
         Card {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text("Version \(number)").fontWeight(.semibold)
-                    if answer.byFallback == true { Text(Emoji.fallback).help("Your fallback model answered") }
+                    if let why = answer.whyFallback { Text(Emoji.fallback).accessibilityLabel("The fallback answered").help(why) }
                     if let who = answer.speaker { Text(who).foregroundStyle(Palette.quiet).lineLimit(1).help(who) }
                     Spacer(minLength: 0)
                     if writing { ProgressView().controlSize(.mini) }
                 }
                 if answer.text.isEmpty {
-                    if answer.problem == nil { Text(writing ? "Thinking…" : "No answer came.").foregroundStyle(Palette.quiet) }
+                    if answer.problem == nil { Text(waiting.map { answer.reasoning.isEmpty ? $0 : "Thinking…" } ?? "No answer came.").foregroundStyle(Palette.quiet) }
                 } else {
                     Text(verbatim: answer.text).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let problem = answer.problem { Text(problem).foregroundStyle(Palette.problem) }
                 HStack(spacing: 6) {
-                    Button("Put in Box") { if let box { model.put(ArenaDrawer.forBox(answer.text), in: box) } }
+                    Button("Put in Box") { if let box { model.replace(ArenaDrawer.forBox(answer.text), in: box) } }
                         .disabled(box == nil || writing)
                         .help(box.map { "Replaces the draft for \(ArenaModel.name(of: $0))" } ?? "Click in a box above first")
                     Button("Copy") { Clipboard.copy(answer.text) }

@@ -213,6 +213,14 @@ struct MessageList: View {
     }
 }
 
+extension ChatMessage {
+    /// Nil when the fallback did not write this.
+    var whyFallback: String? {
+        guard byFallback == true else { return nil }
+        return ["The model you asked did not answer, so the fallback did.", passedOver].compactMap(\.self).joined(separator: "\n")
+    }
+}
+
 struct MessageRow: View {
     let message: ChatMessage
     /// The box this answer goes back to. Nil when its question came from none.
@@ -224,9 +232,8 @@ struct MessageRow: View {
             HStack(spacing: 8) {
                 NameLabel(emoji: mine ? Emoji.you : Emoji.answer, text: mine ? "You" : message.speaker ?? "Model").fontWeight(.semibold)
                 Group {
-                    if message.byFallback == true {
-                        Text("\(Emoji.fallback) the fallback answered").accessibilityLabel("The fallback answered")
-                            .help("The model you asked did not answer, so the fallback did.")
+                    if let why = message.whyFallback {
+                        Text("\(Emoji.fallback) the fallback answered").accessibilityLabel("The fallback answered").help(why)
                     }
                     if let speed = message.speed { Text("\(speed.formatted(.number.precision(.fractionLength(speed < 10 ? 1 : 0)))) tokens/s") }
                 }

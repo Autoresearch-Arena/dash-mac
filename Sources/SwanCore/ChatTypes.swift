@@ -50,6 +50,8 @@ public struct ChatMessage: Codable, Sendable, Hashable, Identifiable {
     public var speaker: String?
     /// True when that was the fallback, stepping in for the main model.
     public var byFallback: Bool?
+    /// Then also why the main model did not answer.
+    public var passedOver: String?
     /// How fast it came, in tokens a second.
     public var speed: Double?
 
