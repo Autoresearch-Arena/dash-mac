@@ -26,10 +26,17 @@ public struct Script: Sendable, Hashable, Identifiable {
     }
 }
 
-/// Only Cyrillic so far; the other scripts are still to be filled in.
+/// The seven scripts that have a letter table of our own so far.
 public enum Scripts {
     public static let all: [Script] = [
         Script(id: "Cyrl", name: "Cyrillic", sample: "Жд Юя", reading: .leftToRight, alphabets: ["Cyrillic"], respells: true),
+        Script(id: "Grek", name: "Greek", sample: "αβγδθ", reading: .leftToRight, alphabets: ["Greek"], respells: true),
+        Script(id: "Armn", name: "Armenian", sample: "Աբգդե", reading: .leftToRight, alphabets: ["Armenian"], respells: true),
+        Script(id: "Geor", name: "Georgian", sample: "აბგდე", reading: .leftToRight, respells: true),
+        Script(id: "Deva", name: "Devanagari", sample: "अकखगघ", reading: .leftToRight, alphabets: ["Devanagari"], respells: true),
+        Script(id: "Beng", name: "Bengali", sample: "অকশবল", reading: .leftToRight, alphabets: ["Bengali"], respells: true),
+        Script(id: "Mong", name: "Mongolian", sample: "ᠮᠣᠩᠭᠣᠯ", reading: .topToBottom, respells: true,
+               note: "Traditional Mongolian. Its columns run from left to right."),
     ]
     public static func script(_ id: String) -> Script? { all.first { $0.id == id } }
 

@@ -2,7 +2,7 @@
 // Date: 23-December-2026
 // PURPOSE: Our own letter tables: English letters written in another script's letters, one table per script, with no
 //          service and no help from macOS. Rough on purpose; it spells sounds, it does not translate. Used by
-//          Scripts.respell. Only Cyrillic (Russian) so far; add a script by adding one table to `all`.
+//          Scripts.respell. One table per file, LettersGreek.swift and so on; Cyrillic (Russian) is here as the model.
 // SRP/DRY check: Pass - the list of scripts is Scripts.swift; translating is Translator.swift.
 import Foundation
 
@@ -13,9 +13,12 @@ public struct LetterTable: Sendable {
     let letters: [String: String]
     /// The longest group of English letters in the table, so the reader knows how far ahead to look.
     let longest: Int
+    /// False for a script with no capitals. Georgian needs it: the Mac "capitalises" its everyday letters into a
+    /// second set that is only used for headlines.
+    let capitals: Bool
 
-    init(id: String, _ letters: [String: String]) {
-        (self.id, self.letters) = (id, letters)
+    init(id: String, capitals: Bool = true, _ letters: [String: String]) {
+        (self.id, self.letters, self.capitals) = (id, letters, capitals)
         longest = letters.keys.map(\.count).max() ?? 1
     }
 
@@ -41,7 +44,7 @@ public struct LetterTable: Sendable {
 
     /// "Sh" gives a capital, "SH" gives capitals throughout, "J" gives "Дж" and not "ДЖ".
     private func cased(_ letter: String, like piece: String) -> String {
-        guard let first = piece.first, first.isUppercase else { return letter }
+        guard capitals, let first = piece.first, first.isUppercase else { return letter }
         if piece.count > 1, piece == piece.uppercased() { return letter.uppercased() }
         return letter.prefix(1).uppercased() + letter.dropFirst()
     }
@@ -57,5 +60,6 @@ public enum LetterTables {
         "qu": "кв", "yu": "ю", "ya": "я", "yo": "ё", "oo": "у", "ee": "и",
     ])
 
-    public static let all: [String: LetterTable] = [cyrillic.id: cyrillic]
+    public static let all: [String: LetterTable] = Dictionary(uniqueKeysWithValues:
+        [cyrillic, greek, armenian, georgian, devanagari, bengali, mongolian].map { ($0.id, $0) })
 }
