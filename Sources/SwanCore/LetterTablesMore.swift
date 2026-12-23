@@ -4,13 +4,16 @@
 //          Six scripts the app had no spelling for (Cherokee, Canadian syllabics, Deseret, Shavian, Linear B and
 //          Old Persian cuneiform), and rough tables for six scripts macOS already respells (Cyrillic, Greek,
 //          Armenian, Georgian, Devanagari, Bengali), kept beside the macOS ones because the owner wants both.
-//          The rough ones carry a 2 after the script's code, such as "Cyrl2".
+//          The rough ones carry a 2 after the script's code, such as "Cyrl2". Ukrainian and Belarusian are the
+//          rough Cyrillic table with their own letters laid over it.
 // SRP/DRY check: Pass - the reader is LetterTables.replace; finding words and capitals is Scripts.swift.
 import Foundation
 
 extension LetterTables {
     /// Script code to its table. A syllable script lists every consonant with every vowel, so "ki" is one sign.
     static let more: [String: [String: String]] = [
+        "CyrlUk": cyrillicRough.merging(ukrainian) { $1 },
+        "CyrlBe": cyrillicRough.merging(belarusian) { $1 },
         "Cyrl2": cyrillicRough,
         "Grek2": greekRough,
         "Armn2": armenianRough,
@@ -23,6 +26,17 @@ extension LetterTables {
         "Cher": cherokeeLetters(),
         "Cans": canadianSyllabicsLetters(),
         "Linb": linearBSigns(),
+    ]
+
+    /// What Ukrainian does differently from the Russian table: its own i, the hard g beside the breathy one, and
+    /// the letters for "ye" and "yi". Laid over the Russian table.
+    private static let ukrainian = [
+        "i": "і", "y": "и", "h": "г", "g": "ґ", "ye": "є", "yi": "ї", "e": "е", "shch": "щ", "ee": "і",
+    ]
+
+    /// What Belarusian does differently: its own i, the short u for "w", a hard e, and no single letter for "shch".
+    private static let belarusian = [
+        "i": "і", "y": "ы", "w": "ў", "e": "э", "ye": "е", "h": "г", "shch": "шч", "ee": "і", "o": "о", "yo": "ё",
     ]
 
     /// Russian letters by sound. "c" is always hard and "y" is always short.
