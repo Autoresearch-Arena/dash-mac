@@ -123,7 +123,8 @@ final class Desk {
         if show { self.screen = screen }
     }
 
-    private static func origin(of field: NamedText, in past: PastInHand) -> Origin? {
+    /// Where a field of a past submission goes back to. Nil for typed messages, which have no box.
+    static func origin(of field: NamedText, in past: PastInHand) -> Origin? {
         field.spot.map { spot in
             Origin(challenge: past.challenge, scenario: past.summary.scenario, box: .spot(spot), name: field.name,
                    twins: PastLayout.twins(of: field, in: past.detail).filter { $0 != spot })
@@ -135,10 +136,8 @@ final class Desk {
     /// Where this screen's text came from. Nil when it was typed there.
     func origin(for screen: Section) -> Origin? { origins[screen] }
 
-    /// Returns a screen's text to the box it came from. It waits under Write; you put it in the page and launch.
-    func putBack(_ text: String, from screen: Section) {
-        if let origin = origins[screen] { hand([(origin, text)]) }
-    }
+    /// Returns a text to the box it came from. It waits under Write; you put it in the page and launch.
+    func putBack(_ text: String, to origin: Origin) { hand([(origin, text)]) }
 
     /// Some fields of a past submission, each with its new text, into boxes that are there already.
     func putBack(_ texts: [(field: NamedText, text: String)], of past: PastInHand) {
@@ -171,16 +170,22 @@ final class Desk {
     func forgetStuck() { stuck = nil }
 }
 
-/// Sends a screen's text to another screen, along with where it came from.
+/// Sends a text to another screen, along with where it came from.
 struct SendMenu: View {
     let text: String
     let screen: Section
+    private let origin: Origin??
     @Environment(Desk.self) private var desk
+
+    /// A text from the same box as the screen's own.
+    init(text: String, screen: Section) { (self.text, self.screen, origin) = (text, screen, nil) }
+    /// A text with a box of its own, as an older translation has. Nil when it came from none.
+    init(text: String, screen: Section, from origin: Origin?) { (self.text, self.screen, self.origin) = (text, screen, .some(origin)) }
 
     var body: some View {
         Menu("Send To") {
             ForEach(Desk.takers.filter { $0 != screen }) { target in
-                Button("\(target.emoji) \(target.rawValue)") { desk.send(text, to: target, from: desk.origin(for: screen)) }
+                Button("\(target.emoji) \(target.rawValue)") { desk.send(text, to: target, from: origin ?? desk.origin(for: screen)) }
             }
         }
         .fixedSize()
@@ -188,15 +193,19 @@ struct SendMenu: View {
     }
 }
 
-/// Shown only while the screen's text belongs to a box in the Arena.
+/// Shown only while the text belongs to a box in the Arena.
 struct PutBackButton: View {
     let text: String
     let screen: Section
+    private let origin: Origin??
     @Environment(Desk.self) private var desk
 
+    init(text: String, screen: Section) { (self.text, self.screen, origin) = (text, screen, nil) }
+    init(text: String, screen: Section, from origin: Origin?) { (self.text, self.screen, self.origin) = (text, screen, .some(origin)) }
+
     var body: some View {
-        if let origin = desk.origin(for: screen) {
-            Button("Put Back") { desk.putBack(text, from: screen) }
+        if let origin = origin ?? desk.origin(for: screen) {
+            Button("Put Back") { desk.putBack(text, to: origin) }
                 .buttonStyle(.borderedProminent)
                 .disabled(text.isEmpty)
                 .help("Put this back in \(origin.scenario), \(origin.name). It waits under Write until you put it in the page.")
