@@ -24,7 +24,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 1. Look and icon | nothing | Done, Claude Opus 5.6 High |
 | 2. Transform | 0 | Not started |
 | 3. Model servers | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
-| 4. Arena page helper | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
+| 4. Arena page helper | nothing | In progress: boxes and missing injections done; setting a new injection's menus next. Claude Opus 5.6 High, 23 Dec 2026 |
 | 5. Scripts and letter tables | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
 | 6. Past submissions, reading and layout | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
 | 7. Past submissions, list and Results screen | 0 | Not started |
