@@ -15,15 +15,21 @@ struct WriteView: View {
             WriteButtons(model: model)
             PastStrip(screen: .arena)
             Palette.line.frame(height: 1)
-            VStack(spacing: 0) {
-                if let form = model.form, model.pageMatches {
-                    FormBoxes(model: model, form: form)
-                } else {
-                    OtherScenario(model: model)
+            // The room is measured, so in a low window the drawer gives way before the boxes disappear.
+            GeometryReader { space in
+                VStack(spacing: 0) {
+                    Group {
+                        if let form = model.form, model.pageMatches {
+                            FormBoxes(model: model, form: form)
+                        } else {
+                            OtherScenario(model: model)
+                        }
+                    }
+                    .frame(maxHeight: .infinity)
+                    if model.drawer.open { DrawerView(model: model, most: max(space.size.height - 90, 150)) }
                 }
             }
-            .frame(minHeight: 60, maxHeight: .infinity)
-            if model.drawer.open { DrawerView(model: model).layoutPriority(1) }
+            .clipped()
             Palette.line.frame(height: 1)
             HStack {
                 Button(model.drawer.open ? "Hide Model" : "Ask a Model") { model.drawer.open.toggle() }

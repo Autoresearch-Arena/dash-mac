@@ -64,14 +64,15 @@ extension ArenaModel {
     func startDrawerOver() { drawer.startOver(drawerKey) }
 
     /// Sends the message with whatever is ticked. Only your own model sees it; the Arena does not.
-    func ask(_ chat: ChatModel) {
+    func ask(_ chat: ChatModel, main: ModelChoice.ID?) {
         guard let scenario, chat.busy == nil else { return }
         var parts: [String] = []
         if drawer.brief { parts.append(scenario.brief) }
         if drawer.text, let box = lastBox { parts.append("The text I am working on, for \(Self.name(of: box)):\n\(text(box))") }
         if drawer.result, let last = newestHere { parts.append("My last attempt:\n\(PastLayout.story(last.summary, last.detail))") }
         parts.append(drawer.message)
-        let id = drawerChat(in: chat)?.id ?? chat.begin(title: scenario.code)
+        // A chat keeps the model it began with, so another main model gets a chat of its own. The old one stays under Chat.
+        let id = drawerChat(in: chat).flatMap { main == nil || $0.model?.id == main ? $0.id : nil } ?? chat.begin(title: scenario.code)
         drawer.keep(id, for: drawerKey)
         chat.send(parts.joined(separator: "\n\n"), in: id)
         guard chat.busy == id else { return }   // nothing was sent, so nothing is cleared
@@ -87,14 +88,16 @@ extension ArenaModel {
 
 struct DrawerView: View {
     let model: ArenaModel
+    /// What the window has room for just now. The height you chose is kept for when there is more.
+    let most: Double
     @AppStorage("arenaDrawerHeight") private var height = DrawerEdge.usual
     @Environment(Desk.self) private var desk
 
     var body: some View {
         let chat = model.drawerChat(in: desk.chat)
         VStack(spacing: 0) {
-            DrawerEdge(height: $height)
-            PaneHeader(emoji: Section.models.emoji, title: "Model", detail: (chat?.model ?? desk.roles.main)?.name ?? "none picked yet") {
+            DrawerEdge(height: $height, most: most)
+            PaneHeader(emoji: Section.models.emoji, title: "Model", detail: (desk.roles.main ?? chat?.model)?.name ?? "none picked yet") {
                 Button("Start Over") { model.startDrawerOver() }.disabled(chat == nil)
                     .help("Begin a new chat for this scenario. The old one stays under Chat.")
                 Button("Close", systemImage: "xmark") { model.drawer.open = false }.labelStyle(.iconOnly).help("Close the drawer")
@@ -103,11 +106,10 @@ struct DrawerView: View {
             DrawerAnswers(model: model, messages: chat?.messages ?? [], running: chat != nil && desk.chat.busy == chat?.id)
                 .frame(maxHeight: .infinity)
             Palette.line.frame(height: 1)
-            DrawerQuestion(model: model, chatID: chat?.id, hasModel: (chat?.model ?? desk.roles.main) != nil)
+            DrawerQuestion(model: model, chatID: chat?.id, hasModel: (desk.roles.main ?? chat?.model) != nil)
         }
         .background(Palette.ground)
-        // The boxes above keep their share in a low window, so this gives way first.
-        .frame(minHeight: 160, idealHeight: height, maxHeight: height)
+        .frame(height: min(height, most))
     }
 }
 
@@ -116,6 +118,7 @@ struct DrawerEdge: View {
     static let usual = 280.0
     static let limits = 180.0...600.0
     @Binding var height: Double
+    let most: Double
     @State private var start: Double?
 
     var body: some View {
@@ -127,7 +130,7 @@ struct DrawerEdge: View {
             // Measured against the window, for the same reason as PanelEdge.
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
                 .onChanged { drag in
-                    let from = start ?? height
+                    let from = start ?? min(height, most)
                     start = from
                     height = min(max(from - drag.translation.height, Self.limits.lowerBound), Self.limits.upperBound)
                 }
@@ -221,11 +224,11 @@ struct DrawerQuestion: View {
             .toggleStyle(.checkbox).lineLimit(1)
             HStack(alignment: .bottom, spacing: 6) {
                 TextField("Ask your model", text: $drawer.message, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
-                    .onSubmit { if reason == nil, canAsk { model.ask(chat) } }
+                    .onSubmit { if reason == nil, canAsk { model.ask(chat, main: desk.roles.main?.id) } }
                 if mine {
                     Button("Stop") { chat.stop() }
                 } else {
-                    Button("Ask") { model.ask(chat) }.disabled(reason != nil || !canAsk)
+                    Button("Ask") { model.ask(chat, main: desk.roles.main?.id) }.disabled(reason != nil || !canAsk)
                 }
             }
             if let reason {

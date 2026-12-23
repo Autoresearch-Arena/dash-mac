@@ -45,8 +45,10 @@ final class ArenaModel {
     /// A box to scroll to under Write, once.
     var jump: FormField.ID?
     let drawer = ArenaDrawer()
-    /// True while a past attempt is being put back under Write.
-    @ObservationIgnored var placing = false
+    /// The past attempt being put back under Write right now, or waiting for its turn.
+    @ObservationIgnored var placing: PastInHand?
+    /// The past attempt that is not wholly back yet. Kept until it is, or until you close it.
+    var unfinished: Unfinished?
     /// An injection the page added whose menus are left to you, how many were missing then, and what was said about it.
     @ObservationIgnored var half: (scenario: String, left: Int, sentence: String)?
     private(set) var attempts: [Attempt] = []
@@ -323,8 +325,9 @@ final class ArenaModel {
     private func abandon() {
         turn += 1
         busy = false
-        if next != nil || placing { problem = "The page was loaded again before the attempt was back under Write. Press Use Again once more to carry on." }
-        (next, placing) = (nil, false)
+        if let placing { unfinished = Unfinished(past: placing, reason: "The page was loaded again before the attempt was back under Write. Press Use Again to carry on.",
+                                                 texts: placing.detail.sent) }
+        (next, placing) = (nil, nil)
     }
 }
 

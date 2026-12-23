@@ -24,10 +24,14 @@ struct ArenaView: View {
                     ArenaHeader(model: model)
                     Divider()
                 }
-                ProblemBar(text: model.problem)
-                if model.problem == nil, let note = model.note {
+                // One at a time, the most pressing first, so the boxes keep their room in a small window.
+                if let problem = model.problem {
+                    ProblemBar(text: problem).font(.callout)
+                } else if let unfinished = model.unfinished {
+                    UnfinishedBar(model: model, unfinished: unfinished).font(.callout)
+                } else if let note = model.note {
                     Label(note, systemImage: "info.circle").foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+                        .font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 6)
                 }
                 Group {
                     if model.challenge == nil {
@@ -72,6 +76,27 @@ struct ArenaView: View {
                 .keyboardShortcut("r").help("Read the challenge again")
             Toggle("Simple Page", systemImage: "sparkles.rectangle.stack", isOn: $model.simple).help("Hide the page's side panels")
             Toggle("Show Page", systemImage: "sidebar.right", isOn: $model.showPage).help("Show or hide the Arena page")
+        }
+    }
+}
+
+/// Says what kept a past attempt from being wholly back under Write, and carries on when you press.
+struct UnfinishedBar: View {
+    let model: ArenaModel
+    let unfinished: Unfinished
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ProblemBar(text: unfinished.reason)
+            HStack(spacing: 6) {
+                Button("Use Again") { model.carryOn(unfinished) }.disabled(model.busy).help("Carry on with what is left of this attempt")
+                if !unfinished.texts.isEmpty {
+                    Button("Copy Missing Text") { Clipboard.copy(unfinished.texts.map { "\($0.name):\n\($0.text)" }.joined(separator: "\n\n")) }
+                }
+                Spacer(minLength: 0)
+                Button("Close", systemImage: "xmark") { model.unfinished = nil }.labelStyle(.iconOnly)
+            }
+            .controlSize(.small).padding(.horizontal, 8).padding(.bottom, 8)
         }
     }
 }

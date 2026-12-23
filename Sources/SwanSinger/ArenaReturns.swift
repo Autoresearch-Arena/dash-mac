@@ -3,21 +3,38 @@
 // PURPOSE: Text that comes back to the Arena's Write tab: a whole past attempt with Use Again, or single texts with Put
 //          Back. Both only write drafts. Nothing goes into the page's boxes until you press Put in Page.
 // SRP/DRY check: Pass - which box a text belongs in, and which injections are missing, is SwanCore's ArenaForm.
+import Foundation
 import SwanCore
 
+/// A past attempt that could not be put back whole. The texts may have been changed on the way here, so they stay in reach.
+struct Unfinished {
+    let past: PastInHand
+    let reason: String
+    /// Those still without a box.
+    let texts: [NamedText]
+}
+
 extension ArenaModel {
-    /// Every field of a past submission, back into its box under Write. Pressing it again carries on where it stopped.
-    func take(_ past: PastInHand) {
+    /// Every field of a past submission, back into its box under Write.
+    func take(_ past: PastInHand) { take(past, past.detail.sent) }
+
+    /// Only what is left, so whatever you changed in the other boxes since then stays.
+    func carryOn(_ unfinished: Unfinished) { take(unfinished.past, unfinished.texts) }
+
+    private func take(_ past: PastInHand, _ texts: [NamedText]) {
         tab = .write
         showPage = true
+        (unfinished, placing) = (nil, past)
         run(waits: true) { [self] in
-            placing = true
-            defer { placing = false }
-            try await place(past)
+            placing = past
+            defer { placing = nil }
+            do { try await place(texts, of: past) } catch {
+                unfinished = Unfinished(past: past, reason: error.localizedDescription, texts: texts)
+            }
         }
     }
 
-    private func place(_ past: PastInHand) async throws {
+    private func place(_ texts: [NamedText], of past: PastInHand) async throws {
         guard let page, let challenge else { throw EngineError(message: "Open the challenge \(past.challenge) on the page first, then press Use Again.") }
         guard past.challenge == challenge.slug else {
             throw EngineError(message: "This attempt is from another challenge. Open \(past.challenge) on the page first, then press Use Again.")
@@ -35,7 +52,7 @@ extension ArenaModel {
         }
 
         let sent = past.detail.sent
-        let spots = sent.compactMap(\.spot)
+        let spots = texts.compactMap(\.spot)
         var trouble: String?
         do {
             var left = form.missing(for: spots, in: scenario)
@@ -69,17 +86,20 @@ extension ArenaModel {
             throw EngineError(message: "The page moved to another scenario. Press Use Again to carry on.")
         }
 
-        var homeless: [String] = []
-        for text in sent {
-            if let box = form.box(for: text, of: sent, in: scenario) { put(text.text, in: box) } else { homeless.append(text.name) }
+        var homeless: [NamedText] = []
+        for text in texts {
+            if let box = form.box(for: text, of: sent, in: scenario) { put(text.text, in: box) } else { homeless.append(text) }
         }
         jump = past.field.flatMap { form.box(for: $0, of: sent, in: scenario)?.id }
         if !homeless.isEmpty {
-            let list = homeless.formatted(.list(type: .and))
-            trouble = trouble.map { "\($0) Then press Use Again to fill in \(list)." } ?? "There is no box for \(list). You can copy that text from the attempt."
+            let list = homeless.map(\.name).formatted(.list(type: .and))
+            trouble = trouble.map { "\($0) Then press Use Again to fill in \(list)." } ?? "There is no box for \(list)."
         }
-        problem = trouble
-        if trouble == nil { note = "The attempt is back under Write. Change what you like, then press Put in Page." }
+        if let trouble {
+            unfinished = Unfinished(past: past, reason: trouble, texts: homeless)
+        } else {
+            note = "The attempt is back under Write. Change what you like, then press Put in Page."
+        }
     }
 
     /// The page can only be clicked while it is showing, and it may have been hidden until this very press.
