@@ -1,0 +1,135 @@
+// Author: Claude Opus 5.6 Max
+// Date: 23-December-2026
+// PURPOSE: The small pieces every screen is built from, so they all look alike: names with an emoji, pane headers,
+//          chips, cards, empty screens, the problem bar, and the text pane with its counts.
+// SRP/DRY check: Pass - looks only, no state; colours are Palette.swift.
+import SwiftUI
+
+/// An emoji and a name. The emoji has a fixed width, so names line up, and VoiceOver skips it.
+struct NameLabel: View {
+    let emoji: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(emoji).frame(width: 18).accessibilityHidden(true)
+            Text(text).lineLimit(1)
+        }
+    }
+}
+
+/// The bar on top of a pane: its name, a short detail such as a count, and its buttons on the right.
+struct PaneHeader<Buttons: View>: View {
+    var emoji = ""
+    let title: String
+    var detail = ""
+    @ViewBuilder let buttons: Buttons
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if emoji.isEmpty { Text(title).fontWeight(.semibold) } else { NameLabel(emoji: emoji, text: title).fontWeight(.semibold) }
+            Text(detail).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 4)
+            buttons
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 8)
+        .frame(height: 28)
+    }
+}
+
+struct Chip: View {
+    var emoji = ""
+    let text: String
+    /// The one the next click works on.
+    var lit = false
+
+    var body: some View {
+        Group { if emoji.isEmpty { Text(text).lineLimit(1) } else { NameLabel(emoji: emoji, text: text) } }
+            .font(.system(size: 11))
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(Palette.chip, in: .rect(cornerRadius: 5))
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(lit ? Palette.lit : .clear, lineWidth: 1.5) }
+    }
+}
+
+struct Card<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.panel, in: .rect(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line) }
+    }
+}
+
+/// What a screen or pane shows when there is nothing in it yet.
+struct EmptyPane: View {
+    let emoji: String
+    let title: String
+    var text = ""
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(emoji).font(.system(size: 40)).accessibilityHidden(true)
+            Text(title).font(.headline)
+            Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// What went wrong, in one place and one colour. Takes no room when there is nothing to say.
+struct ProblemBar: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Label(text, systemImage: "exclamationmark.triangle")
+                .foregroundStyle(Palette.problem).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+        }
+    }
+}
+
+/// A titled box with its buttons on top and character, byte and word counts underneath.
+struct TextPane<Actions: View, Content: View>: View {
+    let title: String
+    let text: String
+    @ViewBuilder let actions: Actions
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                actions
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            Divider()
+            content
+            Divider()
+            TextCounts(text: text)
+        }
+        .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 8))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
+    }
+}
+
+struct TextCounts: View {
+    let text: String
+
+    var body: some View {
+        // Characters are code points, as on the website, so invisible ones are counted too.
+        Text("\(text.unicodeScalars.count) characters   \(text.utf8.count) bytes   \(text.split(whereSeparator: \.isWhitespace).count) words")
+            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+    }
+}

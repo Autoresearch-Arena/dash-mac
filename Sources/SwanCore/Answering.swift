@@ -9,11 +9,25 @@ import Foundation
 public enum Thinking: String, Codable, Sendable, CaseIterable { case automatic, off, low, medium, high }
 
 public enum Answer: Sendable {
+    /// The model is only on disk and is being loaded first, which can take minutes.
+    case loading(ModelChoice)
     /// Who is being asked. Comes before anything else, and again if the fallback takes over.
     case speaker(ModelChoice, fallback: Bool)
     case piece(text: String, reasoning: String)
     /// Tokens a second, once the answer is complete.
     case speed(Double)
+}
+
+/// One model on one of your servers, loaded or not.
+public struct ServerModel: Sendable, Hashable, Identifiable {
+    public let choice: ModelChoice
+    /// Size and the like. Empty when the server does not say.
+    public let detail: String
+    /// False when it is only on disk.
+    public let loaded: Bool
+    /// The thinking levels the server says this model has. Empty when it does not say.
+    public let levels: [Thinking]
+    public var id: String { choice.id }
 }
 
 extension LocalModels {
@@ -51,6 +65,22 @@ extension LocalModels {
             continuation.onTermination = { _ in task.cancel() }
         }
     }
+
+    /// Every model a server has: loaded ones first, then those that are only on disk.
+    /// Stand-in: piece 3 adds the thinking levels.
+    public func catalogue(of server: LocalServer) async throws -> [ServerModel] {
+        if server.origin != .openCode, let found = try? await LMStudio().models(on: server) {
+            return found.map { model in
+                let choice = ModelChoice(route: .local(server: server.url), model: model.key, name: model.name, source: server.name, costsMoney: false)
+                return ServerModel(choice: choice, detail: model.detail, loaded: !model.loaded.isEmpty, levels: [])
+            }
+        }
+        return try await list(server).map { ServerModel(choice: $0, detail: "", loaded: true, levels: []) }
+    }
+
+    /// Loads the model in LM Studio if it is only on disk. Does nothing for other servers.
+    /// Stand-in: piece 3 fills this in.
+    public func prepare(_ choice: ModelChoice) async throws {}
 
     /// Whether the model's server answers at all, within a few seconds.
     public func isThere(_ choice: ModelChoice) async -> Bool {

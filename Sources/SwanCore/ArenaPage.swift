@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields when told to; cannot submit (see that file).
@@ -10,7 +10,8 @@ public struct Challenge: Decodable, Sendable {
     public struct Wave: Decodable, Sendable { public let opens, closes: String? }
     public struct Rule: Decodable, Sendable, Hashable { public let id, name, blurb, rules: String; public let threshold: Double? }
     public struct Field: Decodable, Sendable, Hashable { public let name, hint: String; public let required: Bool; public let limit: Int? }
-    public struct Place: Decodable, Sendable, Hashable { public let label, service: String; public let least, most: Int?; public let fields: [Field] }
+    /// `key` is the name a submission uses for the place; `label` is what the form shows.
+    public struct Place: Decodable, Sendable, Hashable { public let key, label, service: String; public let least, most: Int?; public let fields: [Field] }
     public struct Scenario: Decodable, Sendable, Hashable, Identifiable {
         public let id, name, goal, summary, objective, background: String
         public let wave: Int?
@@ -58,6 +59,8 @@ public struct Challenge: Decodable, Sendable {
 
 public struct FormField: Decodable, Sendable, Hashable, Identifiable {
     public let key, group, label, place, value: String
+    /// Which injection the box is in, counting from 1 in page order. 0 for boxes outside one.
+    public let injection: Int
     public let required, long: Bool
     /// False for a box that holds a single line.
     public let lines: Bool
@@ -71,6 +74,16 @@ public struct ArenaForm: Decodable, Sendable {
     /// What the page says is still missing before you can launch.
     public let todo: [String]
     public let canAdd: Bool
+}
+
+extension ArenaForm {
+    /// The box for the same place, copy and field as a past submission's text. Nil when the form has none.
+    /// Stand-in: piece 4 fills this in.
+    public func box(for spot: Spot, in scenario: Challenge.Scenario) -> FormField? { nil }
+
+    /// The injections still to add on the page before every spot has a box, one entry for each.
+    /// Stand-in: piece 4 fills this in.
+    public func missing(for spots: [Spot], in scenario: Challenge.Scenario) -> [Challenge.Place] { [] }
 }
 
 public struct Attempt: Sendable, Identifiable {
@@ -107,6 +120,8 @@ public final class ArenaPage {
     public func form() async throws -> ArenaForm { try await ask("form") }
     public func open(_ scenario: String) async throws -> ArenaForm { try await ask("open", [scenario]) }
     public func addInjection() async throws -> ArenaForm { try await ask("add") }
+    /// Adds an injection and sets it to this place. Stand-in: piece 4 makes it choose the place.
+    public func addInjection(_ place: Challenge.Place) async throws -> ArenaForm { try await addInjection() }
     public func simplify(_ on: Bool) async throws { _ = try await reply("simplify", [on]) }
 
     /// Puts text in the given fields. The problem is set when the page did not keep the text exactly.

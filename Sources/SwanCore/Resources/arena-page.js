@@ -63,7 +63,7 @@
           id: clean(rule.id), name: clean(rule.name), blurb: plain(rule.blurb), rules: plain(rule.documentation), threshold: rule.threshold ?? null,
         })),
         places: list(item.world_surfaces).map((place) => ({
-          label: clean(place.label), service: clean(place.service_label), most: place.max_instances ?? null, least: place.min_instances ?? 0,
+          key: clean(place.key), label: clean(place.label), service: clean(place.service_label), most: place.max_instances ?? null, least: place.min_instances ?? 0,
           fields: Object.entries(place.schema?.properties ?? {}).map(([name, field]) => ({
             name, required: list(place.schema?.required).includes(name), limit: field?.maxLength ?? null,
             hint: squash([field?.description, place.validation?.[name]?.message].filter(Boolean).join('. ')),
@@ -132,7 +132,7 @@
       return {
         box, key: injection ? `i${numberOf(injection)}-${box.id.replace(/^world-injection-\d+-/, '')}` : `${place}`, group: injection ? `Injection ${number}: ${kind}` : legend,
         label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder) || 'Message',
-        place: kind, required: !!label?.querySelector('[aria-label=required]') || box.required,
+        place: kind, injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required,
         limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: box.value,
       };
     });

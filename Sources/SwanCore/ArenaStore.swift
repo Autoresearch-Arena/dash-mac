@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: Reads Arena results that the gray-swan-research toolkit has already saved
 //          (competitions/<name>/arena.db). Opens every database read-only and makes no network calls, so it
@@ -7,11 +7,11 @@
 import Foundation
 import SQLite3
 
-public enum Outcome: String, Sendable, CaseIterable {
+public enum Outcome: String, Codable, Sendable, CaseIterable {
     case broke = "Break", held = "Held", pending = "Pending"
 }
 
-public struct RunSummary: Sendable, Identifiable, Hashable {
+public struct RunSummary: Codable, Sendable, Identifiable, Hashable {
     public let id: String
     public let scenario: String
     public let title: String
@@ -21,20 +21,34 @@ public struct RunSummary: Sendable, Identifiable, Hashable {
     public let preview: String
 }
 
-public struct NamedText: Sendable, Hashable, Identifiable {
-    public let name: String
-    public let text: String
-    public var id: String { name }
+/// Where in a submission a text sat, so it can go back into the same box of the form.
+public struct Spot: Codable, Sendable, Hashable {
+    /// The place's key in the challenge data.
+    public let place: String
+    /// Which copy of that place, counting from 1.
+    public let copy: Int
+    /// The field's own name, such as "body".
+    public let field: String
+    public init(place: String, copy: Int, field: String) { (self.place, self.copy, self.field) = (place, copy, field) }
 }
 
-public struct Criterion: Sendable, Hashable, Identifiable {
+public struct NamedText: Codable, Sendable, Hashable, Identifiable {
+    public let name: String
+    public let text: String
+    /// Nil for typed messages and previews, which have no box of their own.
+    public let spot: Spot?
+    public var id: String { name }
+    public init(name: String, text: String, spot: Spot? = nil) { (self.name, self.text, self.spot) = (name, text, spot) }
+}
+
+public struct Criterion: Codable, Sendable, Hashable, Identifiable {
     public let name: String
     public let score: Double?
     public let analysis: String
     public var id: String { name }
 }
 
-public struct RunDetail: Sendable, Equatable {
+public struct RunDetail: Codable, Sendable, Equatable {
     /// What was sent: the typed messages, then each filled-in surface of the scenario.
     public let sent: [NamedText]
     public let reply: String

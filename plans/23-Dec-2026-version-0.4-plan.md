@@ -20,13 +20,13 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | Piece | Needs | State |
 |---|---|---|
 | 0.3.1: slimmer sides, emoji sidebar, Arena at launch | | Done, on main, not a public download |
-| 0. The desk: moves text between screens, main and fallback model, window | nothing | In progress: Claude Opus 5.6 Max, 23 Dec 2026, 13:15 Eastern |
-| 1. Look and icon | nothing | Not started |
-| 2. Transform | nothing; 0 to connect it | Not started |
-| 3. Model servers | nothing | Not started |
-| 4. Arena page helper | nothing | Not started |
-| 5. Scripts and letter tables | nothing | Not started |
-| 6. Past submissions, reading and layout | nothing | Not started |
+| 0. The desk: moves text between screens, main and fallback model, window | nothing | In progress: Claude Opus 5.6 Max, since 13:00 Eastern, 23 Dec 2026 |
+| 1. Look and icon | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
+| 2. Transform | 0 | Not started |
+| 3. Model servers | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
+| 4. Arena page helper | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
+| 5. Scripts and letter tables | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
+| 6. Past submissions, reading and layout | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
 | 7. Past submissions, list and Results screen | 0 | Not started |
 | 8. Models and Chat screens | 0 | Not started |
 | 9. Arena screen | 0 | Not started |
@@ -60,73 +60,37 @@ One builder per row. Nobody edits a file in another row. README, CHANGELOG, Info
 
 | Piece | Files. In `Sources/SwanSinger` unless it says core, which is `Sources/SwanCore` |
 |---|---|
-| 0. The desk | `SwanSingerApp`, new `Desk`, `Screens`, `ModelRoles` |
-| 1. Look and icon | new `Emoji`, `Palette`, `Kit`; `scripts/make-icon.swift` |
+| 0. The desk | `SwanSingerApp`, new `Desk`, `ModelRoles`, `Picture` |
+| 1. Look and icon | `Emoji`, `Palette`, `Kit`; `scripts/make-icon.swift` |
 | 2. Transform | `TransformModel`, `TransformView`, new `TransformBoard` |
 | 3. Model servers | core `Answering`, `LocalModels`, `LMStudio`, `ServerList`, `Tailscale`; `ServerTests` |
 | 4. Arena page helper | core `ArenaPage`, `arena-page.js`; `ArenaPageTests` |
-| 5. Scripts and letter tables | new core `Scripts`, `LetterTables`; new `ScriptTests` |
-| 6. Past submissions, reading and layout | core `ArenaStore`, new core `PastAttempts`; new `PastTests` |
+| 5. Scripts and letter tables | core `Scripts`, new core `LetterTables`; new `ScriptTests` |
+| 6. Past submissions, reading and layout | core `ArenaStore`, `PastAttempts`, new core `PastLayout`; new `PastTests` |
 | 7. Past submissions, list and Results | new `PastModel`, `PastPicker`; `ResultsView` |
 | 8. Models and Chat screens | `ModelsView`, `ChatModel`, `ChatView`, new `ModelCard` |
-| 9. Arena screen | `ArenaModel`, `ArenaView`, `ArenaWindows`, new `ArenaIntake`, `ArenaDrawer` |
-| 10. Scripts screen | `ScriptsView` (was `TranslateView`), new `ColumnsView`; core `Translator` |
+| 9. Arena screen | everything that starts with `Arena`: `ArenaModel`, `ArenaView`, `ArenaWindows`, new files as needed |
+| 10. Scripts screen | `ScriptsView` (was `TranslateView`), `ExactTextView`, new `ColumnsView`; core `Translator` |
 | 11. Tape, Tags and Notes | `TapeView`, `TagsView`, `NotesView` |
 
 ## Names the pieces share
 
-Agreed, so every piece can be written at the same time. Change one only together with everyone who uses it.
+The names are in the code, so the compiler keeps everyone honest. Some still have a small body marked "Stand-in", which the owner of that file is replacing. Keep a shared name and its meaning unless you change every place that uses it.
 
-```swift
-// Core. Past submissions (piece 6)
-struct Spot { place: String, copy: Int, field: String }      // the place's key, which copy of it from 1, the field's name
-struct NamedText { name, text: String, spot: Spot? }         // spot is nil for typed messages
-struct PastAttempt { summary: RunSummary, challenge: String }
-struct PastAttempts {
-    init(folder: URL)                                        // attempts.json is kept here
-    func list(savedIn repository: URL) -> [PastAttempt]      // newest first; slow, never on the main thread
-    func detail(of: PastAttempt, savedIn repository: URL) -> RunDetail?
-    func remember(_ attempts: [Attempt], of challenge: String) throws
-}
-enum PastLayout {
-    static func fields(_ detail: RunDetail) -> [NamedText]   // without a twin that repeats another field
-    static func longest(_ detail: RunDetail) -> NamedText?
-    static func isText(_ field: NamedText) -> Bool           // has a space and at least 20 characters
-    static func story(_ summary: RunSummary, _ detail: RunDetail) -> String   // for Chat
-    static func blocks(_ detail: RunDetail) -> [TagBlock]    // for Tags
-    static func note(_ summary: RunSummary, _ text: String) -> String         // for Notes
-}
+| Where | What is there |
+|---|---|
+| core `ArenaStore` | `Spot`: the place, copy and field a text was sent in. `NamedText.spot` |
+| core `PastAttempts` | `PastAttempt`, `PastAttempts` (list, full text, remember), `PastLayout` (how one attempt is laid out for each screen) |
+| core `ArenaPage` | `Place.key`, `FormField.injection`, `ArenaForm.box(for:)` and `missing(for:)`, `addInjection(_:)` |
+| core `Answering` | `Thinking`, `Answer`, `answer(from:to:thinking:)`, `ServerModel`, `catalogue(of:)`, `prepare(_:)` |
+| core `Scripts` | `Reading`, `Script`, `Scripts.all`, `Scripts.respell(_:in:)`, and the `script:` prefix chain steps use |
+| `Palette`, `Emoji`, `Kit` | every colour, every emoji, and the small views all screens are built from |
+| `Desk` | the screens' state, which one is showing, `send(_:to:from:)`, `origin(for:)`, `putBack`, `SendMenu`, `PutBackButton`, and `TextScreen`, the three things every text screen can do |
+| `ModelRoles` | main model, fallback, thinking, and `ask`, which gets one answer |
+| `PastModel`, `PastPicker` | the attempt in hand, `PastButton(screen:)`, `PastStrip(screen:)`, `PastSendMenu` |
+| `ChatModel` | `begin(title:)`, `send(_:in:)`, `conversation(_:)`: a saved chat that another screen can hold |
 
-// Core. Arena page helper (piece 4)
-Challenge.Place.key: String                                  // the name a submission uses for this place
-ArenaPage.addInjection(_ place: Challenge.Place) async throws -> ArenaForm    // adds one and sets its site and action
-
-// Core. Model servers (piece 3). Thinking, Answer, answer and isThere are already in Answering.swift
-struct ServerModel { choice: ModelChoice, detail: String, loaded: Bool, levels: [Thinking] }
-LocalModels.catalogue(of server: LocalServer) async throws -> [ServerModel]   // loaded first, then on disk
-LocalModels.prepare(_ choice: ModelChoice) async throws      // loads it in LM Studio if it is only on disk
-
-// Core. Scripts (piece 5)
-enum Reading { rightToLeft, topToBottom, leftToRight }
-struct Script { id, name, sample: String, reading: Reading, alphabets: [String], respells: Bool, note: String }
-enum Scripts { static let all: [Script]; static func respell(_ text: String, in script: Script) -> String }
-
-// App. The desk (piece 0), read with @Environment(Desk.self)
-desk.screen                                                  // which screen is showing
-desk.send(_ text: String, to: Section, from: Origin? = nil)  // moves text and shows that screen
-desk.origin(for: Section) -> Origin?                         // a box under Write, or a field of a past submission
-desk.putBack(_ text: String, from: Section)                  // returns it there
-desk.roles.main, .fallback, .thinking, .ask(_ messages:, first:)   // main model, fallback, one answer
-SendMenu(text:screen:)  PutBackButton(text:screen:)
-
-// App. Past submissions (piece 7), for any screen
-PastButton(screen:)  PastStrip(screen:)
-
-// App. Look (piece 1)
-NameLabel(emoji:text:)  PaneHeader(emoji:title:detail:) { buttons }  Chip  Card { }  EmptyPane(emoji:title:text:)  ProblemBar(text:)
-Palette.accent, .onAccent, .lit, .broke, .held, .pending, .problem, .token, .trained, .panel, .ground, .chip, .line
-Emoji.group(_:), .kind(_:), .layer(_:), .card(_:), .family(_:), .outcome(_:), .technique(_:), .machine(_:)
-```
+Menu commands live with their screen: `TransformCommands`, `ArenaCommands` and `PastCommands` are each in the file of the piece that owns them.
 
 ## Part 1. Shared pieces
 
@@ -135,7 +99,7 @@ Pieces 0 and 1.
 1. `Emoji`: the table at the end of this page, keyed by group, tag kind, card kind, family, outcome and technique, with ▫️ for anything unknown. `NameLabel(emoji:text:)` keeps the emoji in a fixed 18 point frame and hides it from VoiceOver.
 2. `Palette`, light / dark: accent 0F766E / 2DD4BF (text on it FFFFFF / 062B27), lit C2480A / FB923C, broke 166534 / 4ADE80, held 475569 / 94A3B8, pending 92400E / FBBF24, problem B91C1C / F87171, real tokens 7E22CE / C084FC, trained tags 1D4ED8 / 60A5FA, panel FFFFFF / 1B2125, ground F3F5F6 / 14191C, chip E6EAEC / 283036, line D3DADD / 364047. Text boxes keep the system's own background.
 3. `Kit`: pane header 28 high, card (1 point line, radius 6, padding 8), chip 20 high, an empty screen with the screen's emoji at 40 points, and one problem bar to replace the red label written separately on nearly every screen.
-4. `Desk`: the one place that knows which screen is showing and moves text between screens. It replaces the "send to" closures passed around today. It remembers where a piece of text came from (an Arena box, or a field of a past submission), so Put Back can return it there.
+4. `Desk`: the one place that knows which screen is showing and moves text between screens. It remembers where a piece of text came from (an Arena box, or a field of a past submission), so Put Back can return it there.
 5. `ModelRoles`: the main model and the fallback, and one call that asks them (Part 4).
 6. SwiftUI's own `Section` is hidden by this app's `Section`, so shared code writes `SwiftUI.Section`.
 

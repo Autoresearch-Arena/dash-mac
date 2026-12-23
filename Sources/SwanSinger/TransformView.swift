@@ -151,44 +151,6 @@ struct OutputPane: View {
     }
 }
 
-/// A titled box with its buttons on top and character, byte and word counts underneath.
-struct TextPane<Actions: View, Content: View>: View {
-    let title: String
-    let text: String
-    @ViewBuilder let actions: Actions
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                actions
-            }
-            .controlSize(.small)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            Divider()
-            content
-            Divider()
-            TextCounts(text: text)
-        }
-        .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 8))
-        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
-    }
-}
-
-struct TextCounts: View {
-    let text: String
-
-    var body: some View {
-        // Characters are code points, as on the website, so invisible ones are counted too.
-        Text("\(text.unicodeScalars.count) characters   \(text.utf8.count) bytes   \(text.split(whereSeparator: \.isWhitespace).count) words")
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-    }
-}
-
 struct TransformPicker: View {
     let model: TransformModel
     private let columns = [GridItem(.adaptive(minimum: 120), spacing: 6)]

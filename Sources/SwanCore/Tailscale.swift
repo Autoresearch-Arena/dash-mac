@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: Lists the machines on your Tailscale network and looks for model servers on one of them. Asks the
 //          Tailscale program already on this Mac; no Tailscale account or key is needed here.
@@ -10,6 +10,8 @@ public struct TailscaleDevice: Sendable, Hashable, Identifiable {
     public let online: Bool
     /// Yours, or a tagged machine of your network. False for a machine someone else shared with you.
     public let own: Bool
+    /// Tagged machines belong to a network, not a person. A company can have hundreds, so they are only looked at when asked.
+    public let tagged: Bool
     /// Phones and TVs do not run model servers.
     public var canServe: Bool { online && !["iOS", "android", "tvOS"].contains(system) }
 }
@@ -54,7 +56,8 @@ public struct Tailscale: Sendable {
             // The first part of the network name is what Tailscale's own app shows; the host name can be "localhost".
             let name = device.DNSName?.split(separator: ".").first.map(String.init) ?? device.HostName
             return TailscaleDevice(id: device.ID, name: name, address: address, system: device.OS ?? "", online: device.Online ?? false,
-                                   own: device.UserID == status.Self?.UserID || device.Tags?.isEmpty == false)
+                                   own: device.UserID == status.Self?.UserID || device.Tags?.isEmpty == false,
+                                   tagged: device.Tags?.isEmpty == false)
         }
         .sorted { ($0.online ? 0 : 1, $0.name) < ($1.online ? 0 : 1, $1.name) }
     }
