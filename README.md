@@ -11,13 +11,14 @@ A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.
 
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
 2. 🪄 **Transform**: 185 ciphers, codes and text styles on one board, with the chain always in view.
-3. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
-4. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
-5. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
-6. 💬 **Chat**: talks to models on your own machines, or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
-7. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
-8. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
-9. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
+3. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
+4. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
+5. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
+6. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
+7. 💬 **Chat**: talks to models on your own machines, or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
+8. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
+9. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
+10. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
 
 📤 On every one of those text screens, **Past** brings in something you sent before, so you can change it and use it again.
 
@@ -40,7 +41,7 @@ scripts/build-app.sh --install
 
 ## Set it up
 
-The app comes with nobody's settings in it. The first time you open it, a small Settings window goes through four short steps. All of them are optional, and Transform, Tape, Tags, Notes and most of Scripts work without any. Open it again with Command-comma, or with Set Up Swan Singer in the Help menu.
+The app comes with nobody's settings in it. The first time you open it, a small Settings window goes through four short steps. All of them are optional, and Transform, Mix, Tape, Tags, Notes and most of Scripts work without any. Open it again with Command-comma, or with Set Up Swan Singer in the Help menu.
 
 1. 🦢 **Sign in to the Arena.** Press Show the Arena and sign in on the page, as you would in a browser. You stay signed in on this Mac. The step gets its check mark once you open a challenge.
 2. 🧠 **Connect your models.** The easiest start is LM Studio on this Mac: Get LM Studio takes you to its site, and Start Server switches it on. If you have Tailscale, your own machines on it are looked at by themselves. Add Another Machine takes you to the Models screen, where you can type an address.
@@ -82,6 +83,19 @@ Everything you choose is kept in a settings file in your own user folder, never 
 3. Names that would do nothing to your text go faint; they do not move or disappear. Command-L goes to the box that filters them.
 4. The scripts are the last group, so they chain like everything else.
 5. The names are small so that all of them fit. Large windows get larger names by themselves, and View > Transform Names lets you choose.
+
+## Mix
+
+1. Type or paste your message on the left. The mixed text follows on the right as you type.
+2. Click a word to light it. Drag over several, or Command-drag for words that are apart. Then click a name below, and those words get it. Shift-click a name to add it after what they have, as a second step.
+3. The Rest is every word you did not set yourself. Light it and click the names you want in the mix. The slider sets how many of those words change, and the names take turns.
+4. Raising the slider only adds words, and typing does not deal them out again. Shuffle picks others.
+5. The slider leaves web and mail addresses, `{{markers}}` and HTML tags alone. You can still set those by hand.
+6. Keep as Is protects a word from the slider. Let the Slider Decide gives it back.
+7. Join Neighbours changes words that stand together with the same name as one piece, spaces included. That makes a difference for ciphers.
+8. Use Transform's Chain gives your words the whole chain you have on the Transform screen.
+9. Save Mix keeps The Rest and the slider under a name. Pick it under Mixes for your next message. Words you set by hand stay with their message.
+10. Past brings in something you sent before, and Put Back returns the mixed text to its box in the Arena.
 
 ## Connect your models
 
@@ -138,7 +152,7 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 4. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
 5. Nothing else. There is no tracking and no account.
 
-Notes, chats and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
+Notes, chats and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
 
 ## Contributing
 
