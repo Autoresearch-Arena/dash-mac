@@ -17,6 +17,8 @@ struct ScriptAnswer: Identifiable {
     /// The text it was made from and who was asked, so the same thing is not asked twice.
     var source = ""
     var service = ""
+    /// The box a translation's text came from. By the time it is put back, the screen may hold another box's text.
+    var origin: Origin?
     var text = ""
     /// How it was made, such as "Translated by Google".
     var maker = ""
@@ -167,14 +169,14 @@ final class ScriptsModel {
     var canAskGoogle: Bool { canAsk && lit != nil }
 
     /// Asks your own model for every picked script, one after another: one model answers fastest undisturbed.
-    func translate(models: [ModelChoice]) {
+    func translate(models: [ModelChoice], from origin: Origin?) {
         guard canTranslate else { return }
         let first = ownModel(in: models)
         guard service.isEmpty || first != nil else {
             problem = "That model is not available right now. Pick another."
             return
         }
-        run(translatable, service: first?.id ?? roles.line().first?.id ?? "") { [roles] text, language, id in
+        run(translatable, service: first?.id ?? roles.line().first?.id ?? "", from: origin) { [roles] text, language, id in
             var (written, credit) = ("", "")
             for try await part in roles.ask([ChatMessage(role: .user, text: Translator.request(text, to: language))], first: first) {
                 switch part {
@@ -195,16 +197,16 @@ final class ScriptsModel {
     }
 
     /// Asks Google for one language, the lit one.
-    func askGoogle() {
+    func askGoogle(from origin: Origin?) {
         guard canAskGoogle, let lit, let translator else { return }
-        run([lit], service: "google") { text, language, id in
+        run([lit], service: "google", from: origin) { text, language, id in
             self.update(id) { $0.maker = "Asking Google" }
             let translated = try await translator.google(text, to: language)
             self.update(id) { ($0.text, $0.maker) = (translated, "Translated by Google") }
         }
     }
 
-    private func run(_ targets: [(script: Script, language: TranslateLanguage)], service: String,
+    private func run(_ targets: [(script: Script, language: TranslateLanguage)], service: String, from origin: Origin?,
                      ask: @escaping (String, TranslateLanguage, ScriptAnswer.ID) async throws -> Void) {
         guard input.unicodeScalars.count <= limit else {
             problem = "That is longer than \(limit.formatted()) characters, the most one translation takes."
@@ -216,7 +218,7 @@ final class ScriptsModel {
         work = Task {
             for (script, language) in targets {
                 let same = { (answer: ScriptAnswer) in
-                    answer.language == language && answer.service == service && answer.source.utf8.elementsEqual(text.utf8)
+                    answer.language == language && answer.service == service && answer.origin == origin && answer.source.utf8.elementsEqual(text.utf8)
                 }
                 // Already answered: bring that card up instead of asking again. Closing it first asks afresh.
                 if let index = answers.firstIndex(where: { same($0) && $0.problem == nil }) {
@@ -224,7 +226,8 @@ final class ScriptsModel {
                     continue
                 }
                 answers.removeAll(where: same)
-                let answer = ScriptAnswer(script: script, language: language, source: text, service: service, maker: "Asking", working: true)
+                let answer = ScriptAnswer(script: script, language: language, source: text, service: service, origin: origin,
+                                          maker: "Asking", working: true)
                 answers.insert(answer, at: 0)
                 do {
                     try await ask(text, language, answer.id)
@@ -408,7 +411,9 @@ private struct ActionBar: View {
                 if model.running {
                     Button("Stop", systemImage: "stop.fill") { model.stop() }.labelStyle(.titleAndIcon).keyboardShortcut(".")
                 } else {
-                    Button(translates.count > 1 ? "Translate into \(translates.count) Languages" : "Translate") { model.translate(models: ownModels) }
+                    Button(translates.count > 1 ? "Translate into \(translates.count) Languages" : "Translate") {
+                        model.translate(models: ownModels, from: desk.origin(for: .scripts))
+                    }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.return).disabled(!model.canTranslate)
                         .help("Ask your own model, one language after another. Command-Return")
@@ -423,7 +428,9 @@ private struct ActionBar: View {
                 }
                 .labelsHidden().frame(maxWidth: 240).disabled(model.running)
                 Spacer(minLength: 0)
-                Button(model.lit.map { "Ask Google for \($0.language.label)" } ?? "Ask Google") { model.askGoogle() }
+                Button(model.lit.map { "Ask Google for \($0.language.label)" } ?? "Ask Google") {
+                    model.askGoogle(from: desk.origin(for: .scripts))
+                }
                     .disabled(!model.canAskGoogle)
                     .help("Sends this text to Google Translate, for this one language.")
             }
@@ -512,8 +519,11 @@ private struct AnswerList: View {
 private struct AnswerCard: View {
     let answer: ScriptAnswer
     let close: () -> Void
+    @Environment(Desk.self) private var desk
 
     var body: some View {
+        // A respelling follows the text on screen, so it belongs wherever that does.
+        let current = desk.origin(for: .scripts), origin = answer.language == nil ? current : answer.origin
         Card {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
@@ -522,8 +532,8 @@ private struct AnswerCard: View {
                     if answer.working { ProgressView().controlSize(.mini) }
                     Spacer(minLength: 0)
                     HStack(spacing: 6) {
-                        PutBackButton(text: answer.text, screen: .scripts)
-                        SendMenu(text: answer.text, screen: .scripts)
+                        if origin == current { PutBackButton(text: answer.text, screen: .scripts) }
+                        AnswerSendMenu(text: answer.text, origin: origin)
                         Button("Copy") { Clipboard.copy(answer.text) }.disabled(answer.text.isEmpty)
                         Button("Close", systemImage: "xmark", action: close).labelStyle(.iconOnly).disabled(answer.working)
                     }
@@ -537,6 +547,23 @@ private struct AnswerCard: View {
                 if let problem = answer.problem { ProblemBar(text: problem) }
             }
         }
+    }
+}
+
+/// Like SendMenu, but with the answer's own origin instead of the screen's.
+private struct AnswerSendMenu: View {
+    let text: String
+    let origin: Origin?
+    @Environment(Desk.self) private var desk
+
+    var body: some View {
+        Menu("Send To") {
+            ForEach(Desk.takers.filter { $0 != .scripts }) { target in
+                Button("\(target.emoji) \(target.rawValue)") { desk.send(text, to: target, from: origin) }
+            }
+        }
+        .fixedSize()
+        .disabled(text.isEmpty)
     }
 }
 
