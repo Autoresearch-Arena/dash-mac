@@ -26,7 +26,7 @@ public struct Script: Sendable, Hashable, Identifiable {
     }
 }
 
-/// The seven scripts that have a letter table of our own so far.
+/// The scripts that have a letter table of our own so far.
 public enum Scripts {
     public static let all: [Script] = [
         Script(id: "Cyrl", name: "Cyrillic", sample: "Жд Юя", reading: .leftToRight, alphabets: ["Cyrillic"], respells: true),
@@ -35,6 +35,8 @@ public enum Scripts {
         Script(id: "Geor", name: "Georgian", sample: "აბგდე", reading: .leftToRight, respells: true),
         Script(id: "Deva", name: "Devanagari", sample: "अकखगघ", reading: .leftToRight, alphabets: ["Devanagari"], respells: true),
         Script(id: "Beng", name: "Bengali", sample: "অকশবল", reading: .leftToRight, alphabets: ["Bengali"], respells: true),
+        Script(id: "Viet", name: "Vietnamese marks", sample: "ầệỉợữ", reading: .leftToRight, respells: true,
+               note: "English with Vietnamese marks on it. It is not Vietnamese."),
         Script(id: "Mong", name: "Mongolian", sample: "ᠮᠣᠩᠭᠣᠯ", reading: .topToBottom, respells: true,
                note: "Traditional Mongolian. Its columns run from left to right."),
     ]

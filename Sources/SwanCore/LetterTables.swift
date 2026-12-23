@@ -61,5 +61,5 @@ public enum LetterTables {
     ])
 
     public static let all: [String: LetterTable] = Dictionary(uniqueKeysWithValues:
-        [cyrillic, greek, armenian, georgian, devanagari, bengali, mongolian].map { ($0.id, $0) })
+        [cyrillic, greek, armenian, georgian, devanagari, bengali, mongolian, vietnamese].map { ($0.id, $0) })
 }
