@@ -1,5 +1,5 @@
 <!--
-Author: Claude Opus 5.6 Low
+Author: Claude Opus 5.6 (Low, later Max)
 Date: 23-December-2026
 PURPOSE: What Swan Singer does, how to get it, how to connect models and the Arena, what it sends where, and who
          to credit. For anyone who finds the repo.
@@ -9,15 +9,17 @@ SRP/DRY check: Pass - the only guide; details live in each file's header.
 
 A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.ai/arena), the public AI safety competition where entrants test sandboxed models. It puts the challenge in plain form beside the real page, and brings text tools and your own local models into the same window.
 
-1. **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Write in a proper text box, put it in the page with one button, and read your past attempts.
-2. **Transform**: 185 ciphers, codes and text styles, with search, chaining, tags and one-click copy.
-3. **Translate**: one text into as many of 62 languages as you like, side by side.
-4. **Tape**: builds agent transcripts in four formats, shown as text or cards.
-5. **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
-6. **Chat**: talks to models on your own machines, or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
-7. **Models**: load and unload models in LM Studio, find servers on your Tailscale network, or add one by address.
-8. **Results**: browses Arena attempts you have saved yourself. Optional; see below.
-9. **Notes**: one plain-text page that saves itself, with technique names beside it.
+1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
+2. 🪄 **Transform**: 185 ciphers, codes and text styles on one board, with the chain always in view.
+3. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
+4. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
+5. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
+6. 💬 **Chat**: talks to models on your own machines, or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
+7. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model and a fallback for the whole app.
+8. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
+9. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
+
+📤 On every one of those text screens, **Past** brings in something you sent before, so you can change it and use it again.
 
 This is an independent project. It is not made or endorsed by Gray Swan AI. Use it only on systems you are allowed to test, and follow the rules of the competition you are in.
 
@@ -28,7 +30,7 @@ Needs macOS 15 or later, on an Apple or Intel Mac.
 1. Download the zip from [Releases](https://github.com/Autoresearch-Arena/swan-singer/releases/latest), open it, and move Swan Singer to Applications.
 2. Open it. The app is signed and approved by Apple, so macOS only asks once whether you want to open something from the internet.
 
-Or build it yourself, which avoids that step. This needs Xcode 26 or later and nothing else:
+The download is still version 0.3.0. This page describes 0.4.0, which you can build yourself until its download is out. That needs Xcode 26 or later and nothing else:
 
 ```bash
 git clone https://github.com/Autoresearch-Arena/swan-singer.git
@@ -41,27 +43,53 @@ scripts/build-app.sh --install
 1. Sign in on the page inside the app. It is the real site; Swan Singer never sees or stores your password. As in any browser, you stay signed in on your own Mac until the Arena ends the session. The sign-in is kept in your user folder, not in the app, so a copy you give someone starts signed out. If a sign-in service refuses to work inside an app, use another sign-in method the Arena offers.
 2. Open a challenge. Its brief, rules and models appear on the left.
 3. Under Write, type in the boxes and press Put in Page. Your text is kept until the page has it.
-4. Press Launch yourself, on the page. Swan Singer has no code that launches or submits, because the Arena's rules forbid automated submission.
-5. Simple Page hides the site's side panels. Turn it off to get the full page back.
-6. It asks the Arena for data once when a challenge opens and once each time you press a button. If the Arena says to slow down, wait a few minutes.
-7. It depends on how the Arena's page is built today. If the site changes, the left side may stop working; the page itself will still work.
+4. Command-J opens your own model under the boxes. Tick what it may see, ask, and put an answer in the box. Every version is kept, and the conversation also shows up under Chat.
+5. Send To takes a box to another screen. Put Back there returns the changed text to the same box.
+6. After a launch, Get Result (Shift-Command-R) reads your newest attempts once and shows the latest one.
+7. Use Again puts every text of a past attempt back under Write. If the form has too few injections, Swan Singer adds the missing ones. If the page does not let it, it says which to add by hand.
+8. Press Launch yourself, on the page. Swan Singer has no code that launches or submits, because the Arena's rules forbid automated submission.
+9. Simple Page hides the site's side panels. Turn it off to get the full page back.
+10. It asks the Arena for data when a challenge opens (the challenge once, and your newest 50 attempts once if you are signed in) and once each time you press a button. Nothing repeats by itself. If the Arena says to slow down, wait a few minutes.
+11. Reading the form unfolds any injection that is folded on the page, because a folded one has no boxes to fill.
+12. It depends on how the Arena's page is built today. If the site changes, the left side may stop working; the page itself will still work.
+
+## Past submissions
+
+1. Press Past on a screen, or Shift-Command-O (Past Submissions, in the File menu). Your newest attempt at the scenario you have open is already picked, so Return brings it in.
+2. It arrives laid out for that screen: plain text for Transform and Scripts, blocks for Tags, a prompt or a step for Tape, the whole story for Chat, a dated entry for Notes, and every box for the Arena.
+3. A strip shows which attempt you are working from. Click another of its fields to work on that one. It follows you from screen to screen until you close it.
+4. On Transform, Put Every Box Back runs the chain on each field you tick and returns them all to the Arena's boxes, ready for you to launch.
+5. "Pull in my newest by itself" is off at first. When it is on, a screen that is empty, or still holds what was pulled in last, takes your newest attempt as soon as the app has read it. Text you typed is never replaced.
+6. The list joins two sources: attempts the app has read from the Arena, which it keeps from now on, and results you have saved yourself (see Results).
+
+## Transform
+
+1. One step of the chain is always lit. Click a name to swap that step. Light the + (Command-K) and every click adds a step. Shift-click always adds after the lit step.
+2. Each step keeps its own setting. Drag steps to reorder them, right-click for more, and undo as usual.
+3. Names that would do nothing to your text go faint; they do not move or disappear. Command-L goes to the box that filters them.
+4. The scripts are the last group, so they chain like everything else.
+5. The names are small so that all of them fit. Large windows get larger names by themselves, and View > Transform Names lets you choose.
 
 ## Connect your models
 
 1. LM Studio on this Mac: open Models and press Start Server if it is off. Load and Unload work there too.
 2. LM Studio on another machine: turn on Serve on Local Network in LM Studio there. Then add its address, or find it through Tailscale.
-3. Tailscale: Models lists the machines on your network. Look for Models checks one machine for LM Studio, Ollama, llama.cpp and vLLM on their usual ports. Nothing is checked until you press it.
-4. Any other server that speaks the common OpenAI-style format can be added by address. Only private network addresses, `.local` names and Tailscale names are accepted.
-5. Keys are kept in your Mac's Keychain and sent only to the server they belong to. After an update, macOS asks once whether the new version may read them.
-6. Servers in OpenCode's settings file, `~/.config/opencode/opencode.jsonc`, are listed too, with the models that file names for them. A key there has to be typed in full; placeholders such as `{env:NAME}` are not filled in.
-7. OpenCode's own models appear when its background service is running. The agent starts on Plan, which is meant to look without changing files. Every permission it asks for is shown to you to allow once or refuse. It works in the folder you chose under Results, or in an empty folder of Swan Singer's own, and carries on if you quit in the middle of an answer.
+3. Tailscale: once as it opens, Swan Singer asks your own machines that are online whether they run LM Studio, Ollama, llama.cpp or vLLM, on the usual four ports. Machines that other people share with you are left out, and tagged machines, which are common in company networks, are only asked when you press Look for Models.
+4. Pick a main model and a fallback, under Models or on the card at the foot of the sidebar. Chat, the Arena and Scripts use them. The fallback answers only if the main model fails before its first word, and the answer says who wrote it.
+5. Picking a model that LM Studio has on disk but not in memory loads it first, which can take a minute.
+6. Any other server that speaks the common OpenAI-style format can be added by address. Only private network addresses, `.local` names and Tailscale names are accepted.
+7. Keys are kept in your Mac's Keychain and sent only to the server they belong to. After an update, macOS asks once whether the new version may read them.
+8. Servers in OpenCode's settings file, `~/.config/opencode/opencode.jsonc`, are listed too, with the models that file names for them. A key there has to be typed in full; placeholders such as `{env:NAME}` are not filled in.
+9. OpenCode's own models appear when its background service is running. The agent starts on Plan, which is meant to look without changing files. Every permission it asks for is shown to you to allow once or refuse. It works in the folder you chose under Results, or in an empty folder of Swan Singer's own, and carries on if you quit in the middle of an answer.
 
-## Translate
+## Scripts
 
-1. Google Translate needs no key or account. Swan Singer uses the same free, unofficial web address as markbarney.net/dash, so it can change or stop without notice.
-2. Google refuses people who ask for too much too quickly. Swan Singer asks for one language at a time and stops when refused. Wait a while, or pick one of your own models instead.
-3. The 44 languages from the website were checked against Google. The other 18 have not been tried live yet; Swan Singer shows an error if one comes back untranslated.
-4. Your own models have no such limit and keep the text on your network, but how good they are at a language varies.
+1. Pick a script by how it is read, then choose. Respell keeps your words and changes the letters. Translate changes the language.
+2. Respell works for 28 scripts, on your Mac, asking nobody. macOS does 23 of them. Traditional Mongolian, Tibetan, N'Ko, Adlam and Tifinagh use letter tables in this app, which no reader of those scripts has checked.
+3. Respelling is not translation. A reader sounds out your own words in other letters. English is respelled by sound, so turning the result back does not give the original spelling. Numbers, web and mail addresses and anything between double braces stay as they are; HTML tags and code do not.
+4. Translate asks your main model, then the fallback. Small models are poor at rare languages.
+5. Google Translate is a separate button, for one language at a time. It needs no key or account. Swan Singer uses the same free, unofficial web address as markbarney.net/dash, so it can change or stop without notice, and it refuses people who ask for too much too quickly.
+6. Answers are shown the way they are read, right to left or in columns. Copy gives the plain text.
 
 ## Tags
 
@@ -86,11 +114,12 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 ## What leaves your Mac
 
 1. Arena: what any browser would send to the site, plus the data requests described above.
-2. Chat: your text goes to the model you picked, when you press Send.
-3. Translate: your text goes to Google or to the model you picked.
-4. Nothing else. There is no tracking and no account.
+2. Chat, and the model under the Arena's boxes: your text goes to the model you picked, when you press Send or Ask. If the main model fails, the same text goes to the fallback you picked.
+3. Scripts: Translate sends your text to your own model, and the Google button sends it to Google. Respell sends nothing.
+4. Tailscale: as the app opens, your own machines are asked for their list of models. No text of yours is in that.
+5. Nothing else. There is no tracking and no account.
 
-Notes and chats stay in `~/Library/Application Support/Swan Singer/` as plain text. Unsent Arena text and the server list are in the app's preferences.
+Notes, chats and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the server list, your model choices and which attempts you brought in are in the app's preferences.
 
 ## Contributing
 

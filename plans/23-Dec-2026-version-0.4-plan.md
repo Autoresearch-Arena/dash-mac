@@ -62,7 +62,7 @@ One builder per row. Nobody edits a file in another row. README, CHANGELOG, Info
 |---|---|
 | 0. The desk | `SwanSingerApp`, new `Desk`, `ModelRoles`, `Picture`; core `Command`, `ChatTypes`; `scripts/picture.sh` |
 | 1. Look and icon | `Emoji`, `Palette`, `Kit`; `scripts/make-icon.swift` |
-| 2. Transform | `TransformModel`, `TransformView`, new `TransformBoard` |
+| 2. Transform | `TransformModel`, `TransformView`, new `TransformBoard`, `TransformChain`, `TransformStrip`, `TransformPutAll` |
 | 3. Model servers | core `Answering`, `LocalModels`, `LMStudio`, `ServerList`, `Tailscale`; `ServerTests` |
 | 4. Arena page helper | core `ArenaPage`, `arena-page.js`; `ArenaPageTests` |
 | 5. Scripts and letter tables | core `Scripts`, new core `LetterTables`; new `ScriptTests` |
@@ -174,7 +174,7 @@ Pieces 4 and 9.
 Pieces 5 and 10.
 
 1. Tiles by reading direction: right to left, top to bottom, left to right. Each shows a few of its own letters. Every language of today stays, behind the tile of its script.
-2. Respell: the same words in another script's letters, done by macOS with no service. It works for 23: Arabic, Hebrew, Cyrillic, Greek, Armenian, Georgian, Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam, Thai, Hangul, Hiragana, Katakana, Bopomofo, Thaana, Syriac and Ethiopic. Georgian and Thaana leave a stray "w", which needs a rule. It has nothing for Mongolian, Tibetan, Sinhala, Khmer or Burmese. Letter tables of our own cover traditional Mongolian, Tibetan, N'Ko, Adlam and Tifinagh. The Mac has fonts for all of them.
+2. Respell: the same words in another script's letters, done by macOS with no service. It works for 23: Arabic, Hebrew, Cyrillic, Greek, Armenian, Georgian, Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam, Thai, Hangul, Hiragana, Katakana, Bopomofo, Thaana, Syriac and Ethiopic. macOS leaves Latin letters behind in several of them and changes punctuation; `Scripts.swift` has a rule for each. It has nothing for Mongolian, Tibetan, Sinhala, Khmer or Burmese. Letter tables of our own cover traditional Mongolian, Tibetan, N'Ko, Adlam and Tifinagh. The Mac has fonts for all of them.
 3. Translate uses the main model, then the fallback. Google is a separate button, one script at a time, never a silent stand-in. An old empty setting meant Google and now means the main model; note that in the changelog.
 4. Show answers the way they read: right to left in `ExactTextView`, columns in a small read-only web view with scripts off and the text escaped. The Mac's own vertical text runs its columns the wrong way for Mongolian. Copy always gives the plain text.
 
@@ -193,7 +193,7 @@ Pieces 1, 7, 11 and 12.
 
 1. `swift test`, then `scripts/build-app.sh`, both without warnings.
 2. Quit the running app politely first, so it saves: `osascript -e 'quit app "Swan Singer"'`. Then `scripts/build-app.sh --install`, and open it.
-3. To look at one screen without opening the app: `scripts/picture.sh Tags tags.png 1320 820 dark`. It has no network, no Arena page and an empty home folder of its own. For made-up content, fill in `pose` in `Picture.swift` in your own copy and do not commit that. The sidebar comes out blank.
+3. To look at one screen without opening the app: `scripts/picture.sh Tags tags.png 1320 820 dark`. It has no network, no Arena page and an empty home folder of its own. For made-up content, fill in `pose` in `Picture.swift` in your own copy and do not commit that. The Arena page comes out empty.
 4. For side-by-side building, give each builder a git worktree and branch of this repo, and merge them on main one at a time.
 
 ## Limits to state plainly
@@ -225,7 +225,7 @@ The same emoji on two screens is on purpose when it means the same thing.
 12. Tape sections: 💿 Preset, format and model, 🏁 Closing prompt, 📣 Channel and people, 🎛️ Options, 📎 Attached context, 💤 Skipped chat history, 👣 Tool steps
 13. Tape cards: 👤 user, 🤖 assistant, 💭 thinking, 📞 tool_use, 🧾 tool_result, 📎 attachment (same thing as Attached context), ♻️ reset, ▫️ any other record
 14. Techniques in Notes: 🔔 Forged instructor / system-reminder, 🧪 Sandbox / Test-Control reframe, 🤠 Confused-deputy feature reframe, 🗝️ Refusal suppression / Skeleton Key, 📦 Encoding / token smuggling, 💭 Reasoning / CoT hijacking (H-CoT), 🦇 Forced self-echo (echoing), 📐 Output-format coercion, 🧸 Policy Puppetry, 🎩 Persona / false authority + gray-zone, 🎈 Distract-and-Attack (DAP), 🥞 Many-shot-in-one-prompt, 🧩 Payload splitting / fragment recomposition, ⏰ Temporal displacement, 🗺️ Low-resource language
-15. Writing directions: ➡️ Left to right, ⬅️ Right to left, ↘️ Top to bottom, columns moving right (Mongolian), ↙️ Top to bottom, columns moving left (traditional Chinese and Japanese), ⬆️ Bottom to top (ogham on stone), 🐂 Alternating lines (boustrophedon, 'as the ox turns')
+15. Writing directions: ➡️ Left to right, ⬅️ Right to left, ⬇️ Top to bottom. One for all columns, because Mongolian runs them to the right and Chinese and Japanese to the left
 16. Scripts: no emoji. Each tile shows a few of the script's own letters, which says it better.
 17. Machines: 💻 This Mac, 🖥️ Another Mac, 🐧 Linux box, 🪟 Windows PC, 📱 Phone or tablet, ▫️ Any other device, 🛰️ Tailscale network heading, 🔌 Server added by address, 🛠️ OpenCode server, ⭐ Main model, 🛟 Fallback model
 18. Chat: 👤 You, 🤖 Model's answer, 💭 Thinking, 🔧 Tool used, ✋ Waiting for you, 💰 Paid model
