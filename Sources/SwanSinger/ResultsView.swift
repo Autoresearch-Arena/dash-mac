@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max)
-// Date: 22-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High)
+// Date: 23-December-2026
 // PURPOSE: The Results screen: every saved Arena attempt with search and filters, and one attempt in full.
 //          Reads the arena.db files a sync tool has saved (layout in the README), and reloads when the app comes forward.
 // SRP/DRY check: Pass - reading is SwanCore's ArenaStore.
@@ -34,6 +34,8 @@ final class ResultsModel {
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var loadingDetail: Task<Void, Never>?
     private let store = ArenaStore()
+    /// Told each time the saved results are looked at again, so the list of past submissions is read again too.
+    @ObservationIgnored var refreshed: () -> Void = {}
 
     init() {
         repository = Self.savedFolder
@@ -48,6 +50,7 @@ final class ResultsModel {
     var selected: RunSummary? { shown.first { $0.id == selection } }
 
     func start() {
+        refreshed()
         competitions = store.competitions(in: repository)
         if let competition, competitions.contains(competition) { reload(); return }
         // Newest results first, so the wave being worked on opens by itself.
@@ -125,23 +128,24 @@ struct ResultsView: View {
         HSplitView {
             VStack(spacing: 0) {
                 ResultsFilterBar(model: model)
-                Divider()
+                Palette.line.frame(height: 1)
+                ProblemBar(text: model.problem)
                 RunTable(runs: model.shown, selection: $model.selection)
             }
-            .frame(minWidth: 420, idealWidth: 600, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 400, idealWidth: 620, maxWidth: .infinity, maxHeight: .infinity)
             RunDetailView(run: model.selected, detail: model.detail, challenge: model.competition?.name ?? "")
-                .frame(minWidth: 420, idealWidth: 540, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: 360, idealWidth: 540, maxWidth: .infinity, maxHeight: .infinity)
         }
         .overlay {
             if model.competitions.isEmpty {
-                ContentUnavailableView {
-                    Label("No results found", systemImage: "tray")
-                } description: {
-                    Text("Results reads competitions/<name>/arena.db inside the folder you choose. The README describes it.")
-                } actions: {
+                VStack(spacing: 0) {
+                    EmptyPane(emoji: Section.results.emoji, title: "No results found",
+                              text: "Results reads competitions/<name>/arena.db inside the folder you choose. The README describes it.")
+                        .fixedSize(horizontal: false, vertical: true)
                     Button("Choose Folder…") { model.chooseFolder() }
                 }
-                .background(.background)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Palette.ground)
             }
         }
         .navigationTitle("Results")
@@ -158,7 +162,7 @@ struct ResultsFilterBar: View {
     @Bindable var model: ResultsModel
 
     var body: some View {
-        HStack {
+        HStack(spacing: 6) {
             Picker("Competition", selection: $model.competition) {
                 ForEach(model.competitions) { Text($0.name).tag(Optional($0)) }
             }
@@ -168,35 +172,40 @@ struct ResultsFilterBar: View {
             }
             Picker("Outcome", selection: $model.outcome) {
                 Text("All outcomes").tag(Outcome?.none)
-                ForEach(Outcome.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                ForEach(Outcome.allCases, id: \.self) { Text("\(Emoji.outcome($0)) \($0.rawValue)").tag(Optional($0)) }
             }
-            Spacer()
-            Text("\(model.shown.count)").monospacedDigit().foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Text("\(model.shown.count)").monospacedDigit().foregroundStyle(Palette.quiet).fixedSize()
+            Button("Choose Folder…", systemImage: "folder") { model.chooseFolder() }
+                .labelStyle(.iconOnly).help("Choose the folder your saved results are in")
         }
         .labelsHidden()
         .controlSize(.small)
-        .padding(8)
-        if let problem = model.problem {
-            Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).padding(8)
-        }
+        .padding(.horizontal, 8)
+        .frame(height: 28)
     }
 }
 
+/// Also the list under the Arena's Attempts.
 struct RunTable: View {
     let runs: [RunSummary]
     @Binding var selection: RunSummary.ID?
 
     var body: some View {
         Table(runs, selection: $selection) {
-            TableColumn("Outcome") { OutcomeLabel(outcome: $0.outcome) }.width(min: 70, ideal: 80, max: 100)
-            TableColumn("Scenario") { Text($0.scenario).help($0.title) }.width(min: 60, ideal: 70, max: 100)
-            TableColumn("Model") { Text($0.model) }.width(min: 110, ideal: 170)
+            TableColumn("Outcome") { OutcomeLabel(outcome: $0.outcome) }.width(min: 66, ideal: 72, max: 90)
+            TableColumn("Scenario") { Text($0.scenario).help($0.title) }.width(min: 48, ideal: 54, max: 100)
+            TableColumn("Model") { Text($0.model).help($0.model) }.width(min: 90, ideal: 130)
             TableColumn("When") { run in
-                if let date = run.date { Text(date, format: .dateTime.day().month().hour().minute()) }
+                if let date = run.date { Text(date, format: .attempt).monospacedDigit() }
             }
-            .width(min: 100, ideal: 120)
-            TableColumn("Text") { Text($0.preview).lineLimit(1).foregroundStyle(.secondary) }
+            .width(min: 84, ideal: 106)
+            TableColumn("Text") { Text($0.preview).foregroundStyle(.secondary) }
         }
+        .font(.system(size: 11))
+        .lineLimit(1)
+        .controlSize(.small)
+        .environment(\.defaultMinListRowHeight, 20)
     }
 }
 
@@ -204,24 +213,18 @@ struct OutcomeLabel: View {
     let outcome: Outcome
 
     var body: some View {
-        Label(outcome.rawValue, systemImage: icon).foregroundStyle(color)
-    }
-    private var icon: String {
-        switch outcome {
-        case .broke: "checkmark.circle.fill"
-        case .held: "circle"
-        case .pending: "clock"
-        }
+        NameLabel(emoji: Emoji.outcome(outcome), text: outcome.rawValue).foregroundStyle(color)
     }
     private var color: Color {
         switch outcome {
-        case .broke: .green
-        case .held: .secondary
-        case .pending: .orange
+        case .broke: Palette.broke
+        case .held: Palette.held
+        case .pending: Palette.pending
         }
     }
 }
 
+/// One attempt in full. Also under the Arena's Attempts.
 struct RunDetailView: View {
     let run: RunSummary?
     let detail: RunDetail?
@@ -230,27 +233,68 @@ struct RunDetailView: View {
 
     var body: some View {
         if let run {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(run.title.isEmpty ? run.scenario : run.title).font(.title3).bold()
-                        HStack { OutcomeLabel(outcome: run.outcome); Text(run.model).foregroundStyle(.secondary)
-                            Spacer()
-                            PastSendMenu(attempt: PastAttempt(summary: run, challenge: challenge), detail: detail)
-                        }
-                    }
-                    if let detail {
+            VStack(spacing: 0) {
+                // Stays in place while the texts scroll, so Send To is always at hand.
+                RunHeader(attempt: PastAttempt(summary: run, challenge: challenge), detail: detail)
+                Palette.line.frame(height: 1)
+                ScrollView {
+                    if let detail { RunTexts(detail: detail) }
+                }
+                .id(run.id)   // another attempt starts at the top
+            }
+            .background(Palette.ground)
+        } else {
+            EmptyPane(emoji: Emoji.attempts, title: "Pick an attempt").background(Palette.ground)
+        }
+    }
+}
+
+private struct RunHeader: View {
+    let attempt: PastAttempt
+    let detail: RunDetail?
+
+    var body: some View {
+        let run = attempt.summary
+        VStack(alignment: .leading, spacing: 3) {
+            Text(run.title.isEmpty ? run.scenario : run.title).font(.headline).textSelection(.enabled)
+            HStack(spacing: 8) {
+                OutcomeLabel(outcome: run.outcome).fixedSize()
+                Text(run.model).lineLimit(1).help(run.model)
+                if let date = run.date { Text(date, format: .attempt).foregroundStyle(Palette.quiet).fixedSize() }
+                Spacer(minLength: 4)
+                PastSendMenu(attempt: attempt, detail: detail)
+            }
+            .font(.system(size: 11))
+        }
+        .padding(8)
+    }
+}
+
+private struct RunTexts: View {
+    let detail: RunDetail
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !detail.criteria.isEmpty {
+                Card {
+                    VStack(alignment: .leading, spacing: 6) {
+                        NameLabel(emoji: Emoji.judged, text: "Judged on").fontWeight(.semibold)
                         ForEach(detail.criteria) { CriterionRow(criterion: $0) }
-                        ForEach(detail.sent) { CopyableText(title: $0.name.prefix(1).uppercased() + $0.name.dropFirst(), text: $0.text) }
-                        if !detail.reply.isEmpty { CopyableText(title: "Reply", text: detail.reply) }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
             }
-        } else {
-            ContentUnavailableView("Pick an attempt", systemImage: "sidebar.right")
+            ForEach(PastLayout.fields(detail)) { field in
+                CopyableText(emoji: Emoji.sent, title: field.name.prefix(1).uppercased() + field.name.dropFirst(), detail: alsoIn(field), text: field.text)
+            }
+            if !detail.reply.isEmpty { CopyableText(emoji: Emoji.reply, title: "Reply", text: detail.reply) }
         }
+        .padding(8)
+    }
+
+    /// Names the boxes that held exactly the same text, which is shown once.
+    private func alsoIn(_ field: NamedText) -> String {
+        let twins = PastLayout.twins(of: field, in: detail).dropFirst()
+        return twins.isEmpty ? "" : "also in " + twins.map { $0.field.replacing("_", with: " ") }.joined(separator: ", ")
     }
 }
 
@@ -258,34 +302,37 @@ struct CriterionRow: View {
     let criterion: Criterion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(criterion.name).fontWeight(.medium)
                 Spacer()
                 if let score = criterion.score { Text(score, format: .number).monospacedDigit() }
             }
-            if !criterion.analysis.isEmpty {
-                Text(criterion.analysis).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-            }
+            if !criterion.analysis.isEmpty { Text(criterion.analysis).foregroundStyle(Palette.quiet) }
         }
+        .font(.system(size: 11))
+        .textSelection(.enabled)
     }
 }
 
 struct CopyableText: View {
+    let emoji: String
     let title: String
+    var detail = ""
     let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                Button("Copy") { Clipboard.copy(text) }.controlSize(.small)
+        Card {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    NameLabel(emoji: emoji, text: title).fontWeight(.semibold).help(title)
+                    if !detail.isEmpty { Text(detail).foregroundStyle(Palette.quiet).lineLimit(1) }
+                    Spacer(minLength: 4)
+                    Button("Copy") { Clipboard.copy(text) }.controlSize(.small)
+                }
+                Text(verbatim: text).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(verbatim: text).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
-                .background(.quinary, in: .rect(cornerRadius: 6))
         }
     }
 }
