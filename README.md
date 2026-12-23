@@ -31,7 +31,9 @@ Needs macOS 15 or later, on an Apple or Intel Mac.
 1. Download the zip from [Releases](https://github.com/Autoresearch-Arena/swan-singer/releases/latest), open it, and move Swan Singer to Applications.
 2. Open it. The app is signed and approved by Apple, so macOS only asks once whether you want to open something from the internet.
 
-The download is still version 0.3.0. This page describes 0.4.0, which you can build yourself until its download is out. That needs Xcode 26 or later and nothing else:
+Coming from an older version, replace the app in Applications. Your settings and sign-in stay.
+
+To build it yourself instead, you need Xcode 26 or later and nothing else:
 
 ```bash
 git clone https://github.com/Autoresearch-Arena/swan-singer.git

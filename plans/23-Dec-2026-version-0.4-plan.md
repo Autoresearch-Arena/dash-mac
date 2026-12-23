@@ -41,7 +41,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 18. Micro QR (Part 9) | nothing | Done, Claude Opus 5.6 High |
 | 19. Names that look like buttons, in their own lettering (Part 9) | nothing | Done, Claude Opus 5.6 High |
 | 20. Codes drawn without gaps (Part 9) | nothing | Done, Claude Opus 5.6 High |
-| 21. Public download of 0.4.0 | the owner has tried it | Not started; waits for the owner |
+| 21. Public download of 0.4.0 | the owner's word | Done, Claude Opus 5.6 High: signed, approved by Apple, on the releases page |
 
 ## What was asked for
 
@@ -207,7 +207,7 @@ Pieces 1, 7, 11 and 12.
 2. Tags: one-line boxes for empty blocks, 14 points of indent a level. Results: 11 point table. Notes: the technique list can be hidden.
 3. Icon: the swan drawn as a musical note. Body 410 by 280 tilted 18 degrees, neck 120 wide as the stem, orange beak as the flag, no separate notes. Thicker neck and beak at 32 pixels and below.
 4. README: the new screens, past submissions, what is now read when a challenge opens, and where `attempts.json` is kept.
-5. Version 0.4.0, build 3, with a changelog entry. The public download waits until the owner has tried it.
+5. Version 0.4.0, build 3, with a changelog entry. The public download went out on 23 December, when the owner asked for it.
 6. Before calling it done: search the sources for the word "Stand-in" (none may be left, because a forgotten one builds and passes tests while the feature does nothing), and do one build from scratch, because warnings are only shown for files that are compiled again.
 
 ## Part 8. Mix
