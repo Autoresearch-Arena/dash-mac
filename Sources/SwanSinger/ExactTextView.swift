@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 22-December-2026
+// Author: Claude Opus 5.6 (Low, later High)
+// Date: 23-December-2026
 // PURPOSE: A plain-text box built on the Mac's own text view, so right-click, paste, undo, find and services
 //          all work. SwiftUI's TextEditor is not used because it applies smart quotes, smart dashes and
 //          autocorrect, which would silently change text that has to be exact.
@@ -13,12 +13,15 @@ struct ExactTextView: NSViewRepresentable {
     let font: NSFont
     /// Tab and Return move to the next box instead of being typed.
     var singleLine = false
+    /// Lines start at the right edge, for Arabic, Hebrew and the like. Only how the text is shown; no character is added.
+    var rightToLeft = false
     /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
     /// those. A different length tells it to look.
     private let length: Int
 
-    init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false) {
-        self.singleLine = singleLine
+    init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false,
+         rightToLeft: Bool = false) {
+        (self.singleLine, self.rightToLeft) = (singleLine, rightToLeft)
         (_text, self.editable, self.font, length) = (text, editable, font, text.wrappedValue.utf8.count)
     }
 
@@ -31,7 +34,7 @@ struct ExactTextView: NSViewRepresentable {
         view.autoresizingMask = [.width]
         view.isVerticallyResizable = true
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-        let scroll = NSScrollView()
+        let scroll = PassingScrollView()
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
         scroll.documentView = view
@@ -60,12 +63,14 @@ struct ExactTextView: NSViewRepresentable {
         view.drawsBackground = false
         view.textContainerInset = NSSize(width: 6, height: 8)
         view.string = text
+        setDirection(of: view)
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let view = scroll.documentView as? NSTextView else { return }
+        setDirection(of: view)
         // Never overwrite while an accent or Asian-language character is half typed. Compare exactly: Swift's ==
         // treats differently composed accents as equal, and here that difference matters.
         guard !view.hasMarkedText(), !(view.string as NSString).isEqual(to: text) else { return }
@@ -78,10 +83,28 @@ struct ExactTextView: NSViewRepresentable {
                 view.didChangeText()
             }
             context.coordinator.updating = false
-            view.font = font
-            view.textColor = .textColor
         } else {
             view.string = text
+        }
+        // New text takes on the look of the first letter it replaces, which may be a stand-in font for another script.
+        view.font = font
+        view.textColor = .textColor
+        setDirection(of: view)
+    }
+
+    private func setDirection(of view: NSTextView) {
+        let direction: NSWritingDirection = rightToLeft ? .rightToLeft : .natural
+        if view.baseWritingDirection != direction { (view.alignment, view.baseWritingDirection) = (.natural, direction) }
+    }
+
+    /// Passes the scroll wheel on to the page around it while all of its own text is in view.
+    private final class PassingScrollView: NSScrollView {
+        override func scrollWheel(with event: NSEvent) {
+            if let document = documentView, document.frame.height <= contentView.bounds.height + 1 {
+                nextResponder?.scrollWheel(with: event)
+            } else {
+                super.scrollWheel(with: event)
+            }
         }
     }
 
