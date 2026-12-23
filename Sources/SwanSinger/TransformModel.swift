@@ -345,7 +345,10 @@ final class TransformModel {
 }
 
 extension TransformModel: TextScreen {
-    func take(_ text: String) { fill(text) }
+    func take(_ text: String) {
+        pulled = nil   // sent here on purpose, so a newer attempt must not replace it, even if the text is the same
+        fill(text)
+    }
     func take(_ past: PastInHand) {
         guard let field = past.field else { return }
         fill(field.text)

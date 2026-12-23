@@ -400,8 +400,7 @@ final class ChatModel {
     /// folder of our own. Never the home folder, where an agent could read everything.
     private static func workFolder() throws -> URL {
         var isFolder: ObjCBool = false
-        let chosen = ResultsModel.savedFolder
-        if FileManager.default.fileExists(atPath: chosen.path, isDirectory: &isFolder), isFolder.boolValue { return chosen }
+        if let chosen = ResultsModel.savedFolder, FileManager.default.fileExists(atPath: chosen.path, isDirectory: &isFolder), isFolder.boolValue { return chosen }
         let own = URL.applicationSupportDirectory.appending(path: "Swan Singer/workspace")
         try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
         return own

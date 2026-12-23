@@ -279,6 +279,7 @@ final class ScriptsModel {
 
 extension ScriptsModel: TextScreen {
     func take(_ text: String) {
+        pulled = nil   // see TransformModel's take(_:)
         if input == text { input = "" }   // see TransformModel's fill(_:)
         input = text
     }

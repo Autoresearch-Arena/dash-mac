@@ -94,7 +94,7 @@ private func temporaryFolder() -> URL { FileManager.default.temporaryDirectory.a
     let folder = temporaryFolder()
     defer { try? FileManager.default.removeItem(at: folder) }
     await withTaskGroup(of: Void.self) { group in
-        for number in 0..<20 { group.addTask { try? PastAttempts(folder: folder).remember([attempt("\(number)", .held)], of: "w") } }
+        for number in 0..<20 { group.addTask { _ = try? PastAttempts(folder: folder).remember([attempt("\(number)", .held)], of: "w") } }
     }
     #expect(PastAttempts(folder: folder).list(savedIn: folder).count == 20)
 }

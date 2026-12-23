@@ -28,7 +28,8 @@ final class ResultsModel {
     private(set) var detail: RunDetail?
     private(set) var problem: String?
     private(set) var lastSaved: Date?
-    private(set) var repository: URL
+    /// Nil until you choose a folder.
+    private(set) var repository: URL?
 
     @ObservationIgnored private var all: [RunSummary] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -41,17 +42,14 @@ final class ResultsModel {
         repository = Self.savedFolder
     }
 
-    /// The folder last chosen here. Chat's OpenCode sessions work in it too.
-    static var savedFolder: URL {
-        UserDefaults.standard.url(forKey: "repository")
-            ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "GitHub/gray-swan-research")
-    }
+    /// The folder last chosen here, or nil when none was. Chat's OpenCode sessions work in it too.
+    static var savedFolder: URL? { UserDefaults.standard.url(forKey: "repository") }
 
     var selected: RunSummary? { shown.first { $0.id == selection } }
 
     func start() {
         refreshed()
-        competitions = store.competitions(in: repository)
+        competitions = repository.map(store.competitions) ?? []
         if let competition, competitions.contains(competition) { reload(); return }
         // Newest results first, so the wave being worked on opens by itself.
         competition = competitions.max { Self.changed($0.database) < Self.changed($1.database) }
@@ -139,8 +137,8 @@ struct ResultsView: View {
         .overlay {
             if model.competitions.isEmpty {
                 VStack(spacing: 0) {
-                    EmptyPane(emoji: Section.results.emoji, title: "No results found",
-                              text: "Results reads competitions/<name>/arena.db inside the folder you choose. The README describes it.")
+                    EmptyPane(emoji: Section.results.emoji, title: model.repository == nil ? "No folder chosen" : "No results in that folder",
+                              text: "This screen is for results you save yourself. It reads competitions/<name>/arena.db inside the folder you choose; the README describes it. What you sent is under Past on every screen, without any folder.")
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Choose Folder…") { model.chooseFolder() }
                 }

@@ -63,12 +63,12 @@ private struct PutAllList: View {
         .onAppear { ticked = Set(fields.filter(PastLayout.isText).map(\.id)) }
     }
 
-    /// Typed messages have no box to go back to. The field you are on counts as you have changed it in Input.
+    /// Typed messages have no box to go back to. The field that Input holds counts as you have changed it there.
     private var fields: [NamedText] {
         // Another attempt at the same scenario has the same spots, and Input may still hold that one's text.
         let origin = desk.origin(for: .transform).flatMap { $0.attempt == past.summary.id ? $0 : nil }
         return PastLayout.fields(past.detail).filter { $0.spot != nil }.map { field in
-            guard field.spot == past.field?.spot, let spot = field.spot, origin?.box == .spot(spot), !model.input.isEmpty else { return field }
+            guard let spot = field.spot, origin?.box == .spot(spot), !model.input.isEmpty else { return field }
             return NamedText(name: field.name, text: model.input, spot: spot)
         }
     }

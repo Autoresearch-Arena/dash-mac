@@ -101,13 +101,14 @@ final class TapeModel {
 
 extension TapeModel: TextScreen {
     func take(_ text: String) {
+        if place == .closing { pulled = nil }   // see TransformModel's take(_:)
         if config == nil { waiting.append((text, place)) } else { put(text, in: place) }
     }
 
     func take(_ past: PastInHand) {
         guard let field = past.field else { return }
-        if place == .closing { pulled = field.text }
         take(field.text)
+        if place == .closing { pulled = field.text }
     }
 
     /// Only the closing prompt can be replaced. The other places always get one more, so nothing is added there unasked.

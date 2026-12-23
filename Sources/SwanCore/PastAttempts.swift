@@ -22,9 +22,10 @@ public struct PastAttempts: Sendable {
     public init(folder: URL) { self.folder = folder }
 
     /// Newest first, each attempt once. Slow with thousands of them, so never call it on the main thread.
-    public func list(savedIn repository: URL) -> [PastAttempt] {
+    /// `repository` is the folder of results you save yourself, if there is one.
+    public func list(savedIn repository: URL?) -> [PastAttempt] {
         let store = ArenaStore()
-        let saved = store.competitions(in: repository).flatMap { wave in
+        let saved = (repository.map(store.competitions) ?? []).flatMap { wave in
             ((try? store.runs(in: wave.database)) ?? []).map { PastAttempt(summary: $0, challenge: wave.name) }
         }
         let own = Self.kept.withLock { kept in ((try? read(&kept)) ?? [:]).values.map(\.attempt) }
@@ -35,9 +36,9 @@ public struct PastAttempts: Sendable {
     }
 
     /// The full text of one attempt, or nil when it is nowhere to be found.
-    public func detail(of attempt: PastAttempt, savedIn repository: URL) -> RunDetail? {
+    public func detail(of attempt: PastAttempt, savedIn repository: URL?) -> RunDetail? {
         let store = ArenaStore()
-        let wave = store.competitions(in: repository).first { $0.name == attempt.challenge }
+        let wave = repository.map(store.competitions)?.first { $0.name == attempt.challenge }
         let saved = wave.flatMap { try? store.detail(of: attempt.id, in: $0.database) }
         // A saved copy without judge's notes may be from before the result was in.
         if let saved, !saved.criteria.isEmpty { return saved }

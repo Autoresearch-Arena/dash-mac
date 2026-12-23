@@ -1,10 +1,10 @@
 <!--
 Author: Claude Sonnet 5.5 Medium
 Date: 26-October-2026
-PURPOSE: The Boss's coding standards as they apply to the swan-singer repo. Trimmed from
-  bubba-workspace/CODING_STANDARDS.md (written for the ARC Explainer web app); only the rules that bind
-  Python, shell and Markdown research work are kept. Read by every person and agent before writing code here.
-  Updated 2-December-2026 (Claude Opus 5.5 Medium): new big data goes on the farm NAS.
+PURPOSE: The owner's coding standards as they apply to the swan-singer repo. Trimmed from a longer document written
+  for a web app; only the rules that bind this kind of work are kept. Read by every person and agent before writing
+  code here.
+  Updated 23-December-2026 (Claude Opus 5.6 Max): section 10 says only that big files stay outside Git.
   Updated 26-October-2026: added section 11 (portable file names) and section 12 (plain words for a non-technical executive).
 SRP/DRY check: Pass - one standards file per repo, same core text in all four contest repos; the last section differs.
 -->
@@ -79,9 +79,8 @@ finished, checked work, with a message that says what and why.
 
 ## 10. Big files stay out of Git
 
-Anything that can grow past a few MB (datasets, weights, checkpoints, compiled artifacts, caches) goes on the
-farm NAS when new (existing data on the Mac Mini's drives stays put), never in Git and never on the internal drive. Record its logical path, origin, size,
-checksum and how to rebuild it in the README or a manifest.
+Anything that can grow past a few MB (datasets, weights, checkpoints, compiled artifacts, caches) is kept outside Git.
+Record its origin, size, checksum and how to rebuild it in the README or a manifest.
 
 ## 11. File and folder names: short and portable
 
