@@ -236,12 +236,13 @@ final class ScriptsModel {
                 let same = { (answer: ScriptAnswer) in
                     answer.language == language && answer.service == service && answer.origin == origin && answer.source.utf8.elementsEqual(text.utf8)
                 }
-                // Already answered: bring that card up instead of asking again. Closing it first asks afresh.
-                if let index = answers.firstIndex(where: { same($0) && $0.problem == nil }) {
+                // Google is not asked the same thing twice: that card comes up again, and closing it first asks afresh.
+                // Your own model is asked every time, because it runs hot and words each answer differently.
+                if service == "google", let index = answers.firstIndex(where: { same($0) && $0.problem == nil }) {
                     answers.insert(answers.remove(at: index), at: 0)
                     continue
                 }
-                answers.removeAll(where: same)
+                answers.removeAll { same($0) && $0.problem != nil }
                 let answer = ScriptAnswer(script: script, language: language, source: text, service: service, origin: origin,
                                           maker: "Asking", working: true)
                 answers.insert(answer, at: 0)

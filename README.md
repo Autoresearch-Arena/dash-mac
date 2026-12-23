@@ -91,7 +91,7 @@ scripts/build-app.sh --install
 4. Rare and ancient scripts, such as Cherokee and Linear B, are folded into one row under the others. Click it to open it. It stays the way you leave it.
 5. Respelling is not translation. A reader sounds out your own words in other letters. English is respelled by sound, so turning the result back does not give the original spelling. Numbers, web and mail addresses and anything between double braces stay as they are; HTML tags and code do not.
 6. Vietnamese marks is a style and not a script: English that still reads as English, with stacked marks on every vowel and a bar through every d.
-7. Translate asks your translator, then the main model, then the fallback. It runs hot on purpose, at temperature 1.2 and top p 1: livelier wording, and a wrong word now and then. Both numbers are beside the button. Small models are poor at rare languages.
+7. Translate asks your translator, then the main model, then the fallback. It runs hot on purpose, at temperature 1.2 and top p 1: livelier wording, and a wrong word now and then. Both numbers are beside the button. Press Translate again for another wording. Small models are poor at rare languages.
 8. Google Translate is the last resort. Its button is there only while you have no model of your own picked, asks for one language at a time, and rests ten minutes after Google refuses. It needs no key or account. Swan Singer uses the same free, unofficial web address as markbarney.net/dash, so it can change or stop without notice, and it refuses people who ask for too much too quickly.
 9. Answers are shown the way they are read, right to left or in columns. Copy gives the plain text.
 
