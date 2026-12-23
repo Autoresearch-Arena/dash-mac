@@ -40,7 +40,10 @@ final class PastListModel {
     var selection: PastAttempt.ID? {
         didSet { if selection != oldValue { picked = shown.first { $0.id == selection } } }
     }
-    private(set) var picked: PastAttempt?
+    private(set) var picked: PastAttempt? {
+        // At once, so Return can never bring in one attempt with the text of another.
+        didSet { if picked?.id != oldValue?.id { (detail, fields, lit) = (nil, [], nil) } }
+    }
 
     private(set) var detail: RunDetail?
     private(set) var fields: [NamedText] = []
@@ -60,6 +63,9 @@ final class PastListModel {
                 && words.allSatisfy { text.contains($0) }
         }.map(\.0)
         if wasFirst || !shown.contains(where: { $0.id == selection }) { selection = shown.first?.id }
+        // The list may have been read again with this one's result.
+        let now = shown.first { $0.id == selection }
+        if picked != now { picked = now }
     }
 
     func step(_ by: Int) {
@@ -69,11 +75,10 @@ final class PastListModel {
 
     /// Reads the picked attempt's fields.
     func look() async {
-        (detail, fields, lit) = (nil, [], nil)
         // Holding an arrow key passes many attempts that nobody wants read.
         guard let picked, let past = desk?.past, (try? await Task.sleep(for: .milliseconds(60))) != nil else { return }
         let found = await past.detail(of: picked)
-        guard !Task.isCancelled, let found else { return }
+        guard !Task.isCancelled, let found, picked.id == self.picked?.id else { return }
         (detail, fields, lit) = (found, PastLayout.fields(found), PastLayout.longest(found))
     }
 }
@@ -290,7 +295,7 @@ private struct PastName: View {
             OutcomeLabel(outcome: run.outcome).fixedSize()
             Text("\(run.scenario)  \(run.model)  \(run.date?.formatted(.attempt) ?? "")").lineLimit(1)
         }
-        .help("\(run.title.isEmpty ? run.scenario : run.title), \(run.model)")
+        .help("\(run.title.isEmpty ? run.scenario : run.title), \(run.model), \(run.date?.formatted(.attempt) ?? "")")
     }
 }
 
