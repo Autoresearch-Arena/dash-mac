@@ -175,16 +175,17 @@ final class ScriptsModel {
             return
         }
         run(translatable, service: first?.id ?? roles.line().first?.id ?? "") { [roles] text, language, id in
-            var written = ""
+            var (written, credit) = ("", "")
             for try await part in roles.ask([ChatMessage(role: .user, text: Translator.request(text, to: language))], first: first) {
                 switch part {
-                case .loading(let model): self.update(id) { $0.maker = "Loading \(model.name), which can take minutes" }
                 case .speaker(let model, let fallback):
-                    self.update(id) { $0.maker = "Translated by \(model.name) on \(model.source)\(fallback ? ", your fallback" : "")" }
+                    credit = "Translated by \(model.name) on \(model.source)\(fallback ? ", your fallback" : "")"
+                    self.update(id) { $0.maker = "Asking \(model.name)" }
+                case .loading(let model): self.update(id) { $0.maker = "Loading \(model.name), which can take minutes" }
                 case .piece(let piece, _):
                     written += piece
                     let soFar = written.trimmingCharacters(in: .whitespacesAndNewlines)
-                    self.update(id) { $0.text = soFar }
+                    self.update(id) { ($0.text, $0.maker) = (soFar, soFar.isEmpty ? $0.maker : credit) }
                 case .speed: break
                 }
             }
@@ -197,9 +198,9 @@ final class ScriptsModel {
     func askGoogle() {
         guard canAskGoogle, let lit, let translator else { return }
         run([lit], service: "google") { text, language, id in
-            self.update(id) { $0.maker = "Translated by Google" }
+            self.update(id) { $0.maker = "Asking Google" }
             let translated = try await translator.google(text, to: language)
-            self.update(id) { $0.text = translated }
+            self.update(id) { ($0.text, $0.maker) = (translated, "Translated by Google") }
         }
     }
 
@@ -228,7 +229,10 @@ final class ScriptsModel {
                 do {
                     try await ask(text, language, answer.id)
                 } catch {
-                    update(answer.id) { $0.problem = Task.isCancelled ? "Stopped" : error.localizedDescription }
+                    update(answer.id) {
+                        $0.problem = Task.isCancelled ? "Stopped" : error.localizedDescription
+                        if $0.text.isEmpty { $0.maker = "Not translated" }
+                    }
                 }
                 update(answer.id) { $0.working = false }
                 if Task.isCancelled { break }
@@ -269,7 +273,7 @@ struct ScriptsView: View {
 
     var body: some View {
         GeometryReader { space in
-            let textHeight: CGFloat = space.size.height < 700 ? 100 : 160
+            let textHeight: CGFloat = space.size.height < 700 ? 120 : 160
             VStack(spacing: 8) {
                 TextPane(title: "Text", text: model.input) {
                     PastButton(screen: .scripts)
