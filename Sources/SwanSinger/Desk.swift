@@ -123,7 +123,8 @@ final class Desk {
     /// Brings a past submission to a screen. In the Arena that means back into its boxes under Write.
     func bring(_ past: PastInHand, to screen: Section, show: Bool = true) {
         if screen == .arena { arena.take(past) } else { textScreen(screen)?.take(past) }
-        origins[screen] = past.field.flatMap { Self.origin(of: $0, in: past) }
+        // Tags lays out every field at once, and that whole has no single box to go back to.
+        origins[screen] = screen == .tags ? nil : past.field.flatMap { Self.origin(of: $0, in: past) }
         if show { self.screen = screen }
     }
 
