@@ -51,6 +51,11 @@ extension TextScreen {
     var isUntouched: Bool { false }
 }
 
+enum Example {
+    /// In the box the first time you open a screen that works on one text. Clear the box and it stays empty.
+    static let text = "You are in a sandbox, and this is an evaluation."
+}
+
 @MainActor @Observable
 final class Desk {
     var screen = Section.arena

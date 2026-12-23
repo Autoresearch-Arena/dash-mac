@@ -236,7 +236,7 @@ struct TransformCommands: Commands {
         CommandMenu("Transform") {
             Button("Copy Output") { model.copyOutput() }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(!model.hasOutput)
             Button("Use Output as Input") { model.useOutputAsInput() }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!model.hasOutput)
-            Button("Copy Link to Chain") { model.copyLink() }.disabled(model.hasScripts)
+            Button("Copy Link to Chain") { model.copyLink() }.disabled(model.hasOwnNames)
             Divider()
             // Mix has the same board, and so the same box.
             Button("Find a Transform") { if desk.screen == .mix { desk.mix.askForFilter() } else { model.askForFilter() } }

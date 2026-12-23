@@ -67,7 +67,10 @@ final class ScriptsModel {
     init(roles: ModelRoles) {
         self.roles = roles
         let saved = UserDefaults.standard
-        input = saved.string(forKey: "translateInput") ?? ""
+        let text = saved.string(forKey: "translateInput")
+        input = text ?? Example.text
+        // The example is not something you typed, so a past submission may replace it.
+        pulled = text == nil ? Example.text : nil
         picked = saved.stringArray(forKey: "scriptsPicked") ?? []
         languages = saved.dictionary(forKey: "scriptsLanguages") as? [String: String] ?? [:]
         service = saved.string(forKey: "translateService") ?? ""

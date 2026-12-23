@@ -74,9 +74,11 @@ final class MixModel {
         func kept<Kept: Decodable>(_ key: String) -> Kept? {
             UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
         }
-        let text = UserDefaults.standard.string(forKey: "mixText") ?? ""
+        let typed = UserDefaults.standard.string(forKey: "mixText"), text = typed ?? Example.text
         self.transform = transform
         (input, words) = (text, Mixer.words(in: text))
+        // The example is not something you typed, so a past submission may replace it.
+        pulled = typed == nil ? text : nil
         (draft, saved) = (kept("mixDraft") ?? Draft(), kept("mixes") ?? [])
     }
 

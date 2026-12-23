@@ -34,8 +34,8 @@ struct ChainStrip: View {
                 .disabled(model.steps.count < 2)
                 .help("Keep only the last step")
             Button("Copy Link") { model.copyLink() }
-                .disabled(model.hasScripts)
-                .help(model.hasScripts ? "The website has no Scripts group, so a link cannot carry this chain. Remove the script steps to copy one."
+                .disabled(model.hasOwnNames)
+                .help(model.hasOwnNames ? "The website has no scripts or small codes, so a link cannot carry this chain. Remove those steps to copy one."
                                        : "A link that opens this chain on markbarney.net")
         }
         .controlSize(.small)

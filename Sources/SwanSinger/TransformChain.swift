@@ -1,8 +1,8 @@
 // Author: Claude Opus 5.6 High
 // Date: 23-December-2026
 // PURPOSE: Runs a chain one step at a time and keeps what each step made, and finds the transforms that would do
-//          nothing to a text. Scripts are respelled here, because the website's engine does not know them.
-// SRP/DRY check: Pass - the transforms themselves are DashEngine and Scripts; what is on screen is TransformModel.
+//          nothing to a text. The app's own names run here too, because the website's engine does not know them.
+// SRP/DRY check: Pass - the transforms themselves are DashEngine and OwnNames; what is on screen is TransformModel.
 import SwanCore
 import Foundation
 
@@ -38,13 +38,12 @@ actor ChainRunner {
             let text = run.output
             if let old = kept[step.id], old.transform == step.transform, same(old.param, step.param), same(old.input, text) {
                 run.output = old.output
-            } else if step.transform.hasPrefix(Scripts.prefix) {
+            } else if OwnNames.contain(step.transform) {
                 try Task.checkCancellation()
-                guard let script = Scripts.script(String(step.transform.dropFirst(Scripts.prefix.count))) else {
-                    run.failure = StepFailure(step: step.id, message: "step \(index + 1): this script is not in the app")
+                do { run.output = try OwnNames.run(step, on: text) } catch {
+                    run.failure = StepFailure(step: step.id, message: "step \(index + 1): \(error.localizedDescription)")
                     break
                 }
-                run.output = Scripts.respell(text, in: script)
             } else {
                 let result = try await engine.run([step], on: text)
                 if let error = result.error {
@@ -81,9 +80,9 @@ actor IdleFinder {
         self.engine = engine
         let working = try await engine.available(for: text)
         return names.filter { name in
-            guard name.hasPrefix(Scripts.prefix) else { return !working.contains(name) }
-            return Scripts.script(String(name.dropFirst(Scripts.prefix.count)))
-                .map { Scripts.respell(text, in: $0).utf8.elementsEqual(text.utf8) } ?? true
+            guard OwnNames.contain(name) else { return !working.contains(name) }
+            // Text that does not fit a small code leaves that name with nothing to do either.
+            return (try? OwnNames.run(ChainStep(name), on: text))?.utf8.elementsEqual(text.utf8) ?? true
         }
     }
 }

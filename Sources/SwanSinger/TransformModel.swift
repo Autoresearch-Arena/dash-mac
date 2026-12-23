@@ -2,22 +2,10 @@
 // Date: 23-December-2026
 // PURPOSE: State behind the Transform screen: the text, the chain and its lit slot, the filter box, and which names
 //          on the board are faint. Encode only, like markbarney.net/dash. The text and chain are remembered between launches.
-// SRP/DRY check: Pass - running a chain is TransformChain; the transforms come from DashEngine and Scripts.
+// SRP/DRY check: Pass - running a chain is TransformChain; what stands on the board is BoardNames.
 import AppKit
 import SwanCore
 import Observation
-
-/// One name on the board.
-struct BoardName: Identifiable, Hashable {
-    let id, label, note: String
-    let param: TransformParam?
-}
-
-struct BoardGroup: Identifiable, Hashable {
-    /// The engine's own name for it.
-    let id: String
-    let names: [BoardName]
-}
 
 @MainActor @Observable
 final class TransformModel {
@@ -64,7 +52,10 @@ final class TransformModel {
     @ObservationIgnored private var byID: [String: BoardName] = [:]
 
     init() {
-        input = UserDefaults.standard.string(forKey: "input") ?? ""
+        let text = UserDefaults.standard.string(forKey: "input")
+        input = text ?? Example.text
+        // The example is not something you typed, so a past submission may replace it.
+        pulled = text == nil ? Example.text : nil
         let saved = UserDefaults.standard.data(forKey: "steps").flatMap { try? JSONDecoder().decode([ChainStep].self, from: $0) } ?? []
         steps = saved.isEmpty ? [ChainStep("base64")] : saved
         lit = steps.last?.id
@@ -76,14 +67,7 @@ final class TransformModel {
             // Loading the engine takes a moment, so it happens off the main thread.
             let engine = try await Task.detached { try DashEngine() }.value
             let catalog = try await engine.catalog()
-            let scripts = Scripts.all.filter(\.respells)
-            board = catalog.groups.map { group in
-                BoardGroup(id: group, names: catalog.transforms.filter { $0.group == group }
-                    .map { BoardName(id: $0.id, label: $0.label, note: $0.note, param: $0.param) })
-            } + [BoardGroup(id: "scripts", names: (scripts.filter { !$0.rare } + scripts.filter(\.rare)).map { script in
-                BoardName(id: Scripts.prefix + script.id, label: script.name,
-                          note: ["The same words in \(script.name) letters.", script.note].filter { !$0.isEmpty }.joined(separator: " "), param: nil)
-            })]
+            board = await BoardNames.groups(catalog, engine: engine)
             byID = Dictionary(uniqueKeysWithValues: board.flatMap(\.names).map { ($0.id, $0) })
             self.engine = engine
             self.catalog = catalog
@@ -104,7 +88,8 @@ final class TransformModel {
     /// The step whose setting shows beside the filter: the lit one, or the newest while you are adding.
     var settingStep: ChainStep? { litIndex.map { steps[$0] } ?? steps.last }
     var hasOutput: Bool { failure == nil && engineProblem == nil && !output.isEmpty }
-    var hasScripts: Bool { steps.contains { $0.transform.hasPrefix(Scripts.prefix) } }
+    /// A step the website does not have.
+    var hasOwnNames: Bool { steps.contains { OwnNames.contain($0.transform) } }
     func name(of step: ChainStep) -> BoardName? { byID[step.transform] }
     func label(for step: ChainStep) -> String { byID[step.transform]?.label ?? step.transform }
     func group(of step: ChainStep) -> String { board.first { $0.names.contains { $0.id == step.transform } }?.id ?? "" }
@@ -252,7 +237,7 @@ final class TransformModel {
     }
 
     func copyLink() {
-        guard let engine, !hasScripts else { return }
+        guard let engine, !hasOwnNames else { return }
         let steps = steps
         Task {
             if let list = try? await engine.link(for: steps) {
@@ -318,8 +303,11 @@ final class TransformModel {
 
     /// Every name on the board that fits these words. Nil when the engine is not there, or the asking task was cancelled.
     func names(matching words: String) async -> Set<String>? {
-        let scripts = (board.last?.names ?? []).filter { "scripts \($0.label) \($0.note)".localizedCaseInsensitiveContains(words) }.map(\.id)
-        return try? await engine?.search(words).union(scripts)
+        // The engine knows its own names. The app's are looked up here, by group, name and note.
+        let own = board.flatMap { group in
+            group.names.filter { OwnNames.contain($0.id) && "\(group.id) \($0.label) \($0.note)".localizedCaseInsensitiveContains(words) }.map(\.id)
+        }
+        return try? await engine?.search(words).union(own)
     }
 
     /// Runs steps apart from the ones on this screen, so the results kept for the screen stay.

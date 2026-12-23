@@ -13,7 +13,7 @@ The clickable picture is [23-Dec-2026-version-0.4-picture.html](23-Dec-2026-vers
 
 ## Where this stands
 
-Twelve pieces at first, and some that came later. Almost none of them has to wait for another, because each owns its own files and the names they share are agreed below. Only piece 0 comes first, and only 12, 13 and 17 come last.
+Twelve pieces at first, and some that came later. Almost none of them has to wait for another, because each owns its own files and the names they share are agreed below. Only piece 0 comes first, and only 12, 13 and 21 come last.
 
 Keep this table true. Before you start a piece, change its line to "in progress" with your name and the time, and push that, so two people never build the same one. Push whenever something works.
 
@@ -37,7 +37,11 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 14. Mix screen, the choosing (Part 8) | nothing | Done, Claude Opus 5.6 High |
 | 15. Mix screen, its state (Part 8) | nothing | Done, Claude Opus 5.6 High |
 | 16. Mix screen, what you see (Part 8) | nothing | Done, Claude Opus 5.6 High |
-| 17. Public download of 0.4.0 | the owner has tried it | Not started; waits for the owner |
+| 17. Data Matrix (Part 9) | nothing | In progress, Claude Opus 5.6 High |
+| 18. Micro QR (Part 9) | nothing | In progress, Claude Opus 5.6 High |
+| 19. Names that look like buttons, in their own lettering (Part 9) | nothing | In progress, Claude Opus 5.6 High |
+| 20. Codes drawn without gaps (Part 9) | nothing | In progress, Claude Opus 5.6 High |
+| 21. Public download of 0.4.0 | the owner has tried it | Not started; waits for the owner |
 
 ## What was asked for
 
@@ -80,6 +84,10 @@ One builder per row. Nobody edits a file in another row. README, CHANGELOG, Info
 | 14. Mix, the choosing | new core `Mixer`; new `MixerTests` |
 | 15. Mix, its state | new `MixModel`, and `MixRunner` if it helps |
 | 16. Mix, what you see | new `MixView`, and `MixBar` if it helps; `ExactTextView` |
+| 17. Data Matrix | core `DataMatrix`; new `DataMatrixTests` |
+| 18. Micro QR | core `MicroQR`; new `MicroQRTests` |
+| 19. Names that look like buttons | `TransformBoard`, `BoardNames`, `Kit`, `Palette`, `MixBar`, `TransformStrip` |
+| 20. Codes without gaps | `ExactTextView`, core `ScanCodes`; new `ScanCodeTests` |
 
 ## Names the pieces share
 
@@ -100,6 +108,9 @@ The names are in the code, so the compiler keeps everyone honest. Some still hav
 | `PastModel`, `PastPicker` | `PastInHand` (the attempt you are working from and the field you are on), `pull(_:to:)`, `work(on:in:)`, `letGo()`, `PastButton(screen:)`, `PastStrip(screen:)`, `PastSendMenu` |
 | `ArenaModel` | `take(_:)` puts every field of a past submission under Write; `putBack(_:)` returns texts to their boxes, or says why not; `learned` reports attempts it has just read |
 | core `Mixer` | `Look` (one name or several in a row), `Mix` (what the slider deals out), `SavedMix`, `MixWord`, `MixRun`, and the four functions that choose |
+| core `ScanCodes`, `Squares`, `OwnNames` | the small codes, a code as rows of dark and light, and the names the app runs itself because the engine does not know them |
+| `BoardNames` | the order of the names, and which are written in their own lettering |
+| `Example`, in `Desk` | the text in an empty app |
 | `BoardOwner`, in `TransformBoard` | what a screen needs to have the board of names on it. Transform and Mix do |
 | `ChatModel` | `begin(title:)`, `send(_:in:)`, `conversation(_:)`: a saved chat that another screen can hold |
 
@@ -222,6 +233,18 @@ How it is built:
 4. `MixModel` holds everything, runs the pieces with a `ChainRunner` of its own, and remembers what each look made of each piece, so a slow name is not run twice. A newer change cancels an older run. A piece that fails stays plain, and the screen says how many failed and why.
 5. Typing lights nothing, or the word at the end would be lit all the time. Only a click, a drag or a selection made with the keys does.
 6. Settings: `mixText`, `mixDraft` (by hand, mix, shuffle) and `mixes`, all in the person's own settings. Every click that changes something is one Undo, as on Transform.
+
+## Part 9. The board, small codes and the example text
+
+Asked for on 23 December, after the owner had tried Mix: the names should look a little more like buttons, and like the thing they make. In Glyphs, Fraktur leads and the ones people use follow. The QR code was the best find in Codes, so there should be smaller codes of that kind. The example text on a first launch should be "You are in a sandbox, and this is an evaluation."
+
+1. Every name on the board has a face and an edge, like a key. It lifts under the pointer. The board stays dense and names keep their place.
+2. A name whose lettering can still be read is written in it. Where it could not be read, a letter or two of it follows the plain name. The filter, the chain, saved mixes and VoiceOver always use the plain name.
+3. `BoardNames` has the order. Glyphs begins with Fraktur, bold Fraktur and the spaced-out ones. `spaces` moved there from Text Ops. Codes begins with the QR code and the small codes.
+4. The small codes are made on this Mac: small QR, Data Matrix, Aztec, Micro QR and a barcode. The website does not have them, so a link to a chain cannot carry them, as with scripts.
+5. `small` puts four squares into one character, `large` two. Squares in a small code are twice as tall as wide in most fonts. Scanners cope with that.
+6. The app's own font leaves thin gaps between lines, and a scanner then misses even the website's QR code. So boxes that only show text draw block characters as solid shapes that touch. The text itself does not change. In other programs it depends on their font.
+7. The example text is there only until you type or clear the box, and a past submission replaces it.
 
 ## How to build, check and install
 
