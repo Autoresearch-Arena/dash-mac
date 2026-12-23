@@ -435,8 +435,9 @@ private struct ActionBar: View {
                     .help("Sends this text to Google Translate, for this one language.")
             }
             PickedRow(model: model)
-            Text(model.hasModel ? "Respelling is not translation: it keeps the words and changes the letters. Only Google's button sends your text to Google."
-                 : "Respelling is not translation: it keeps the words and changes the letters. To translate with your own model, pick a main model under Models.")
+            Text("Respelling is not translation: it keeps the words and changes the letters. " + (model.hasModel
+                 ? "Only Google's button sends your text to Google."
+                 : "To translate with your own model, pick a main model under Models."))
                 .font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(1)
         }
         .controlSize(.small)
