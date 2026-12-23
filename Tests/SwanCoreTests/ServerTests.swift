@@ -194,7 +194,9 @@ private final class TinyServer: Sendable {
             if path.hasSuffix("chat/completions") { self.chats.withLock { $0.append(body) } }
             let (text, closes) = switch answer(path, body) {
             case .whole(let code, let text): ("HTTP/1.1 \(code) X\r\nContent-Length: \(text.utf8.count)\r\nConnection: close\r\n\r\n\(text)", true)
-            case .stream(let lines, let closes): ("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n\(lines.joined(separator: "\n\n"))\n\n", closes)
+            // Without a type, macOS holds the first 512 bytes back to guess one, and a short answer never arrives.
+            case .stream(let lines, let closes):
+                ("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n\(lines.joined(separator: "\n\n"))\n\n", closes)
             }
             connection.send(content: Data(text.utf8), contentContext: closes ? .finalMessage : .defaultMessage, isComplete: closes,
                             completion: .contentProcessed { _ in })
