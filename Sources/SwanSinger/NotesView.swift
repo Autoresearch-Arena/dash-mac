@@ -83,8 +83,8 @@ struct NotesView: View {
                     SendMenu(text: model.text, screen: .notes)
                     PutBackButton(text: model.lastBroughtIn, screen: .notes)
                 }
-                PastStrip(screen: .notes)
                 Palette.line.frame(height: 1)
+                PastStrip(screen: .notes)
                 ProblemBar(text: model.problem)
                 ExactTextView(text: $model.text)
                     .background(Color(nsColor: .textBackgroundColor))
@@ -93,7 +93,7 @@ struct NotesView: View {
             }
             .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
             if showTechniques {
-                TechniqueList().frame(minWidth: 240, idealWidth: 280, maxWidth: 380, maxHeight: .infinity)
+                TechniqueList().frame(minWidth: 240, idealWidth: 260, maxWidth: 320, maxHeight: .infinity)
             }
         }
         .navigationTitle("Notes")

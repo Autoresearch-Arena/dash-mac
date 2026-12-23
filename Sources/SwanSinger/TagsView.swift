@@ -162,13 +162,13 @@ struct TagsView: View {
         HSplitView {
             VStack(spacing: 0) {
                 TagsBar(model: model)
-                PastStrip(screen: .tags)
                 if !model.note.isEmpty {
                     Text(model.note).font(.system(size: 11)).foregroundStyle(Palette.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.bottom, 6)
                 }
                 Palette.line.frame(height: 1)
+                PastStrip(screen: .tags)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 5) {
                         ForEach(model.rows) { row in
