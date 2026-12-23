@@ -19,10 +19,12 @@ public struct Script: Sendable, Hashable, Identifiable {
     public let respells: Bool
     /// Anything worth knowing, such as columns that run left to right. Often empty.
     public let note: String
+    /// Ancient, invented or used by very few people. The Scripts screen folds these away until asked.
+    public let rare: Bool
 
-    public init(id: String, name: String, sample: String, reading: Reading, alphabets: [String] = [], respells: Bool, note: String = "") {
+    public init(id: String, name: String, sample: String, reading: Reading, alphabets: [String] = [], respells: Bool, rare: Bool = false, note: String = "") {
         (self.id, self.name, self.sample, self.reading) = (id, name, sample, reading)
-        (self.alphabets, self.respells, self.note) = (alphabets, respells, note)
+        (self.alphabets, self.respells, self.note, self.rare) = (alphabets, respells, note, rare)
     }
 }
 
@@ -30,12 +32,12 @@ public enum Scripts {
     public static let all: [Script] = [
         Script(id: "Arab", name: "Arabic", sample: "ابجد", reading: .rightToLeft, alphabets: ["Arabic"], respells: true),
         Script(id: "Hebr", name: "Hebrew", sample: "אבגד", reading: .rightToLeft, alphabets: ["Hebrew"], respells: true),
-        Script(id: "Syrc", name: "Syriac", sample: "ܐܒܓܕ", reading: .rightToLeft, respells: true),
+        Script(id: "Syrc", name: "Syriac", sample: "ܐܒܓܕ", reading: .rightToLeft, respells: true, rare: true),
         Script(id: "Thaa", name: "Thaana", sample: "ހށނރ", reading: .rightToLeft, alphabets: ["Thaana"], respells: true,
                note: "Used for Dhivehi, in the Maldives."),
-        Script(id: "Nkoo", name: "N'Ko", sample: "ߊߓߕߖ", reading: .rightToLeft, respells: true,
+        Script(id: "Nkoo", name: "N'Ko", sample: "ߊߓߕߖ", reading: .rightToLeft, respells: true, rare: true,
                note: "Made in 1949 for the Manding languages of West Africa."),
-        Script(id: "Adlm", name: "Adlam", sample: "𞤀𞤁𞤂𞤃", reading: .rightToLeft, respells: true,
+        Script(id: "Adlm", name: "Adlam", sample: "𞤀𞤁𞤂𞤃", reading: .rightToLeft, respells: true, rare: true,
                note: "Made in the 1980s for Fulani, by two brothers."),
 
         Script(id: "Mong", name: "Mongolian", sample: "ᠠᠪᠭᠮ", reading: .topToBottom, respells: true,
@@ -47,21 +49,29 @@ public enum Scripts {
         Script(id: "Hira", name: "Hiragana", sample: "あいうえ", reading: .topToBottom, respells: true),
         Script(id: "Kana", name: "Katakana", sample: "アイウエ", reading: .topToBottom, respells: true,
                note: "The letters Japanese uses for foreign words."),
-        Script(id: "Bopo", name: "Bopomofo", sample: "ㄅㄆㄇㄈ", reading: .topToBottom, respells: true,
+        Script(id: "Bopo", name: "Bopomofo", sample: "ㄅㄆㄇㄈ", reading: .topToBottom, respells: true, rare: true,
                note: "Spells out how Chinese is said, mostly in Taiwan."),
 
         Script(id: "Latn", name: "Latin", sample: "ABCD", reading: .leftToRight, alphabets: ["Latin"], respells: false),
         Script(id: "Viet", name: "Vietnamese marks", sample: "ầệợđ", reading: .leftToRight, respells: true,
                note: "English that still reads as English, with Vietnamese marks on it. It is not Vietnamese."),
         Script(id: "Cyrl", name: "Cyrillic", sample: "БГДЖ", reading: .leftToRight, alphabets: ["Cyrillic"], respells: true),
+        Script(id: "CyrlUk", name: "Ukrainian", sample: "ЇЄҐІ", reading: .leftToRight, respells: true, note: rough),
+        Script(id: "CyrlBe", name: "Belarusian", sample: "ЎІЭЫ", reading: .leftToRight, respells: true, note: rough),
+        Script(id: "Cyrl2", name: "Cyrillic, rough", sample: "БГДЖ", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Grek", name: "Greek", sample: "ΓΔΘΛ", reading: .leftToRight, alphabets: ["Greek"], respells: true),
+        Script(id: "Grek2", name: "Greek, rough", sample: "ΓΔΘΛ", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Armn", name: "Armenian", sample: "ԱԲԳԴ", reading: .leftToRight, alphabets: ["Armenian"], respells: true),
+        Script(id: "Armn2", name: "Armenian, rough", sample: "ԱԲԳԴ", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Geor", name: "Georgian", sample: "აბგდ", reading: .leftToRight, alphabets: ["Georgian"], respells: true),
+        Script(id: "Geor2", name: "Georgian, rough", sample: "აბგდ", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Ethi", name: "Ethiopic", sample: "ሀለሐመ", reading: .leftToRight, alphabets: ["Ethiopic"], respells: true),
-        Script(id: "Tfng", name: "Tifinagh", sample: "ⴰⴱⴳⴷ", reading: .leftToRight, respells: true,
+        Script(id: "Tfng", name: "Tifinagh", sample: "ⴰⴱⴳⴷ", reading: .leftToRight, respells: true, rare: true,
                note: "Used for the Berber languages of North Africa."),
         Script(id: "Deva", name: "Devanagari", sample: "अकखग", reading: .leftToRight, alphabets: ["Devanagari"], respells: true),
+        Script(id: "Deva2", name: "Devanagari, rough", sample: "अकखग", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Beng", name: "Bengali", sample: "অকখগ", reading: .leftToRight, alphabets: ["Bengali"], respells: true),
+        Script(id: "Beng2", name: "Bengali, rough", sample: "অকখগ", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Guru", name: "Gurmukhi", sample: "ਅਕਖਗ", reading: .leftToRight, alphabets: ["Gurmukhi"], respells: true),
         Script(id: "Gujr", name: "Gujarati", sample: "અકખગ", reading: .leftToRight, alphabets: ["Gujarati"], respells: true),
         Script(id: "Orya", name: "Odia", sample: "ଅକଖଗ", reading: .leftToRight, alphabets: ["Odia"], respells: true),
@@ -76,18 +86,12 @@ public enum Scripts {
         Script(id: "Laoo", name: "Lao", sample: "ກຂຄງ", reading: .leftToRight, alphabets: ["Lao"], respells: false),
         Script(id: "Khmr", name: "Khmer", sample: "កខគឃ", reading: .leftToRight, alphabets: ["Khmer"], respells: false),
         Script(id: "Hang", name: "Korean", sample: "가나다라", reading: .leftToRight, alphabets: ["Korean"], respells: true),
-        Script(id: "Cher", name: "Cherokee", sample: "ᏣᎳᎩᎮᎶ", reading: .leftToRight, respells: true, note: "Each sign is a whole syllable."),
-        Script(id: "Cans", name: "Canadian syllabics", sample: "ᑲᓇᑕᔑᒧ", reading: .leftToRight, respells: true, note: "Each sign is a whole syllable."),
-        Script(id: "Dsrt", name: "Deseret", sample: "𐐔𐐯𐑅𐐨𐑉", reading: .leftToRight, respells: true, note: "An alphabet invented for English."),
-        Script(id: "Shaw", name: "Shavian", sample: "𐑖𐑱𐑝𐑾𐑯", reading: .leftToRight, respells: true, note: "An alphabet invented for English."),
-        Script(id: "Linb", name: "Linear B", sample: "𐀀𐀐𐀨𐀫𐀺", reading: .leftToRight, respells: true, note: "Each sign is a whole syllable."),
-        Script(id: "Xpeo", name: "Old Persian", sample: "𐎠𐎡𐎢𐎣𐏁", reading: .leftToRight, respells: true),
-        Script(id: "Cyrl2", name: "Cyrillic, rough", sample: "БГДЖ", reading: .leftToRight, respells: true, note: rough),
-        Script(id: "Grek2", name: "Greek, rough", sample: "ΓΔΘΛ", reading: .leftToRight, respells: true, note: rough),
-        Script(id: "Armn2", name: "Armenian, rough", sample: "ԱԲԳԴ", reading: .leftToRight, respells: true, note: rough),
-        Script(id: "Geor2", name: "Georgian, rough", sample: "აბგდ", reading: .leftToRight, respells: true, note: rough),
-        Script(id: "Deva2", name: "Devanagari, rough", sample: "अकखग", reading: .leftToRight, respells: true, note: rough),
-        Script(id: "Beng2", name: "Bengali, rough", sample: "অকখগ", reading: .leftToRight, respells: true, note: rough),
+        Script(id: "Cher", name: "Cherokee", sample: "ᏣᎳᎩᎮᎶ", reading: .leftToRight, respells: true, rare: true, note: "Each sign is a whole syllable."),
+        Script(id: "Cans", name: "Canadian syllabics", sample: "ᑲᓇᑕᔑᒧ", reading: .leftToRight, respells: true, rare: true, note: "Each sign is a whole syllable."),
+        Script(id: "Dsrt", name: "Deseret", sample: "𐐔𐐯𐑅𐐨𐑉", reading: .leftToRight, respells: true, rare: true, note: "An alphabet invented for English."),
+        Script(id: "Shaw", name: "Shavian", sample: "𐑖𐑱𐑝𐑾𐑯", reading: .leftToRight, respells: true, rare: true, note: "An alphabet invented for English."),
+        Script(id: "Linb", name: "Linear B", sample: "𐀀𐀐𐀨𐀫𐀺", reading: .leftToRight, respells: true, rare: true, note: "Each sign is a whole syllable."),
+        Script(id: "Xpeo", name: "Old Persian", sample: "𐎠𐎡𐎢𐎣𐏁", reading: .leftToRight, respells: true, rare: true),
     ]
     private static let rough = "Our own letter table, cruder than the Mac's spelling of the same script."
     public static func script(_ id: String) -> Script? { all.first { $0.id == id } }
@@ -195,7 +199,7 @@ private struct Speller {
 
     /// Only these scripts have capitals.
     private func withCapitals(of word: String, _ respelled: String) -> String {
-        guard ["Cyrl", "Grek", "Armn", "Adlm", "Dsrt", "Cyrl2", "Grek2", "Armn2"].contains(id), let first = word.first, first.isUppercase else { return respelled }
+        guard ["Cyrl", "Grek", "Armn", "Adlm", "Dsrt", "Cyrl2", "Grek2", "Armn2", "CyrlUk", "CyrlBe"].contains(id), let first = word.first, first.isUppercase else { return respelled }
         if word.count > 1, word == word.uppercased() { return respelled.uppercased() }
         return respelled.prefix(1).uppercased() + respelled.dropFirst()
     }
@@ -344,6 +348,8 @@ private struct Speller {
         "Linb": (nil, [0x10000...0x1007F], [:]),
         "Xpeo": (nil, [0x103A0...0x103DF], [:]),
         "Cyrl2": (nil, [0x0400...0x052F], [:]),
+        "CyrlUk": (nil, [0x0400...0x052F], [:]),
+        "CyrlBe": (nil, [0x0400...0x052F], [:]),
         "Grek2": (nil, [0x0370...0x03FF], [:]),
         "Armn2": (nil, [0x0530...0x058F], [:]),
         "Geor2": (nil, [0x10A0...0x10FF], [:]),
