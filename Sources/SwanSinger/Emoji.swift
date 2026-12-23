@@ -8,6 +8,7 @@ import SwanCore
 /// Stand-ins: piece 1 fills these in from the plan's table.
 enum Emoji {
     static let unknown = "▫️"
+    /// Past submissions: the button, and the strip that shows which one you are working from.
     static let past = "📤"
     static func group(_ name: String) -> String { unknown }
     static func kind(_ kind: TagBlock.Kind) -> String { unknown }
