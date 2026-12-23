@@ -89,23 +89,32 @@ struct FormBoxes: View {
     @FocusState private var focus: FormField.ID?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(form.fields.enumerated()), id: \.element.id) { index, field in
-                    if index == 0 || form.fields[index - 1].group != field.group {
-                        NameLabel(emoji: field.injection > 0 ? Emoji.places : Emoji.write, text: field.group.isEmpty ? "Message" : field.group)
-                            .fontWeight(.semibold).help(field.service.isEmpty ? field.group : "\(field.service): \(field.group)")
-                            .padding(.top, index == 0 ? 0 : 6)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(form.fields.enumerated()), id: \.element.id) { index, field in
+                        if index == 0 || form.fields[index - 1].group != field.group {
+                            NameLabel(emoji: field.injection > 0 ? Emoji.places : Emoji.write, text: field.group.isEmpty ? "Message" : field.group)
+                                .fontWeight(.semibold).help(field.service.isEmpty ? field.group : "\(field.service): \(field.group)")
+                                .padding(.top, index == 0 ? 0 : 6)
+                        }
+                        FieldEditor(field: field, rule: model.rule(field), changed: model.draft(field) != nil, fresh: model.isFresh(field),
+                                    origin: model.origin(of: field), text: Binding { model.text(field) } set: { model.write($0, in: field) })
+                            .focused($focus, equals: field.id)
+                            .id(field.id)
+                        if model.clashes(field) { ClashQuestion(model: model, field: field) }
                     }
-                    FieldEditor(field: field, rule: model.rule(field), changed: model.draft(field) != nil, fresh: model.isFresh(field),
-                                origin: model.origin(of: field), text: Binding { model.text(field) } set: { model.write($0, in: field) })
-                        .focused($focus, equals: field.id)
-                    if model.clashes(field) { ClashQuestion(model: model, field: field) }
+                    if form.fields.isEmpty { Text("The page has no text boxes open right now.").foregroundStyle(Palette.quiet) }
+                    ForEach(form.todo, id: \.self) { Label($0, systemImage: "circle.dashed").font(.callout).foregroundStyle(Palette.quiet) }
                 }
-                if form.fields.isEmpty { Text("The page has no text boxes open right now.").foregroundStyle(Palette.quiet) }
-                ForEach(form.todo, id: \.self) { Label($0, systemImage: "circle.dashed").font(.callout).foregroundStyle(Palette.quiet) }
+                .padding(8)
             }
-            .padding(8)
+            .onChange(of: model.jump, initial: true) { _, box in
+                guard let box else { return }
+                model.jump = nil
+                // After the boxes are laid out: the tab may only just have opened.
+                Task { withAnimation { reader.scrollTo(box, anchor: .center) } }
+            }
         }
         .onChange(of: focus) { _, now in
             if let field = form.fields.first(where: { $0.id == now }) { model.entered(field) }

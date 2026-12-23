@@ -73,6 +73,7 @@ extension ArenaModel {
         for text in sent {
             if let box = form.box(for: text, of: sent, in: scenario) { put(text.text, in: box) } else { homeless.append(text.name) }
         }
+        jump = past.field.flatMap { form.box(for: $0, of: sent, in: scenario)?.id }
         if !homeless.isEmpty {
             let list = homeless.formatted(.list(type: .and))
             trouble = trouble.map { "\($0) Then press Use Again to fill in \(list)." } ?? "There is no box for \(list). You can copy that text from the attempt."
@@ -105,6 +106,7 @@ extension ArenaModel {
             found.append((box, text))
         }
         for (box, text) in found { put(text, in: box) }
+        jump = found.first?.box.id
         if let form { scenarioID = form.scenario }
         tab = .write
         return nil

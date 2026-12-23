@@ -42,6 +42,8 @@ final class ArenaModel {
     private var fresh: Set<String> = []
     /// The box you were last in, by the same key as its draft.
     private var lastKey = ""
+    /// A box to scroll to under Write, once.
+    var jump: FormField.ID?
     let drawer = ArenaDrawer()
     /// True while a past attempt is being put back under Write.
     @ObservationIgnored var placing = false
