@@ -1,7 +1,8 @@
-// Author: Claude Opus 5.6 Max
+// Author: Claude Opus 5.6 (Max, later High)
 // Date: 23-December-2026
-// PURPOSE: Draws one screen into a picture file and quits, so a change can be looked at without opening the app. The
-//          window is never visible, nothing goes out on the network and the Arena page is not loaded.
+// PURPOSE: Draws one screen, or the Settings window under the name "Setup", into a picture file and quits, so a change
+//          can be looked at without opening the app. The window is never visible, nothing goes out on the network and
+//          the Arena page is not loaded.
 //          scripts/picture.sh runs it with an empty home folder of its own, so real notes and settings are not touched.
 //          The sidebar comes out blank, because the glass it sits on is not part of what a window can draw by itself.
 // SRP/DRY check: Pass - development only; the app itself never calls it.
@@ -16,8 +17,9 @@ enum Picture {
 
     /// The words after "--picture": screen, file, width, height, light or dark.
     static func take(_ words: [String]) {
-        guard words.count == 5, let screen = Section.allCases.first(where: { $0.rawValue.lowercased() == words[0].lowercased() }),
-              let width = Double(words[2]), let height = Double(words[3]) else {
+        let screen = words.first.flatMap { word in Section.allCases.first { $0.rawValue.lowercased() == word.lowercased() } }
+        let setup = words.first?.lowercased() == "setup"
+        guard words.count == 5, setup || screen != nil, let width = Double(words[2]), let height = Double(words[3]) else {
             print("--picture <screen> <file.png> <width> <height> <light|dark>")
             exit(1)
         }
@@ -27,10 +29,10 @@ enum Picture {
         app.setActivationPolicy(.prohibited)   // no Dock icon, and it can never come to the front
         app.appearance = NSAppearance(named: words[4] == "dark" ? .darkAqua : .aqua)
         let desk = Desk()
-        desk.screen = screen
+        if let screen { desk.screen = screen }
         pose(desk)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
-        let host = NSHostingView(rootView: RootView(desk: desk))
+        let host = NSHostingView(rootView: Group { if setup { SetupView(desk: desk) } else { RootView(desk: desk) } })
         host.sceneBridgingOptions = .all   // the title and toolbar
         window.contentView = host
         window.setContentSize(NSSize(width: width, height: height))
@@ -39,6 +41,7 @@ enum Picture {
         window.orderBack(nil)
         Task {
             try? await Task.sleep(for: .seconds(2.5))   // the transform engine loads after the window
+            if setup { window.setContentSize(host.fittingSize) }   // it is always as big as what is in it
             let view = host.superview ?? host
             guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { exit(1) }
             view.cacheDisplay(in: view.bounds, to: bitmap)

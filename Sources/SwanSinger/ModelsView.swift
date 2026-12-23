@@ -105,6 +105,9 @@ final class ModelsModel {
         if case .on(let rows) = states[server.url] { rows } else { [] }
     }
 
+    /// True once any server has a model that can be picked.
+    var canPick: Bool { servers.contains { rows(of: $0).contains { $0.choice != nil } } }
+
     /// Whether a picked model can be asked right now, as of the last look.
     func presence(of choice: ModelChoice) -> Presence {
         guard case .local(let url) = choice.route, !servers.isEmpty else { return .unknown }
@@ -213,6 +216,8 @@ final class ModelsModel {
 }
 
 extension ModelRoles {
+    var nonePicked: Bool { main == nil && fallback == nil && translator == nil }
+
     /// The same model cannot step in for itself, so making one the other role takes it out of its old one.
     func setMain(_ choice: ModelChoice?) {
         main = choice

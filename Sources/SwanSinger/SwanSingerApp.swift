@@ -1,6 +1,6 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
-// PURPOSE: App entry: one window with every screen in the sidebar, plus the menu commands.
+// PURPOSE: App entry: one window with every screen in the sidebar, the Settings window, and the menu commands.
 // SRP/DRY check: Pass - wiring only; each screen lives in its own file, and what they share is Desk.
 import AppKit
 import SwiftUI
@@ -41,12 +41,12 @@ enum Start {
 struct SwanSingerApp: App {
     @State private var desk = Desk()
     @Environment(\.scenePhase) private var phase
+    static let mainWindow = "main"
 
     var body: some Scene {
-        Window("Swan Singer", id: "main") {
-            RootView(desk: desk)
+        Window("Swan Singer", id: Self.mainWindow) {
+            MainWindow(desk: desk)
                 .frame(minWidth: 960, minHeight: 560)
-                .task { desk.start() }
                 // Catches words typed in the half second before Quit.
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save() }
         }
@@ -62,6 +62,24 @@ struct SwanSingerApp: App {
             PastCommands(desk: desk)
             ArenaCommands(desk: desk)
             TransformCommands(desk: desk)
+            CommandGroup(replacing: .help) {
+                SettingsLink { Text("Set Up Swan Singer…") }
+                Link("Swan Singer Guide", destination: URL(string: "https://github.com/Autoresearch-Arena/swan-singer#readme")!)
+            }
+        }
+        Settings { SetupView(desk: desk) }
+    }
+}
+
+/// Starts the app, and shows a new person the Settings window once.
+private struct MainWindow: View {
+    let desk: Desk
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        RootView(desk: desk).task {
+            desk.start()
+            if !desk.setupShown, desk.roles.nonePicked { openSettings() }
         }
     }
 }

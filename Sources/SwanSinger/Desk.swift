@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Max
+// Author: Claude Opus 5.6 (Max, later High)
 // Date: 23-December-2026
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
@@ -68,6 +68,12 @@ final class Desk {
     /// Why the last text could not go back into the Arena, and the text itself, so it can still be copied.
     private(set) var stuck: (reason: String, text: String)?
     private var origins: [Section: Origin] = [:]
+    @ObservationIgnored private var started = false
+    /// Whether the Settings window was ever open, so it opens by itself only for a new person.
+    var setupShown: Bool {
+        get { UserDefaults.standard.bool(forKey: "setupShown") }
+        set { UserDefaults.standard.set(newValue, forKey: "setupShown") }
+    }
 
     init() {
         chat = ChatModel(roles: roles)
@@ -76,8 +82,11 @@ final class Desk {
         arena.learned = { [weak past] in past?.learned($0, of: $1) }
     }
 
-    /// Runs once as the window opens, so the Arena page is loading from the first second whatever you look at.
+    /// Runs as the window opens, so the Arena page is loading from the first second whatever you look at. Only the first
+    /// time counts: the window can be closed and opened again while Settings is open.
     func start() {
+        guard !started else { return }
+        started = true
         arena.start()
         past.start()
         Task {
