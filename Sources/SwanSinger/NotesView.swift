@@ -1,8 +1,9 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
 // PURPOSE: The Notes screen: one plain-text file that saves itself, beside the technique names as a memory
 //          jogger. The file is ~/Library/Application Support/Swan Singer/notes.txt.
 // SRP/DRY check: Pass - names only, from MrGoose's built-in list (Apache-2.0, github.com/BobPotat0/MrGoose).
+import SwanCore
 import SwiftUI
 
 @MainActor @Observable
@@ -43,6 +44,12 @@ final class NotesModel {
         pending?.cancel()
         pending = Task { if (try? await Task.sleep(for: .milliseconds(500))) != nil { save() } }
     }
+}
+
+/// Stand-in: piece 11 decides how an entry looks.
+extension NotesModel: TextScreen {
+    func take(_ text: String) { self.text += (self.text.isEmpty ? "" : "\n\n") + text }
+    func take(_ past: PastInHand) { if let field = past.field { take(PastLayout.note(past.summary, field.text)) } }
 }
 
 struct NotesView: View {

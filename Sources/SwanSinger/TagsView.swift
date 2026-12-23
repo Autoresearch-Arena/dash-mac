@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: The Tags screen: nested blocks on the left, the finished text on the right with real tokens picked out in
 //          colour and numbered. Copies as text, or saves with token numbers for fine-tuning.
@@ -116,10 +116,14 @@ final class TagsModel {
     }
 }
 
+/// Stand-in: piece 11 decides where new text goes among the blocks.
+extension TagsModel: TextScreen {
+    func take(_ text: String) { blocks.append(TagBlock(.text, text: text)) }
+    func take(_ past: PastInHand) { blocks = PastLayout.blocks(past.detail) }
+}
+
 struct TagsView: View {
     @Bindable var model: TagsModel
-    let sendToChat: (String) -> Void
-    let sendToTransform: (String) -> Void
 
     var body: some View {
         HSplitView {
@@ -155,7 +159,7 @@ struct TagsView: View {
                 }
             }
             .frame(minWidth: 400, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
-            TagsOutput(model: model, sendToChat: sendToChat, sendToTransform: sendToTransform)
+            TagsOutput(model: model)
                 .frame(minWidth: 380, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Tags")
@@ -237,8 +241,6 @@ struct TagRow: View {
 
 struct TagsOutput: View {
     let model: TagsModel
-    let sendToChat: (String) -> Void
-    let sendToTransform: (String) -> Void
     @State private var showTokens = false
 
     var body: some View {
@@ -252,8 +254,8 @@ struct TagsOutput: View {
                 Spacer()
                 Button("Save for Training…") { model.saveForTraining() }.disabled(model.isClaude)
                     .help("A file that gives each real token as its number and everything else as text")
-                Button("To Transform") { sendToTransform(model.output.text) }
-                Button("To Chat") { sendToChat(model.output.text) }
+                SendMenu(text: model.output.text, screen: .tags)
+                PutBackButton(text: model.output.text, screen: .tags)
                 Button("Copy") { Clipboard.copy(model.output.text) }.buttonStyle(.borderedProminent)
                     .help("Copies characters. Whether they become real tokens is up to whatever you paste them into.")
             }

@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
 // PURPOSE: The Chat screen: conversations, a searchable model picker with stars, the messages, OpenCode's
 //          permission questions and the message box.
@@ -8,7 +8,6 @@ import SwiftUI
 
 struct ChatView: View {
     @Bindable var model: ChatModel
-    let sendToTransform: (String) -> Void
 
     var body: some View {
         HSplitView {
@@ -27,8 +26,7 @@ struct ChatView: View {
             }
             .frame(minWidth: 160, idealWidth: 200, maxWidth: 280, maxHeight: .infinity)
             VStack(spacing: 0) {
-                MessageList(messages: model.current?.messages ?? [], busy: model.busy != nil && model.busy == model.selection,
-                            sendToTransform: sendToTransform)
+                MessageList(messages: model.current?.messages ?? [], busy: model.busy != nil && model.busy == model.selection)
                 // Only under the chat that is asking, so Allow can never land on the wrong one.
                 if model.busy == model.selection {
                     ForEach(model.asks) { ask in
@@ -157,12 +155,11 @@ struct ModelGroup: View {
 struct MessageList: View {
     let messages: [ChatMessage]
     let busy: Bool
-    let sendToTransform: (String) -> Void
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                ForEach(messages) { MessageRow(message: $0, sendToTransform: sendToTransform) }
+                ForEach(messages) { MessageRow(message: $0) }
                 if busy { ProgressView().controlSize(.small) }
             }
             .padding(16)
@@ -177,7 +174,6 @@ struct MessageList: View {
 
 struct MessageRow: View {
     let message: ChatMessage
-    let sendToTransform: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -185,7 +181,7 @@ struct MessageRow: View {
                 Text(message.role == .user ? "You" : "Model").font(.headline)
                 Spacer()
                 if !message.text.isEmpty {
-                    Button("To Transform") { sendToTransform(message.text) }
+                    SendMenu(text: message.text, screen: .chat)
                     Button("Copy") { Clipboard.copy(message.text) }
                 }
             }

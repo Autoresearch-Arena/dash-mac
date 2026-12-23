@@ -20,18 +20,18 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | Piece | Needs | State |
 |---|---|---|
 | 0.3.1: slimmer sides, emoji sidebar, Arena at launch | | Done, on main, not a public download |
-| 0. The desk: moves text between screens, main and fallback model, window | nothing | In progress: Claude Opus 5.6 Max, since 13:00 Eastern, 23 Dec 2026 |
+| 0. The desk: moves text between screens, main and fallback model, window | nothing | Done, Claude Opus 5.6 Max |
 | 1. Look and icon | nothing | Done, Claude Opus 5.6 High |
-| 2. Transform | 0 | Not started |
+| 2. Transform | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
 | 3. Model servers | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
 | 4. Arena page helper | nothing | In progress: boxes and missing injections done; setting a new injection's menus next. Claude Opus 5.6 High, 23 Dec 2026 |
 | 5. Scripts and letter tables | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
 | 6. Past submissions, reading and layout | nothing | In progress: a helper, Claude Opus 5.6 High, since 13:05 Eastern, 23 Dec 2026 |
-| 7. Past submissions, list and Results screen | 0 | Not started |
-| 8. Models and Chat screens | 0 | Not started |
-| 9. Arena screen | 0 | Not started |
-| 10. Scripts screen | 0 | Not started |
-| 11. Tape, Tags and Notes | 0 | Not started |
+| 7. Past submissions, list and Results screen | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
+| 8. Models and Chat screens | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
+| 9. Arena screen | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
+| 10. Scripts screen | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
+| 11. Tape, Tags and Notes | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
 | 12. Fit together: review, README, changelog, version number, install | all | Not started |
 
 ## What was asked for
@@ -60,7 +60,7 @@ One builder per row. Nobody edits a file in another row. README, CHANGELOG, Info
 
 | Piece | Files. In `Sources/SwanSinger` unless it says core, which is `Sources/SwanCore` |
 |---|---|
-| 0. The desk | `SwanSingerApp`, new `Desk`, `ModelRoles`, `Picture` |
+| 0. The desk | `SwanSingerApp`, new `Desk`, `ModelRoles`, `Picture`; core `Command`, `ChatTypes`; `scripts/picture.sh` |
 | 1. Look and icon | `Emoji`, `Palette`, `Kit`; `scripts/make-icon.swift` |
 | 2. Transform | `TransformModel`, `TransformView`, new `TransformBoard` |
 | 3. Model servers | core `Answering`, `LocalModels`, `LMStudio`, `ServerList`, `Tailscale`; `ServerTests` |
@@ -85,9 +85,12 @@ The names are in the code, so the compiler keeps everyone honest. Some still hav
 | core `Answering` | `Thinking`, `Answer`, `answer(from:to:thinking:)`, `ServerModel`, `catalogue(of:)`, `prepare(_:)` |
 | core `Scripts` | `Reading`, `Script`, `Scripts.all`, `Scripts.respell(_:in:)`, and the `script:` prefix chain steps use |
 | `Palette`, `Emoji`, `Kit` | every colour, every emoji, and the small views all screens are built from |
-| `Desk` | the screens' state, which one is showing, `send(_:to:from:)`, `origin(for:)`, `putBack`, `SendMenu`, `PutBackButton`, and `TextScreen`, the three things every text screen can do |
+| `Desk` | the screens' state and which one is showing; `send(_:to:from:)` for a text, `bring(_:to:show:)` for a past submission, `origin(for:)`, `putBack`, `SendMenu`, `PutBackButton`. Every view reads it from the environment: `@Environment(Desk.self)` |
+| `TextScreen`, in `Desk` | the three things every text screen can do: `take` a text, `take` a past submission, and say whether its box `isUntouched`, so a newer pull may replace it |
+| `Origin`, in `Desk` | where a text came from: the challenge, the scenario, and a box in the form or the `Spot` of a past field |
 | `ModelRoles` | main model, fallback, thinking, and `ask`, which gets one answer |
-| `PastModel`, `PastPicker` | the attempt in hand, `PastButton(screen:)`, `PastStrip(screen:)`, `PastSendMenu` |
+| `PastModel`, `PastPicker` | `PastInHand` (the attempt you are working from and the field you are on), `pull(_:to:)`, `work(on:in:)`, `letGo()`, `PastButton(screen:)`, `PastStrip(screen:)`, `PastSendMenu` |
+| `ArenaModel` | `take(_:)` puts every field of a past submission under Write; `putBack(_:)` returns texts to their boxes, or says why not; `learned` reports attempts it has just read |
 | `ChatModel` | `begin(title:)`, `send(_:in:)`, `conversation(_:)`: a saved chat that another screen can hold |
 
 Menu commands live with their screen: `TransformCommands`, `ArenaCommands` and `PastCommands` are each in the file of the piece that owns them.
@@ -184,12 +187,14 @@ Pieces 1, 7, 11 and 12.
 3. Icon: the swan drawn as a musical note. Body 410 by 280 tilted 18 degrees, neck 120 wide as the stem, orange beak as the flag, no separate notes. Thicker neck and beak at 32 pixels and below.
 4. README: the new screens, past submissions, what is now read when a challenge opens, and where `attempts.json` is kept.
 5. Version 0.4.0, build 3, with a changelog entry. The public download waits until the owner has tried it.
+6. Before calling it done: search the sources for the word "Stand-in" (none may be left, because a forgotten one builds and passes tests while the feature does nothing), and do one build from scratch, because warnings are only shown for files that are compiled again.
 
 ## How to build, check and install
 
 1. `swift test`, then `scripts/build-app.sh`, both without warnings.
 2. Quit the running app politely first, so it saves: `osascript -e 'quit app "Swan Singer"'`. Then `scripts/build-app.sh --install`, and open it.
-3. For side-by-side building, give each builder a git worktree and branch of this repo, and merge them on main one at a time.
+3. To look at one screen without opening the app: `scripts/picture.sh Tags tags.png 1320 820 dark`. It has no network, no Arena page and an empty home folder of its own. For made-up content, fill in `pose` in `Picture.swift` in your own copy and do not commit that. The sidebar comes out blank.
+4. For side-by-side building, give each builder a git worktree and branch of this repo, and merge them on main one at a time.
 
 ## Limits to state plainly
 

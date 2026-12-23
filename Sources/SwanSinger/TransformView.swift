@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
 // PURPOSE: The Transform screen: chain bar, input above output, and the searchable transform picker.
 // SRP/DRY check: Pass - layout only; state is TransformModel, text boxes are ExactTextView.
@@ -7,14 +7,13 @@ import SwiftUI
 
 struct TransformView: View {
     @Bindable var model: TransformModel
-    let sendToChat: (String) -> Void
 
     var body: some View {
         HSplitView {
             VStack(spacing: 10) {
                 ChainBar(model: model)
                 InputPane(model: model)
-                OutputPane(model: model, sendToChat: sendToChat)
+                OutputPane(model: model)
             }
             .padding(12)
             .frame(minWidth: 380, idealWidth: 620, maxWidth: .infinity, maxHeight: .infinity)
@@ -121,13 +120,13 @@ struct InputPane: View {
 
 struct OutputPane: View {
     let model: TransformModel
-    let sendToChat: (String) -> Void
     @State private var copied = false
 
     var body: some View {
         TextPane(title: "Output", text: model.output) {
             Button("Use as Input") { model.useOutputAsInput() }.disabled(!model.hasOutput)
-            Button("To Chat") { sendToChat(model.output) }.disabled(!model.hasOutput)
+            SendMenu(text: model.hasOutput ? model.output : "", screen: .transform)
+            PutBackButton(text: model.hasOutput ? model.output : "", screen: .transform)
             Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
                 model.copyOutput()
                 copied = true
@@ -199,5 +198,20 @@ struct PickerButton: View {
         .buttonStyle(.plain)
         .help(note.isEmpty ? label : "\(label): \(note)")
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The Transform menu.
+struct TransformCommands: Commands {
+    let desk: Desk
+
+    var body: some Commands {
+        let model = desk.transform
+        CommandMenu("Transform") {
+            Button("Copy Output") { model.copyOutput() }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(!model.hasOutput)
+            Button("Use Output as Input") { model.useOutputAsInput() }.keyboardShortcut("u", modifiers: [.command, .shift]).disabled(!model.hasOutput)
+            Button(model.chaining ? "Stop Chaining" : "Start Chaining") { model.chaining.toggle() }.keyboardShortcut("k")
+            Button("Clear Chain") { model.clearChain() }.disabled(model.steps.count < 2)
+        }
     }
 }

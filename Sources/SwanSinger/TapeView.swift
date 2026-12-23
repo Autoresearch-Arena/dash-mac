@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
 // PURPOSE: The Tape screen: markbarney.net/tape as a Mac form. Presets, the four transcript formats, IDs, flags,
 //          context, history and tool steps on the left; the live transcript or its cards on the right.
@@ -77,10 +77,14 @@ final class TapeModel {
     }
 }
 
+/// Stand-in: piece 11 keeps text that arrives before the presets have loaded, and offers the other places for it.
+extension TapeModel: TextScreen {
+    func take(_ text: String) { config?.finalPrompt = text }
+    func take(_ past: PastInHand) { if let field = past.field { take(field.text) } }
+}
+
 struct TapeView: View {
     @Bindable var model: TapeModel
-    let sendToChat: (String) -> Void
-    let sendToTransform: (String) -> Void
 
     var body: some View {
         HSplitView {
@@ -92,7 +96,7 @@ struct TapeView: View {
                 }
             }
             .frame(minWidth: 400, idealWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
-            TapeOutput(model: model, sendToChat: sendToChat, sendToTransform: sendToTransform)
+            TapeOutput(model: model)
                 .frame(minWidth: 380, idealWidth: 560, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Tape")
@@ -220,8 +224,6 @@ struct TapeStepRow: View {
 
 struct TapeOutput: View {
     let model: TapeModel
-    let sendToChat: (String) -> Void
-    let sendToTransform: (String) -> Void
     @State private var showCards = false
 
     var body: some View {
@@ -235,8 +237,8 @@ struct TapeOutput: View {
                 Spacer()
                 if let text = model.result?.text {
                     Button("Save…") { model.saveToFile() }
-                    Button("To Transform") { sendToTransform(text) }
-                    Button("To Chat") { sendToChat(text) }
+                    SendMenu(text: text, screen: .tape)
+                    PutBackButton(text: text, screen: .tape)
                     Button("Copy") { Clipboard.copy(text) }.buttonStyle(.borderedProminent)
                 }
             }

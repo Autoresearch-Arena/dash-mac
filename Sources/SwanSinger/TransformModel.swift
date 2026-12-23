@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
 // PURPOSE: State behind the Transform screen: the text, the chain, the search box and what the engine last
 //          returned. Behaviour matches markbarney.net/dash: a pick replaces the last step, or is added while
@@ -29,6 +29,8 @@ final class TransformModel {
     /// The picker's contents after search and, while chaining, after hiding steps that would do nothing.
     private(set) var visible: [(group: String, items: [Transform])] = []
 
+    /// What the last past submission put in the box, to tell it from text you typed.
+    @ObservationIgnored private var pulled: String?
     @ObservationIgnored private var engine: DashEngine?
     @ObservationIgnored private var work: Task<Void, Never>?
     /// The last answer to "what still changes this text", since typing in the search box does not change it.
@@ -154,4 +156,13 @@ final class TransformModel {
             }
         }
     }
+}
+
+extension TransformModel: TextScreen {
+    func take(_ text: String) { input = text }
+    func take(_ past: PastInHand) {
+        guard let field = past.field else { return }
+        (input, pulled) = (field.text, field.text)
+    }
+    var isUntouched: Bool { input.isEmpty || pulled.map { input.utf8.elementsEqual($0.utf8) } ?? false }
 }

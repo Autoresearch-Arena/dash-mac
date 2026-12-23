@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
 // PURPOSE: State behind the Chat screen: the model list and favourites, saved conversations, sending, stopping,
 //          and OpenCode's permission questions. Conversations are kept in
@@ -38,11 +38,13 @@ final class ChatModel {
 
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var mayWrite = true
+    private let roles: ModelRoles
     private let local = LocalModels()
     private let openCode = OpenCodeClient()
     private let file = URL.applicationSupportDirectory.appending(path: "Swan Singer/chats.json")
 
-    init() {
+    init(roles: ModelRoles) {
+        self.roles = roles
         favorites = Set(UserDefaults.standard.stringArray(forKey: "favorites") ?? [])
         agent = UserDefaults.standard.string(forKey: "agent") ?? "plan"
         if FileManager.default.fileExists(atPath: file.path) {
@@ -124,6 +126,15 @@ final class ChatModel {
         }
     }
 
+    /// Starts a saved chat with the main model for another screen to hold. You stay where you are.
+    func begin(title: String) -> UUID {
+        let chat = Conversation(title: title, model: roles.main ?? suggestedModel)
+        conversations.insert(chat, at: 0)
+        return chat.id
+    }
+
+    func conversation(_ id: UUID) -> Conversation? { conversations.first { $0.id == id } }
+
     func delete(_ id: UUID) {
         if busy == id { stop() }
         conversations.removeAll { $0.id == id }
@@ -145,13 +156,19 @@ final class ChatModel {
     // MARK: Sending
 
     func send() {
-        guard canSend, let id = current?.id, let model = current?.model else { return }
+        guard canSend, let id = current?.id else { return }
         let text = draft
         draft = ""
+        send(text, in: id)
+    }
+
+    /// Sends in any chat, also one another screen is holding. Only one chat is answered at a time.
+    func send(_ text: String, in id: UUID) {
+        guard busy == nil, let model = conversation(id)?.model else { return }
         problem = mayWrite ? nil : Self.unsaved
         busy = id
         edit(id) {
-            if $0.messages.isEmpty { $0.title = String(text.split(whereSeparator: \.isNewline).first?.prefix(48) ?? "Chat") }
+            if $0.messages.isEmpty, $0.title == Conversation().title { $0.title = String(text.split(whereSeparator: \.isNewline).first?.prefix(48) ?? "Chat") }
             $0.messages.append(ChatMessage(role: .user, text: text))
         }
         // Most recently used first.
@@ -322,4 +339,10 @@ final class ChatModel {
     private func edit(_ id: UUID? = nil, _ change: (inout Conversation) -> Void) {
         if let index = conversations.firstIndex(where: { $0.id == id ?? selection }) { change(&conversations[index]) }
     }
+}
+
+extension ChatModel: TextScreen {
+    /// Text waits in the message box for you to look over; nothing is sent until you press Send.
+    func take(_ text: String) { addToDraft(text) }
+    func take(_ past: PastInHand) { addToDraft(PastLayout.story(past.summary, past.detail)) }
 }

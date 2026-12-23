@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
 // PURPOSE: The shapes shared by both chat connections (local servers and OpenCode) and the small HTTP helper
 //          they use.
@@ -71,7 +71,19 @@ struct LineCollector {
 
 enum HTTP {
     /// Keeps nothing on disk. The shared session would write chats and login headers to a cache file.
-    static let session = URLSession(configuration: .ephemeral)
+    static let session: URLSession = {
+        let settings = URLSessionConfiguration.ephemeral
+        if Quiet.on { settings.protocolClasses = [Nowhere.self] }
+        return URLSession(configuration: settings)
+    }()
+
+    /// Answers every request as if there were no network.
+    private final class Nowhere: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+        override func stopLoading() {}
+    }
 
     /// Turns a refusal from a server into a sentence, using the server's own words where it gives any.
     static func check(_ response: URLResponse, body: Data = Data()) throws {

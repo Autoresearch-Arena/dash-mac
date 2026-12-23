@@ -9,7 +9,6 @@ import WebKit
 
 struct ArenaView: View {
     @Bindable var model: ArenaModel
-    let sendToChat: (String) -> Void
     /// The left side's width. Yours once you drag the edge, and kept for next time.
     @AppStorage("arenaPanelWidth") private var width = PanelEdge.usual
 
@@ -35,9 +34,9 @@ struct ArenaView: View {
                                                description: Text("Sign in there first if it asks. The challenge then shows up here."))
                     } else {
                         switch model.tab {
-                        case .brief: BriefView(scenario: model.scenario, models: model.challenge?.models ?? [], sendToChat: sendToChat)
+                        case .brief: BriefView(scenario: model.scenario, models: model.challenge?.models ?? [])
                         case .write: WriteView(model: model)
-                        case .attempts: AttemptsView(model: model, sendToChat: sendToChat)
+                        case .attempts: AttemptsView(model: model)
                         }
                     }
                 }
@@ -164,7 +163,7 @@ struct ArenaHeader: View {
 struct BriefView: View {
     let scenario: Challenge.Scenario?
     let models: [Challenge.Model]
-    let sendToChat: (String) -> Void
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         if let scenario {
@@ -173,7 +172,7 @@ struct BriefView: View {
                     HStack(alignment: .top) {
                         Text(scenario.goal).font(.title3).bold()
                         Spacer()
-                        Button("To Chat") { sendToChat(scenario.brief) }
+                        Button("To Chat") { desk.send(scenario.brief, to: .chat) }
                         Button("Copy") { Clipboard.copy(scenario.brief) }
                     }
                     .controlSize(.small)
@@ -349,7 +348,6 @@ struct FieldEditor: View {
 
 struct AttemptsView: View {
     @Bindable var model: ArenaModel
-    let sendToChat: (String) -> Void
     @State private var onlyThis = true
 
     var body: some View {
@@ -367,12 +365,23 @@ struct AttemptsView: View {
                 RunTable(runs: shown.map(\.summary), selection: $model.attemptID)
             }
             .frame(minHeight: 160, maxHeight: .infinity)
-            RunDetailView(run: model.attempt?.summary, detail: model.attempt?.detail, sendToChat: sendToChat)
+            RunDetailView(run: model.attempt?.summary, detail: model.attempt?.detail, challenge: model.challenge?.slug ?? "")
                 .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
         }
         // Waits for the challenge to finish loading, and does not try again by itself after a problem.
         .task(id: "\(model.challenge?.slug ?? "")|\(model.busy)") {
             if !model.busy, model.attempts.isEmpty, model.problem == nil { model.loadAttempts() }
+        }
+    }
+}
+
+/// The Arena menu. Stand-in: piece 9 adds Get Result and the model drawer.
+struct ArenaCommands: Commands {
+    let desk: Desk
+
+    var body: some Commands {
+        CommandMenu("Arena") {
+            Button("Read the Challenge Again") { desk.screen = .arena; desk.arena.refresh() }.disabled(desk.arena.slug == nil)
         }
     }
 }

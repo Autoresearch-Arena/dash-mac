@@ -40,6 +40,8 @@ final class ArenaModel {
     private(set) var page: ArenaPage?
     private(set) var slug: String?
 
+    /// Told about every batch of attempts read from the page, with the challenge's short name, so they can be kept.
+    @ObservationIgnored var learned: ([Attempt], String) -> Void = { _, _ in }
     @ObservationIgnored private var windows: ArenaWindows?
     @ObservationIgnored private var watch: NSKeyValueObservation?
     @ObservationIgnored private var attemptPages = 0
@@ -159,6 +161,7 @@ final class ArenaModel {
             // New attempts push older ones to the next page, so the same one can arrive twice.
             let known = Set(attempts.map(\.id))
             attempts += answer.found.filter { !known.contains($0.id) }
+            learned(answer.found, challenge.slug)
             attemptPages += 1
             moreAttempts = answer.more
         }
@@ -168,6 +171,15 @@ final class ArenaModel {
         (attempts, attemptPages, moreAttempts) = ([], 0, true)
         loadAttempts()
     }
+
+    // MARK: Text from other screens
+
+    /// Every field of a past submission, back into its box under Write. Stand-in: piece 9 fills this in.
+    func take(_ past: PastInHand) {}
+
+    /// Puts texts back in the boxes they came from, all or none. Returns a sentence when that is not possible.
+    /// Stand-in: piece 9 fills this in.
+    func putBack(_ texts: [(origin: Origin, text: String)]) -> String? { "Putting text back is not built yet." }
 
     // MARK: Drafts
 

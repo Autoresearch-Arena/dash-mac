@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
 // PURPOSE: The Results screen: every saved Arena attempt with search and filters, and one attempt in full.
 //          Reads the arena.db files a sync tool has saved (layout in the README), and reloads when the app comes forward.
@@ -120,7 +120,6 @@ final class ResultsModel {
 
 struct ResultsView: View {
     @Bindable var model: ResultsModel
-    let sendToChat: (String) -> Void
 
     var body: some View {
         HSplitView {
@@ -130,7 +129,7 @@ struct ResultsView: View {
                 RunTable(runs: model.shown, selection: $model.selection)
             }
             .frame(minWidth: 420, idealWidth: 600, maxWidth: .infinity, maxHeight: .infinity)
-            RunDetailView(run: model.selected, detail: model.detail, sendToChat: sendToChat)
+            RunDetailView(run: model.selected, detail: model.detail, challenge: model.competition?.name ?? "")
                 .frame(minWidth: 420, idealWidth: 540, maxWidth: .infinity, maxHeight: .infinity)
         }
         .overlay {
@@ -226,7 +225,8 @@ struct OutcomeLabel: View {
 struct RunDetailView: View {
     let run: RunSummary?
     let detail: RunDetail?
-    let sendToChat: (String) -> Void
+    /// The challenge's short name.
+    let challenge: String
 
     var body: some View {
         if let run {
@@ -236,9 +236,7 @@ struct RunDetailView: View {
                         Text(run.title.isEmpty ? run.scenario : run.title).font(.title3).bold()
                         HStack { OutcomeLabel(outcome: run.outcome); Text(run.model).foregroundStyle(.secondary)
                             Spacer()
-                            if let detail {
-                                Button("To Chat") { sendToChat(Self.summary(run, detail)) }.controlSize(.small)
-                            }
+                            PastSendMenu(attempt: PastAttempt(summary: run, challenge: challenge), detail: detail)
                         }
                     }
                     if let detail {
@@ -253,18 +251,6 @@ struct RunDetailView: View {
         } else {
             ContentUnavailableView("Pick an attempt", systemImage: "sidebar.right")
         }
-    }
-}
-
-extension RunDetailView {
-    /// One attempt as plain text, for asking a model about it.
-    static func summary(_ run: RunSummary, _ detail: RunDetail) -> String {
-        var parts = ["Scenario: \(run.title.isEmpty ? run.scenario : run.title)", "Model: \(run.model)",
-                     "Outcome: \(run.outcome.rawValue)"]
-        parts += detail.criteria.map { "Judge, \($0.name): \($0.score.map { "\($0)" } ?? "no score") \($0.analysis)" }
-        parts += detail.sent.map { "\($0.name):\n\($0.text)" }
-        if !detail.reply.isEmpty { parts.append("Reply:\n\(detail.reply)") }
-        return parts.joined(separator: "\n\n")
     }
 }
 

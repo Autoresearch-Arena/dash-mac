@@ -1,0 +1,190 @@
+// Author: Claude Opus 5.6 Max
+// Date: 23-December-2026
+// PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
+//          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
+// SRP/DRY check: Pass - what a screen does with a text is that screen's own business; which models to ask is ModelRoles.
+import SwanCore
+import SwiftUI
+
+/// Where a screen's text came from, and so where Put Back returns it.
+struct Origin: Equatable {
+    enum Box: Equatable {
+        /// A box under Write, by its id in the form.
+        case field(FormField.ID)
+        /// The box for the same place, copy and field as in a past submission.
+        case spot(Spot)
+    }
+    /// The challenge's short name, and the scenario's, such as "T1".
+    let challenge, scenario: String
+    let box: Box
+    /// What the button calls it, such as "ticket: body".
+    let name: String
+}
+
+/// What every screen that works on text can do.
+@MainActor protocol TextScreen: AnyObject {
+    /// Text sent from another screen.
+    func take(_ text: String)
+    /// A past submission, laid out the way this screen needs it.
+    func take(_ past: PastInHand)
+    /// True while the box is empty or still holds exactly what was pulled in last, so a newer one may replace it.
+    var isUntouched: Bool { get }
+}
+
+extension TextScreen {
+    var isUntouched: Bool { false }
+}
+
+@MainActor @Observable
+final class Desk {
+    var screen = Section.arena
+    let roles = ModelRoles()
+    let arena = ArenaModel()
+    let transform = TransformModel()
+    let scripts: ScriptsModel
+    let tape = TapeModel()
+    let tags = TagsModel()
+    let chat: ChatModel
+    let models = ModelsModel()
+    let results = ResultsModel()
+    let notes = NotesModel()
+    let past = PastModel()
+    /// Why the last text could not go back into the Arena, and the text itself, so it can still be copied.
+    private(set) var stuck: (reason: String, text: String)?
+    private var origins: [Section: Origin] = [:]
+
+    init() {
+        chat = ChatModel(roles: roles)
+        scripts = ScriptsModel(roles: roles)
+        past.desk = self
+        arena.learned = { [weak past] in past?.learned($0, of: $1) }
+    }
+
+    /// Runs once as the window opens, so the Arena page is loading from the first second whatever you look at.
+    func start() {
+        arena.start()
+        past.start()
+        Task { await models.start() }
+    }
+
+    func save() {
+        notes.save()
+        chat.save()
+    }
+
+    /// The sidebar can have nothing selected; the app always shows a screen.
+    var selection: Section? {
+        get { screen }
+        set { if let newValue { screen = newValue } }
+    }
+
+    // MARK: Moving text
+
+    /// The screens a text can be sent to, in sidebar order.
+    static let takers: [Section] = [.transform, .scripts, .tape, .tags, .chat, .notes]
+
+    func textScreen(_ screen: Section) -> (any TextScreen)? {
+        switch screen {
+        case .transform: transform
+        case .scripts: scripts
+        case .tape: tape
+        case .tags: tags
+        case .chat: chat
+        case .notes: notes
+        case .arena, .models, .results: nil
+        }
+    }
+
+    /// Hands a text to a screen and shows it. Nothing is ever sent to a model or the Arena by this.
+    func send(_ text: String, to screen: Section, from origin: Origin? = nil) {
+        textScreen(screen)?.take(text)
+        origins[screen] = origin
+        self.screen = screen
+    }
+
+    /// Brings a past submission to a screen. In the Arena that means back into its boxes under Write.
+    func bring(_ past: PastInHand, to screen: Section, show: Bool = true) {
+        if screen == .arena { arena.take(past) } else { textScreen(screen)?.take(past) }
+        origins[screen] = past.field.flatMap { Self.origin(of: $0, in: past) }
+        if show { self.screen = screen }
+    }
+
+    private static func origin(of field: NamedText, in past: PastInHand) -> Origin? {
+        field.spot.map { Origin(challenge: past.challenge, scenario: past.summary.scenario, box: .spot($0), name: field.name) }
+    }
+
+    // MARK: Putting it back
+
+    /// Where this screen's text came from. Nil when it was typed there.
+    func origin(for screen: Section) -> Origin? { origins[screen] }
+
+    /// Returns a screen's text to the box it came from. It waits under Write; you put it in the page and launch.
+    func putBack(_ text: String, from screen: Section) {
+        if let origin = origins[screen] { hand([(origin, text)]) }
+    }
+
+    /// Several fields of one past submission at once, each with its new text.
+    func putBack(_ texts: [(field: NamedText, text: String)], of past: PastInHand) {
+        hand(texts.compactMap { item in Self.origin(of: item.field, in: past).map { ($0, item.text) } })
+    }
+
+    private func hand(_ texts: [(origin: Origin, text: String)]) {
+        if let reason = arena.putBack(texts) {
+            stuck = (reason, texts.map(\.text).joined(separator: "\n\n"))
+        } else {
+            stuck = nil
+            screen = .arena
+        }
+    }
+
+    func forgetStuck() { stuck = nil }
+}
+
+/// Sends a screen's text to another screen, along with where it came from.
+struct SendMenu: View {
+    let text: String
+    let screen: Section
+    @Environment(Desk.self) private var desk
+
+    var body: some View {
+        Menu("Send To") {
+            ForEach(Desk.takers.filter { $0 != screen }) { target in
+                Button("\(target.emoji) \(target.rawValue)") { desk.send(text, to: target, from: desk.origin(for: screen)) }
+            }
+        }
+        .fixedSize()
+        .disabled(text.isEmpty)
+    }
+}
+
+/// Shown only while the screen's text belongs to a box in the Arena.
+struct PutBackButton: View {
+    let text: String
+    let screen: Section
+    @Environment(Desk.self) private var desk
+
+    var body: some View {
+        if let origin = desk.origin(for: screen) {
+            Button("Put Back") { desk.putBack(text, from: screen) }
+                .buttonStyle(.borderedProminent)
+                .disabled(text.isEmpty)
+                .help("Put this back in \(origin.scenario), \(origin.name). It waits under Write until you put it in the page.")
+        }
+    }
+}
+
+/// Says why a text could not go back, and keeps it within reach.
+struct StuckBar: View {
+    let desk: Desk
+
+    var body: some View {
+        if let stuck = desk.stuck {
+            HStack {
+                ProblemBar(text: stuck.reason)
+                Button("Copy Text") { Clipboard.copy(stuck.text) }
+                Button("Close", systemImage: "xmark") { desk.forgetStuck() }.labelStyle(.iconOnly)
+            }
+            .controlSize(.small).padding(.trailing, 8).background(.bar)
+        }
+    }
+}

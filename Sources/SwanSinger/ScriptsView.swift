@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
 // PURPOSE: The Translate screen: one text, any number of languages picked by alphabet, and every translation side
 //          by side. Works with Google's free service or a model on your own machines. Text is sent only when
@@ -8,7 +8,7 @@ import SwanCore
 import SwiftUI
 
 @MainActor @Observable
-final class TranslateModel {
+final class ScriptsModel {
     struct Result { var text = ""; var problem: String?; var working = false }
 
     var input: String { didSet { UserDefaults.standard.set(input, forKey: "translateInput") } }
@@ -20,13 +20,17 @@ final class TranslateModel {
     private(set) var running = false
     private(set) var problem: String?
 
+    /// What the last past submission put in the box, to tell it from text you typed.
+    @ObservationIgnored private var pulled: String?
+    private let roles: ModelRoles
     @ObservationIgnored private var translator: Translator?
     @ObservationIgnored private var limit = 0
     @ObservationIgnored private var work: Task<Void, Never>?
     /// Finished translations, so adding one language or pressing Translate again does not ask for the rest twice.
     @ObservationIgnored private var done: [String: String] = [:]
 
-    init() {
+    init(roles: ModelRoles) {
+        self.roles = roles
         input = UserDefaults.standard.string(forKey: "translateInput") ?? ""
         chosen = Set(UserDefaults.standard.stringArray(forKey: "translateLanguages") ?? [])
         service = UserDefaults.standard.string(forKey: "translateService") ?? ""
@@ -118,12 +122,19 @@ final class TranslateModel {
     }
 }
 
-struct TranslateView: View {
-    @Bindable var model: TranslateModel
-    let localModels: [ModelChoice]
-    let loadModels: () async -> Void
-    let sendToTransform: (String) -> Void
-    let sendToChat: (String) -> Void
+extension ScriptsModel: TextScreen {
+    func take(_ text: String) { input = text }
+    func take(_ past: PastInHand) {
+        guard let field = past.field else { return }
+        (input, pulled) = (field.text, field.text)
+    }
+    var isUntouched: Bool { input.isEmpty || pulled.map { input.utf8.elementsEqual($0.utf8) } ?? false }
+}
+
+struct ScriptsView: View {
+    @Bindable var model: ScriptsModel
+    @Environment(Desk.self) private var desk
+    private var localModels: [ModelChoice] { desk.chat.models.filter { !ChatModel.isOpenCode($0) } }
 
     var body: some View {
         HSplitView {
@@ -144,8 +155,7 @@ struct TranslateView: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         ForEach(model.targets) { language in
-                            TranslationCard(language: language, result: model.results[language.code],
-                                            sendToTransform: sendToTransform, sendToChat: sendToChat)
+                            TranslationCard(language: language, result: model.results[language.code])
                         }
                     }
                     .padding(12)
@@ -165,7 +175,7 @@ struct TranslateView: View {
             }
             .frame(minWidth: 400, idealWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("Translate")
+        .navigationTitle("Scripts")
         .toolbar {
             Picker("Translate with", selection: $model.service) {
                 Text("Google Translate").tag("")
@@ -183,12 +193,12 @@ struct TranslateView: View {
             }
         }
         .task { await model.start() }
-        .task { if localModels.isEmpty { await loadModels() } }
+        .task { if localModels.isEmpty { await desk.chat.loadModels() } }
     }
 }
 
 struct LanguagePicker: View {
-    let model: TranslateModel
+    let model: ScriptsModel
     private let columns = [GridItem(.adaptive(minimum: 130), alignment: .leading)]
 
     var body: some View {
@@ -224,9 +234,7 @@ struct LanguagePicker: View {
 
 struct TranslationCard: View {
     let language: TranslateLanguage
-    let result: TranslateModel.Result?
-    let sendToTransform: (String) -> Void
-    let sendToChat: (String) -> Void
+    let result: ScriptsModel.Result?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -236,8 +244,7 @@ struct TranslationCard: View {
                 if result?.working == true { ProgressView().controlSize(.mini) }
                 Spacer()
                 if let text = result?.text, !text.isEmpty {
-                    Button("To Transform") { sendToTransform(text) }
-                    Button("To Chat") { sendToChat(text) }
+                    SendMenu(text: text, screen: .scripts)
                     Button("Copy") { Clipboard.copy(text) }
                 }
             }

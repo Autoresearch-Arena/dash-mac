@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: The Models screen: every model server you have, loading and unloading in LM Studio, finding servers on
 //          your Tailscale network, and adding one by address. Tailscale machines are only looked at when you ask.
@@ -24,6 +24,9 @@ final class ModelsModel {
 
     private let studio = LMStudio()
     private let local = LocalModels()
+
+    /// Once per launch. Stand-in: piece 8 looks for your own machines here.
+    func start() async {}
 
     func refresh() async {
         // Off the main thread, because reading a key can wait on a question from macOS.
@@ -119,8 +122,9 @@ final class ModelsModel {
 
 struct ModelsView: View {
     let model: ModelsModel
-    /// Tells Chat and Translate that the list may have changed.
-    let changed: () async -> Void
+    @Environment(Desk.self) private var desk
+    /// Tells the other screens that the list may have changed.
+    private func changed() async { await desk.chat.loadModels() }
 
     var body: some View {
         Form {
