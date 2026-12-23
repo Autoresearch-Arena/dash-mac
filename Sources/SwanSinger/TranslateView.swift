@@ -3,8 +3,8 @@
 // PURPOSE: The Translate screen: one text, any number of languages picked by alphabet, and every translation side
 //          by side. Works with Google's free service or a model on your own machines. Text is sent only when
 //          Translate is pressed.
-// SRP/DRY check: Pass - translating is DashCore's Translator; the text box and pane are the shared ones.
-import DashCore
+// SRP/DRY check: Pass - translating is SwanCore's Translator; the text box and pane are the shared ones.
+import SwanCore
 import SwiftUI
 
 @MainActor @Observable

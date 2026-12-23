@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 Low
 // Date: 22-December-2026
 // PURPOSE: Runs every DASH transform in Node over a fixed set of awkward inputs and records a SHA-256 of
-//          each result (or of its error) in Tests/DashCoreTests/Resources/golden.json. The Swift tests run
+//          each result (or of its error) in Tests/SwanCoreTests/Resources/golden.json. The Swift tests run
 //          the same inputs through Apple's engine and must match. Hashes keep the file small.
 // SRP/DRY check: Pass - uses the same generated bundle the app ships.
 import { createHash } from 'node:crypto';
@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import vm from 'node:vm';
 
 const root = new URL('..', import.meta.url);
-vm.runInThisContext(readFileSync(new URL('Sources/DashCore/Resources/dash-engine.js', root), 'utf8'));
+vm.runInThisContext(readFileSync(new URL('Sources/SwanCore/Resources/dash-engine.js', root), 'utf8'));
 const engine = globalThis.DashEngine;
 const inputs = [
   'Hello, World! 123', '', 'The quick brown fox\njumps over the lazy dog.\n\n  Indented\ttab.',
@@ -27,7 +27,7 @@ for (const { id } of JSON.parse(engine.catalog()).transforms) {
     return sha(error ? `error|${output}` : output);
   });
 }
-const dir = new URL('Tests/DashCoreTests/Resources/', root);
+const dir = new URL('Tests/SwanCoreTests/Resources/', root);
 mkdirSync(dir, { recursive: true });
 writeFileSync(new URL('golden.json', dir), JSON.stringify({ inputs, results }, null, 1) + '\n');
 console.log(`golden: ${Object.keys(results).length} transforms x ${inputs.length} inputs`);

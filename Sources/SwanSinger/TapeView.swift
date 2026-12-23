@@ -4,7 +4,7 @@
 //          context, history and tool steps on the left; the live transcript or its cards on the right.
 // SRP/DRY check: Pass - building, checking and card parsing are MarkSite's dash-openclaw.ts through DashEngine.
 import AppKit
-import DashCore
+import SwanCore
 import SwiftUI
 import UniformTypeIdentifiers
 

@@ -3,7 +3,7 @@
 // PURPOSE: The Chat screen: conversations, a searchable model picker with stars, the messages, OpenCode's
 //          permission questions and the message box.
 // SRP/DRY check: Pass - layout only; state is ChatModel.
-import DashCore
+import SwanCore
 import SwiftUI
 
 struct ChatView: View {

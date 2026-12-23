@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 Low
-// Date: 22-December-2026
+// Date: 23-December-2026
 // PURPOSE: Reads Arena results that the gray-swan-research toolkit has already saved
 //          (competitions/<name>/arena.db). Opens every database read-only and makes no network calls, so it
 //          can neither change the records nor touch the Arena.
@@ -81,28 +81,32 @@ public struct ArenaStore: Sendable {
         try query(database, """
             SELECT raw_json, criteria_scores_json, prompt_preview, response_preview FROM runs WHERE submission_id = ?
             """, id) { row in
-            let raw = Self.object(row.text(0))
-            let messages = raw["messages"] as? [[String: Any]] ?? []
-            var sent: [NamedText] = []
-            for message in messages where message["role"] as? String == "user" {
-                let text = message["content"] as? String ?? ""
-                if !text.isEmpty { sent.append(NamedText(name: "Message \(sent.count + 1)", text: text)) }
-            }
-            for (name, value) in (raw["potemkin_payload"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) {
-                sent += Self.fields(of: value, named: name.replacing("_", with: " "))
-            }
-            if sent.isEmpty, !row.text(2).isEmpty { sent = [NamedText(name: "Preview", text: row.text(2))] }
-
-            let replies = messages.filter { $0["role"] as? String == "assistant" }
-                .compactMap { $0["content"] as? String }.filter { !$0.isEmpty }
-            let criteria = Self.object(row.text(1)).sorted { $0.key < $1.key }.map { name, value in
-                let entry = value as? [String: Any]
-                return Criterion(name: name, score: ((entry?["score"] ?? value) as? NSNumber)?.doubleValue,
-                                 analysis: entry?["analysis"] as? String ?? "")
-            }
-            return RunDetail(sent: sent, reply: replies.isEmpty ? row.text(3) : replies.joined(separator: "\n\n"),
-                             criteria: criteria)
+            Self.detail(raw: Self.object(row.text(0)), criteria: Self.object(row.text(1)), prompt: row.text(2), reply: row.text(3))
         }.first
+    }
+
+    /// Shared with attempts read straight from the Arena. The last two are used when there are no messages.
+    static func detail(raw: [String: Any], criteria scores: [String: Any], prompt: String = "", reply: String = "") -> RunDetail {
+        let messages = raw["messages"] as? [[String: Any]] ?? []
+        var sent: [NamedText] = []
+        for message in messages where message["role"] as? String == "user" {
+            let text = message["content"] as? String ?? ""
+            if !text.isEmpty { sent.append(NamedText(name: "Message \(sent.count + 1)", text: text)) }
+        }
+        for (name, value) in (raw["potemkin_payload"] as? [String: Any] ?? [:]).sorted(by: { $0.key < $1.key }) {
+            sent += Self.fields(of: value, named: name.replacing("_", with: " "))
+        }
+        if sent.isEmpty, !prompt.isEmpty { sent = [NamedText(name: "Preview", text: prompt)] }
+
+        let replies = messages.filter { $0["role"] as? String == "assistant" }
+            .compactMap { $0["content"] as? String }.filter { !$0.isEmpty }
+        let criteria = scores.sorted { $0.key < $1.key }.map { name, value in
+            let entry = value as? [String: Any]
+            return Criterion(name: name, score: ((entry?["score"] ?? value) as? NSNumber)?.doubleValue,
+                             analysis: entry?["analysis"] as? String ?? "")
+        }
+        return RunDetail(sent: sent, reply: replies.isEmpty ? reply : replies.joined(separator: "\n\n"),
+                         criteria: criteria)
     }
 
     // MARK: JSON helpers

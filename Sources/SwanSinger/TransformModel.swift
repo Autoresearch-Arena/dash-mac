@@ -4,7 +4,7 @@
 //          returned. Behaviour matches markbarney.net/dash: a pick replaces the last step, or is added while
 //          chaining; encode only. The text and chain are remembered between launches.
 // SRP/DRY check: Pass - rules for running, matching and availability come from DashEngine.
-import DashCore
+import SwanCore
 import Foundation
 import Observation
 
@@ -19,7 +19,8 @@ final class TransformModel {
     }
     var chaining = false { didSet { refresh() } }
     var query = "" { didSet { refresh() } }
-    var tagGroup = "common"
+    /// Speaker markers and trained tags by model family, after the general tags in the menu.
+    let families = (try? TokenFamily.all()) ?? []
 
     private(set) var output = ""
     private(set) var failure: ChainFailure?

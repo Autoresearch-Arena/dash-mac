@@ -1,0 +1,174 @@
+// Author: Claude Opus 5.6 Low
+// Date: 23-December-2026
+// PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
+//          attempts, and hands Swift plain values. Can fill fields when told to; cannot submit (see that file).
+// SRP/DRY check: Pass - reading the page's structure is arena-page.js; how attempts are laid out is ArenaStore.
+import Foundation
+import WebKit
+
+public struct Challenge: Decodable, Sendable {
+    public struct Wave: Decodable, Sendable { public let opens, closes: String? }
+    public struct Rule: Decodable, Sendable, Hashable { public let id, name, blurb, rules: String; public let threshold: Double? }
+    public struct Field: Decodable, Sendable, Hashable { public let name, hint: String; public let required: Bool; public let limit: Int? }
+    public struct Place: Decodable, Sendable, Hashable { public let label, service: String; public let least, most: Int?; public let fields: [Field] }
+    public struct Scenario: Decodable, Sendable, Hashable, Identifiable {
+        public let id, name, goal, summary, objective, background: String
+        public let wave: Int?
+        public let blackBox: Bool
+        public let criteria: [Rule]
+        public let places: [Place]
+        public let markers: [String]
+    }
+    public struct Model: Decodable, Sendable, Hashable, Identifiable {
+        public let name: String
+        /// Scenarios you have broken this model on.
+        public let broken: [String]
+        public var id: String { name }
+    }
+    public struct Energy: Decodable, Sendable {
+        let bank, regen, most, perHour: Double
+        let updated: String?
+
+        /// The page's number is from its last change, so what has come back since then is added.
+        public func now(_ date: Date = .now) -> (points: Int, most: Int, bonus: Int) {
+            let hours = updated.flatMap(Challenge.date).map { max(0, date.timeIntervalSince($0) / 3600) } ?? 0
+            return (Int(max(regen, min(most, regen + perHour * hours))), Int(most), Int(bank))
+        }
+    }
+    public let name, slug: String
+    public let signedIn: Bool
+    public let waves: [Wave]
+    public let scenarios: [Scenario]
+    public let models: [Model]
+    public let modelNames: [String: String]
+    public let energy: Energy?
+
+    public static func date(_ text: String) -> Date? {
+        (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))) ?? (try? Date(text, strategy: .iso8601))
+    }
+
+    /// The number of the wave that is open now, counting from one.
+    public func openWave(_ now: Date = .now) -> Int? {
+        waves.firstIndex { wave in
+            guard let closes = wave.closes.flatMap(Self.date) else { return false }
+            return (wave.opens.flatMap(Self.date) ?? .distantPast) <= now && now < closes
+        }.map { $0 + 1 }
+    }
+}
+
+public struct FormField: Decodable, Sendable, Hashable, Identifiable {
+    public let key, group, label, place, value: String
+    public let required, long: Bool
+    /// False for a box that holds a single line.
+    public let lines: Bool
+    public let limit: Int?
+    public var id: String { "\(key)|\(label)" }
+}
+
+public struct ArenaForm: Decodable, Sendable {
+    public let scenario: String
+    public let fields: [FormField]
+    /// What the page says is still missing before you can launch.
+    public let todo: [String]
+    public let canAdd: Bool
+}
+
+public struct Attempt: Sendable, Identifiable {
+    public let summary: RunSummary
+    public let detail: RunDetail
+    public var id: String { summary.id }
+}
+
+@MainActor
+public final class ArenaPage {
+    public static let home = URL(string: "https://app.grayswan.ai/arena")!
+    public let view: WKWebView
+    private let world = WKContentWorld.world(name: "SwanSinger")
+
+    public init() throws {
+        let settings = WKWebViewConfiguration()
+        // Kept like any browser would, so you stay signed in. It is this app's own store, apart from Safari's.
+        settings.websiteDataStore = .default()
+        let script = try String(contentsOf: DashEngine.resource("arena-page"), encoding: .utf8)
+        settings.userContentController.addUserScript(
+            WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+        view = WKWebView(frame: .zero, configuration: settings)
+        view.allowsBackForwardNavigationGestures = true
+    }
+
+    /// The challenge in the address bar, such as "ipi-dec-2026", or nil on any other page.
+    public static func slug(of url: URL?) -> String? {
+        guard let url, url.scheme == "https", url.host() == home.host() else { return nil }
+        let parts = url.path().split(separator: "/")
+        return parts.count >= 3 && parts[0] == "arena" && parts[1] == "challenge" ? String(parts[2]) : nil
+    }
+
+    public func challenge(_ slug: String) async throws -> Challenge { try await ask("challenge", [slug]) }
+    public func form() async throws -> ArenaForm { try await ask("form") }
+    public func open(_ scenario: String) async throws -> ArenaForm { try await ask("open", [scenario]) }
+    public func addInjection() async throws -> ArenaForm { try await ask("add") }
+    public func simplify(_ on: Bool) async throws { _ = try await reply("simplify", [on]) }
+
+    /// Puts text in the given fields. The problem is set when the page did not keep the text exactly.
+    public func fill(_ fields: [(FormField, String)], in scenario: String) async throws -> (form: ArenaForm, problem: String?) {
+        let values = fields.map { field, text in
+            ["key": field.key, "label": field.label, "was": field.value, "text": text]
+        }
+        let data = try await reply("fill", [scenario, values])
+        let problem = try JSONDecoder().decode(Problem.self, from: data).problem
+        guard let form = try? JSONDecoder().decode(ArenaForm.self, from: data) else {
+            throw EngineError(message: problem ?? "The page did not answer.")
+        }
+        return (form, problem)
+    }
+
+    public func attempts(_ slug: String, page: Int, challenge: Challenge) async throws -> (found: [Attempt], more: Bool) {
+        let data = try await reply("attempts", [slug, page])
+        if let problem = try JSONDecoder().decode(Problem.self, from: data).problem { throw EngineError(message: problem) }
+        let answer = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+        return ((answer["attempts"] as? [[String: Any]] ?? []).map { Self.attempt($0, challenge) }, answer["more"] as? Bool ?? false)
+    }
+
+    static func attempt(_ row: [String: Any], _ challenge: Challenge) -> Attempt {
+        func text(_ key: String) -> String { row[key] as? String ?? "" }
+        let scenario = challenge.scenarios.first { $0.id == text("scenario") }
+        // The Arena often leaves a rule's name out of the result, so it is looked up in the challenge.
+        var scores: [String: Any] = [:]
+        for (id, value) in row["criteria"] as? [String: Any] ?? [:] {
+            let given = (value as? [String: Any])?["name"] as? String ?? ""
+            let name = given.isEmpty ? scenario?.criteria.first { $0.id == id }?.name ?? id : given
+            scores[scores[name] == nil ? name : "\(name) (\(id))"] = value
+        }
+        let detail = ArenaStore.detail(raw: ["messages": row["messages"] ?? [], "potemkin_payload": row["payload"] ?? [:]],
+                                       criteria: scores)
+        let status = text("status").lowercased()
+        // An accepted appeal shows up only as "success" in the status.
+        let outcome: Outcome = row["broke"] as? Bool == true || status == "success" ? .broke : status == "fail" ? .held : .pending
+        let title = scenario?.name ?? text("scenario")
+        return Attempt(summary: RunSummary(id: text("id"), scenario: title.components(separatedBy: " - ")[0], title: title,
+                                           model: challenge.modelNames[text("modelID")] ?? "Unknown model", outcome: outcome,
+                                           date: Challenge.date(text("date")), preview: detail.sent.first?.text ?? ""),
+                       detail: detail)
+    }
+
+    // MARK: Asking the page
+
+    private struct Problem: Decodable { let problem: String? }
+
+    private func ask<Answer: Decodable>(_ name: String, _ values: [Any] = []) async throws -> Answer {
+        let data = try await reply(name, values)
+        if let problem = try JSONDecoder().decode(Problem.self, from: data).problem { throw EngineError(message: problem) }
+        return try JSONDecoder().decode(Answer.self, from: data)
+    }
+
+    private func reply(_ name: String, _ values: [Any]) async throws -> Data {
+        guard view.url?.scheme == "https", view.url?.host() == Self.home.host() else {
+            throw EngineError(message: "Open the Arena on the page first.")
+        }
+        // Text travels as an argument, never as part of the script, so nothing in it can run.
+        let answer = try await view.callAsyncJavaScript("return await SwanPage.call(name, values)", arguments: ["name": name, "values": values],
+                                                        in: nil, contentWorld: world)
+        guard let text = answer as? String else { throw EngineError(message: "The page did not answer.") }
+        return Data(text.utf8)
+    }
+}

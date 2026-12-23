@@ -2,9 +2,9 @@
 // Date: 22-December-2026
 // PURPOSE: The Results screen: every saved Arena attempt with search and filters, and one attempt in full.
 //          Reads the arena.db files a sync tool has saved (layout in the README), and reloads when the app comes forward.
-// SRP/DRY check: Pass - reading is DashCore's ArenaStore.
+// SRP/DRY check: Pass - reading is SwanCore's ArenaStore.
 import AppKit
-import DashCore
+import SwanCore
 import SwiftUI
 
 @MainActor @Observable

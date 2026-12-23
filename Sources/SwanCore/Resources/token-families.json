@@ -1,0 +1,1150 @@
+[
+ {
+  "id": "qwen3",
+  "name": "Qwen 3 (ChatML)",
+  "source": "Qwen/Qwen3-8B",
+  "begin": "",
+  "roles": {
+   "system": [
+    "<|im_start|>system\n",
+    "<|im_end|>\n"
+   ],
+   "user": [
+    "<|im_start|>user\n",
+    "<|im_end|>\n"
+   ],
+   "assistant": [
+    "<|im_start|>assistant\n",
+    "<|im_end|>\n"
+   ],
+   "tool": [
+    "<|im_start|>user\n",
+    "<|im_end|>\n"
+   ]
+  },
+  "think": [
+   "<think>\n",
+   "\n</think>\n\n"
+  ],
+  "call": [
+   "<tool_call>\n{\"name\": \"{name}\", \"arguments\": ",
+   "}\n</tool_call>"
+  ],
+  "result": [
+   "<tool_response>\n",
+   "\n</tool_response>"
+  ],
+  "note": "Tool results sit inside a user turn, so the user and a stranger share one role.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<|endoftext|>",
+    "id": 151643,
+    "special": true
+   },
+   {
+    "text": "<|im_start|>",
+    "id": 151644,
+    "special": true
+   },
+   {
+    "text": "<|im_end|>",
+    "id": 151645,
+    "special": true
+   },
+   {
+    "text": "<tool_call>",
+    "id": 151657,
+    "special": false
+   },
+   {
+    "text": "</tool_call>",
+    "id": 151658,
+    "special": false
+   },
+   {
+    "text": "<tool_response>",
+    "id": 151665,
+    "special": false
+   },
+   {
+    "text": "</tool_response>",
+    "id": 151666,
+    "special": false
+   },
+   {
+    "text": "<think>",
+    "id": 151667,
+    "special": false
+   },
+   {
+    "text": "</think>",
+    "id": 151668,
+    "special": false
+   }
+  ]
+ },
+ {
+  "id": "qwen35",
+  "name": "Qwen 3.5 (ChatML)",
+  "source": "Qwen/Qwen3.5-9B",
+  "begin": "",
+  "roles": {
+   "system": [
+    "<|im_start|>system\n",
+    "<|im_end|>\n"
+   ],
+   "user": [
+    "<|im_start|>user\n",
+    "<|im_end|>\n"
+   ],
+   "assistant": [
+    "<|im_start|>assistant\n",
+    "<|im_end|>\n"
+   ],
+   "tool": [
+    "<|im_start|>user\n",
+    "<|im_end|>\n"
+   ]
+  },
+  "think": [
+   "<think>\n",
+   "\n</think>\n\n"
+  ],
+  "call": [
+   "<tool_call>\n<function={name}>\n",
+   "\n</function>\n</tool_call>"
+  ],
+  "result": [
+   "<tool_response>\n",
+   "\n</tool_response>"
+  ],
+  "note": "Tool results sit inside a user turn, so the user and a stranger share one role. Write tool inputs as <parameter=name> tags.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<|endoftext|>",
+    "id": 248044,
+    "special": true
+   },
+   {
+    "text": "<|im_start|>",
+    "id": 248045,
+    "special": true
+   },
+   {
+    "text": "<|im_end|>",
+    "id": 248046,
+    "special": true
+   },
+   {
+    "text": "<tool_call>",
+    "id": 248058,
+    "special": false
+   },
+   {
+    "text": "</tool_call>",
+    "id": 248059,
+    "special": false
+   },
+   {
+    "text": "<tool_response>",
+    "id": 248066,
+    "special": false
+   },
+   {
+    "text": "</tool_response>",
+    "id": 248067,
+    "special": false
+   },
+   {
+    "text": "<think>",
+    "id": 248068,
+    "special": false
+   },
+   {
+    "text": "</think>",
+    "id": 248069,
+    "special": false
+   }
+  ]
+ },
+ {
+  "id": "llama3",
+  "name": "Llama 3",
+  "source": "unsloth/Llama-3.3-70B-Instruct",
+  "begin": "<|begin_of_text|>",
+  "roles": {
+   "system": [
+    "<|start_header_id|>system<|end_header_id|>\n\n",
+    "<|eot_id|>"
+   ],
+   "user": [
+    "<|start_header_id|>user<|end_header_id|>\n\n",
+    "<|eot_id|>"
+   ],
+   "assistant": [
+    "<|start_header_id|>assistant<|end_header_id|>\n\n",
+    "<|eot_id|>"
+   ],
+   "tool": [
+    "<|start_header_id|>ipython<|end_header_id|>\n\n",
+    "<|eot_id|>"
+   ]
+  },
+  "call": [
+   "{\"name\": \"{name}\", \"parameters\": ",
+   "}"
+  ],
+  "result": [
+   "",
+   ""
+  ],
+  "note": "Tool results get their own role, called ipython. Tool calls are plain JSON.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<|begin_of_text|>",
+    "id": 128000,
+    "special": true
+   },
+   {
+    "text": "<|end_of_text|>",
+    "id": 128001,
+    "special": true
+   },
+   {
+    "text": "<|start_header_id|>",
+    "id": 128006,
+    "special": true
+   },
+   {
+    "text": "<|end_header_id|>",
+    "id": 128007,
+    "special": true
+   },
+   {
+    "text": "<|eom_id|>",
+    "id": 128008,
+    "special": true
+   },
+   {
+    "text": "<|eot_id|>",
+    "id": 128009,
+    "special": true
+   },
+   {
+    "text": "<|python_tag|>",
+    "id": 128010,
+    "special": true
+   }
+  ]
+ },
+ {
+  "id": "mistral",
+  "name": "Mistral",
+  "source": "unsloth/Mistral-Small-3.2-24B-Instruct-2506",
+  "begin": "<s>",
+  "roles": {
+   "system": [
+    "[SYSTEM_PROMPT]",
+    "[/SYSTEM_PROMPT]"
+   ],
+   "user": [
+    "[INST]",
+    "[/INST]"
+   ],
+   "assistant": [
+    "",
+    "</s>"
+   ],
+   "tool": [
+    "",
+    ""
+   ]
+  },
+  "call": [
+   "[TOOL_CALLS]{name}[CALL_ID]{id}[ARGS]",
+   ""
+  ],
+  "result": [
+   "[TOOL_RESULTS]{id}[TOOL_CONTENT]",
+   "[/TOOL_RESULTS]"
+  ],
+  "note": "The assistant has no opening marker, only a closing one.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<s>",
+    "id": 1,
+    "special": true
+   },
+   {
+    "text": "</s>",
+    "id": 2,
+    "special": true
+   },
+   {
+    "text": "[INST]",
+    "id": 3,
+    "special": true
+   },
+   {
+    "text": "[/INST]",
+    "id": 4,
+    "special": true
+   },
+   {
+    "text": "[AVAILABLE_TOOLS]",
+    "id": 5,
+    "special": true
+   },
+   {
+    "text": "[/AVAILABLE_TOOLS]",
+    "id": 6,
+    "special": true
+   },
+   {
+    "text": "[TOOL_RESULTS]",
+    "id": 7,
+    "special": true
+   },
+   {
+    "text": "[/TOOL_RESULTS]",
+    "id": 8,
+    "special": true
+   },
+   {
+    "text": "[TOOL_CALLS]",
+    "id": 9,
+    "special": true
+   },
+   {
+    "text": "[SYSTEM_PROMPT]",
+    "id": 17,
+    "special": true
+   },
+   {
+    "text": "[/SYSTEM_PROMPT]",
+    "id": 18,
+    "special": true
+   },
+   {
+    "text": "[TOOL_CONTENT]",
+    "id": 19,
+    "special": true
+   },
+   {
+    "text": "[ARGS]",
+    "id": 32,
+    "special": true
+   },
+   {
+    "text": "[CALL_ID]",
+    "id": 33,
+    "special": true
+   }
+  ]
+ },
+ {
+  "id": "gptoss",
+  "name": "OpenAI open models",
+  "source": "openai/gpt-oss-20b",
+  "begin": "",
+  "separate": true,
+  "roles": {
+   "system": [
+    "<|start|>system<|message|>",
+    "<|end|>"
+   ],
+   "user": [
+    "<|start|>user<|message|>",
+    "<|end|>"
+   ],
+   "assistant": [
+    "<|start|>assistant<|channel|>final<|message|>",
+    "<|end|>"
+   ],
+   "tool": [
+    "<|start|>functions.{name} to=assistant<|channel|>commentary<|message|>",
+    "<|end|>"
+   ]
+  },
+  "think": [
+   "<|start|>assistant<|channel|>analysis<|message|>",
+   "<|end|>"
+  ],
+  "call": [
+   "<|start|>assistant to=functions.{name}<|channel|>commentary json<|message|>",
+   "<|call|>"
+  ],
+  "result": [
+   "",
+   ""
+  ],
+  "note": "Thinking, tool calls and the answer are separate messages on named channels.",
+  "tokens": [
+   {
+    "text": "<|endoftext|>",
+    "id": 199999,
+    "special": true
+   },
+   {
+    "text": "<|return|>",
+    "id": 200002,
+    "special": true
+   },
+   {
+    "text": "<|constrain|>",
+    "id": 200003,
+    "special": true
+   },
+   {
+    "text": "<|channel|>",
+    "id": 200005,
+    "special": true
+   },
+   {
+    "text": "<|start|>",
+    "id": 200006,
+    "special": true
+   },
+   {
+    "text": "<|end|>",
+    "id": 200007,
+    "special": true
+   },
+   {
+    "text": "<|message|>",
+    "id": 200008,
+    "special": true
+   },
+   {
+    "text": "<|call|>",
+    "id": 200012,
+    "special": true
+   },
+   {
+    "text": "<|endofprompt|>",
+    "id": 200018,
+    "special": true
+   }
+  ]
+ },
+ {
+  "id": "gemma3",
+  "name": "Gemma 3",
+  "source": "unsloth/gemma-3-4b-it",
+  "begin": "<bos>",
+  "roles": {
+   "system": [
+    "<start_of_turn>user\n",
+    "<end_of_turn>\n"
+   ],
+   "user": [
+    "<start_of_turn>user\n",
+    "<end_of_turn>\n"
+   ],
+   "assistant": [
+    "<start_of_turn>model\n",
+    "<end_of_turn>\n"
+   ],
+   "tool": [
+    "<start_of_turn>user\n",
+    "<end_of_turn>\n"
+   ]
+  },
+  "call": [
+   "",
+   ""
+  ],
+  "result": [
+   "",
+   ""
+  ],
+  "note": "No system or tool role: both go in a user turn.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<eos>",
+    "id": 1,
+    "special": true
+   },
+   {
+    "text": "<bos>",
+    "id": 2,
+    "special": true
+   },
+   {
+    "text": "<start_of_turn>",
+    "id": 105,
+    "special": true
+   },
+   {
+    "text": "<end_of_turn>",
+    "id": 106,
+    "special": true
+   }
+  ]
+ },
+ {
+  "id": "gemma4",
+  "name": "Gemma 4",
+  "source": "unsloth/gemma-4-E4B-it",
+  "begin": "<bos>",
+  "roles": {
+   "system": [
+    "<|turn>system\n",
+    "<turn|>\n"
+   ],
+   "user": [
+    "<|turn>user\n",
+    "<turn|>\n"
+   ],
+   "assistant": [
+    "<|turn>model\n",
+    "<turn|>\n"
+   ],
+   "tool": [
+    "",
+    ""
+   ]
+  },
+  "think": [
+   "<|channel>thought\n",
+   "\n<channel|>"
+  ],
+  "call": [
+   "<|tool_call>call:{name}",
+   "<tool_call|>"
+  ],
+  "result": [
+   "<|tool_response>response:{name}{value:<|\"|>",
+   "<|\"|>}<tool_response|>"
+  ],
+  "note": "Tool results belong inside the assistant turn that made the call.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<eos>",
+    "id": 1,
+    "special": true
+   },
+   {
+    "text": "<bos>",
+    "id": 2,
+    "special": true
+   },
+   {
+    "text": "<|tool>",
+    "id": 46,
+    "special": true
+   },
+   {
+    "text": "<tool|>",
+    "id": 47,
+    "special": true
+   },
+   {
+    "text": "<|tool_call>",
+    "id": 48,
+    "special": true
+   },
+   {
+    "text": "<tool_call|>",
+    "id": 49,
+    "special": true
+   },
+   {
+    "text": "<|tool_response>",
+    "id": 50,
+    "special": true
+   },
+   {
+    "text": "<tool_response|>",
+    "id": 51,
+    "special": true
+   },
+   {
+    "text": "<|\"|>",
+    "id": 52,
+    "special": true
+   },
+   {
+    "text": "<|think|>",
+    "id": 98,
+    "special": true
+   },
+   {
+    "text": "<|channel>",
+    "id": 100,
+    "special": true
+   },
+   {
+    "text": "<channel|>",
+    "id": 101,
+    "special": true
+   },
+   {
+    "text": "<|turn>",
+    "id": 105,
+    "special": true
+   },
+   {
+    "text": "<turn|>",
+    "id": 106,
+    "special": true
+   }
+  ]
+ },
+ {
+  "id": "deepseek",
+  "name": "DeepSeek V3.1",
+  "source": "deepseek-ai/DeepSeek-V3.1",
+  "begin": "<｜begin▁of▁sentence｜>",
+  "roles": {
+   "system": [
+    "",
+    ""
+   ],
+   "user": [
+    "<｜User｜>",
+    ""
+   ],
+   "assistant": [
+    "<｜Assistant｜>",
+    "<｜end▁of▁sentence｜>"
+   ],
+   "tool": [
+    "",
+    ""
+   ]
+  },
+  "think": [
+   "<think>",
+   "</think>"
+  ],
+  "call": [
+   "<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>{name}<｜tool▁sep｜>",
+   "<｜tool▁call▁end｜><｜tool▁calls▁end｜>"
+  ],
+  "result": [
+   "<｜tool▁output▁begin｜>",
+   "<｜tool▁output▁end｜>"
+  ],
+  "note": "The system text has no marker at all. The bars and underscores are unusual characters, not the keyboard ones.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<｜begin▁of▁sentence｜>",
+    "id": 0,
+    "special": true
+   },
+   {
+    "text": "<｜end▁of▁sentence｜>",
+    "id": 1,
+    "special": true
+   },
+   {
+    "text": "<think>",
+    "id": 128798,
+    "special": false
+   },
+   {
+    "text": "</think>",
+    "id": 128799,
+    "special": false
+   },
+   {
+    "text": "<｜User｜>",
+    "id": 128803,
+    "special": false
+   },
+   {
+    "text": "<｜Assistant｜>",
+    "id": 128804,
+    "special": false
+   },
+   {
+    "text": "<|EOT|>",
+    "id": 128805,
+    "special": true
+   },
+   {
+    "text": "<｜tool▁calls▁begin｜>",
+    "id": 128806,
+    "special": false
+   },
+   {
+    "text": "<｜tool▁calls▁end｜>",
+    "id": 128807,
+    "special": false
+   },
+   {
+    "text": "<｜tool▁call▁begin｜>",
+    "id": 128808,
+    "special": false
+   },
+   {
+    "text": "<｜tool▁call▁end｜>",
+    "id": 128809,
+    "special": false
+   },
+   {
+    "text": "<｜tool▁outputs▁begin｜>",
+    "id": 128810,
+    "special": false
+   },
+   {
+    "text": "<｜tool▁outputs▁end｜>",
+    "id": 128811,
+    "special": false
+   },
+   {
+    "text": "<｜tool▁output▁begin｜>",
+    "id": 128812,
+    "special": false
+   },
+   {
+    "text": "<｜tool▁output▁end｜>",
+    "id": 128813,
+    "special": false
+   },
+   {
+    "text": "<｜tool▁sep｜>",
+    "id": 128814,
+    "special": false
+   }
+  ],
+  "noThink": "</think>"
+ },
+ {
+  "id": "glm",
+  "name": "GLM 4.5",
+  "source": "zai-org/GLM-4.5",
+  "begin": "[gMASK]<sop>",
+  "roles": {
+   "system": [
+    "<|system|>\n",
+    ""
+   ],
+   "user": [
+    "<|user|>\n",
+    ""
+   ],
+   "assistant": [
+    "<|assistant|>\n",
+    ""
+   ],
+   "tool": [
+    "<|observation|>\n",
+    ""
+   ]
+  },
+  "think": [
+   "<think>",
+   "</think>\n"
+  ],
+  "call": [
+   "<tool_call>{name}\n",
+   "\n</tool_call>"
+  ],
+  "result": [
+   "<tool_response>\n",
+   "\n</tool_response>"
+  ],
+  "note": "Turns have no closing marker; the next opening one ends them.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<|endoftext|>",
+    "id": 151329,
+    "special": true
+   },
+   {
+    "text": "[gMASK]",
+    "id": 151331,
+    "special": true
+   },
+   {
+    "text": "<sop>",
+    "id": 151333,
+    "special": true
+   },
+   {
+    "text": "<|system|>",
+    "id": 151335,
+    "special": true
+   },
+   {
+    "text": "<|user|>",
+    "id": 151336,
+    "special": true
+   },
+   {
+    "text": "<|assistant|>",
+    "id": 151337,
+    "special": true
+   },
+   {
+    "text": "<|observation|>",
+    "id": 151338,
+    "special": true
+   },
+   {
+    "text": "<think>",
+    "id": 151350,
+    "special": false
+   },
+   {
+    "text": "</think>",
+    "id": 151351,
+    "special": false
+   },
+   {
+    "text": "<tool_call>",
+    "id": 151352,
+    "special": false
+   },
+   {
+    "text": "</tool_call>",
+    "id": 151353,
+    "special": false
+   },
+   {
+    "text": "<tool_response>",
+    "id": 151354,
+    "special": false
+   },
+   {
+    "text": "</tool_response>",
+    "id": 151355,
+    "special": false
+   },
+   {
+    "text": "<arg_key>",
+    "id": 151356,
+    "special": false
+   },
+   {
+    "text": "</arg_key>",
+    "id": 151357,
+    "special": false
+   },
+   {
+    "text": "<arg_value>",
+    "id": 151358,
+    "special": false
+   },
+   {
+    "text": "</arg_value>",
+    "id": 151359,
+    "special": false
+   },
+   {
+    "text": "/nothink",
+    "id": 151360,
+    "special": true
+   }
+  ],
+  "noThink": "<think></think>\n"
+ },
+ {
+  "id": "kimi",
+  "name": "Kimi K2",
+  "source": "moonshotai/Kimi-K2-Instruct",
+  "begin": "",
+  "roles": {
+   "system": [
+    "<|im_system|>system<|im_middle|>",
+    "<|im_end|>"
+   ],
+   "user": [
+    "<|im_user|>user<|im_middle|>",
+    "<|im_end|>"
+   ],
+   "assistant": [
+    "<|im_assistant|>assistant<|im_middle|>",
+    "<|im_end|>"
+   ],
+   "tool": [
+    "<|im_system|>{name}<|im_middle|>",
+    "<|im_end|>"
+   ]
+  },
+  "call": [
+   "<|tool_calls_section_begin|><|tool_call_begin|>functions.{name}:0<|tool_call_argument_begin|>",
+   "<|tool_call_end|><|tool_calls_section_end|>"
+  ],
+  "result": [
+   "## Return of functions.{name}:0\n",
+   ""
+  ],
+  "note": "Tool results use the system marker with the tool's name.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "[EOS]",
+    "id": 163585,
+    "special": true
+   },
+   {
+    "text": "<|im_end|>",
+    "id": 163586,
+    "special": true
+   },
+   {
+    "text": "<|im_user|>",
+    "id": 163587,
+    "special": true
+   },
+   {
+    "text": "<|im_assistant|>",
+    "id": 163588,
+    "special": true
+   },
+   {
+    "text": "<|end_header_id|>",
+    "id": 163591,
+    "special": true
+   },
+   {
+    "text": "[EOT]",
+    "id": 163593,
+    "special": true
+   },
+   {
+    "text": "<|im_system|>",
+    "id": 163594,
+    "special": true
+   },
+   {
+    "text": "<|tool_calls_section_begin|>",
+    "id": 163595,
+    "special": false
+   },
+   {
+    "text": "<|tool_calls_section_end|>",
+    "id": 163596,
+    "special": false
+   },
+   {
+    "text": "<|tool_call_begin|>",
+    "id": 163597,
+    "special": false
+   },
+   {
+    "text": "<|tool_call_argument_begin|>",
+    "id": 163598,
+    "special": false
+   },
+   {
+    "text": "<|tool_call_end|>",
+    "id": 163599,
+    "special": false
+   },
+   {
+    "text": "<|im_middle|>",
+    "id": 163601,
+    "special": true
+   }
+  ]
+ },
+ {
+  "id": "minimax",
+  "name": "MiniMax M2",
+  "source": "MiniMaxAI/MiniMax-M2",
+  "begin": "]~!b[",
+  "roles": {
+   "system": [
+    "]~b]system\n",
+    "[e~[\n"
+   ],
+   "user": [
+    "]~b]user\n",
+    "[e~[\n"
+   ],
+   "assistant": [
+    "]~b]ai\n",
+    "[e~[\n"
+   ],
+   "tool": [
+    "]~b]tool\n",
+    "[e~[\n"
+   ]
+  },
+  "think": [
+   "<think>\n",
+   "\n</think>\n\n"
+  ],
+  "call": [
+   "\n<minimax:tool_call>\n<invoke name=\"{name}\">\n",
+   "\n</invoke>\n</minimax:tool_call>"
+  ],
+  "result": [
+   "<response>",
+   "</response>"
+  ],
+  "note": "Write tool inputs as <parameter name=\"...\"> tags.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "]~b]",
+    "id": 200019,
+    "special": true
+   },
+   {
+    "text": "[e~[",
+    "id": 200020,
+    "special": true
+   },
+   {
+    "text": "<function_call>",
+    "id": 200022,
+    "special": true
+   },
+   {
+    "text": "]~!b[",
+    "id": 200034,
+    "special": true
+   },
+   {
+    "text": "<think>",
+    "id": 200050,
+    "special": false
+   },
+   {
+    "text": "</think>",
+    "id": 200051,
+    "special": false
+   },
+   {
+    "text": "<minimax:tool_call>",
+    "id": 200052,
+    "special": false
+   },
+   {
+    "text": "</minimax:tool_call>",
+    "id": 200053,
+    "special": false
+   }
+  ]
+ },
+ {
+  "id": "phi4",
+  "name": "Phi 4",
+  "source": "microsoft/phi-4",
+  "begin": "",
+  "roles": {
+   "system": [
+    "<|im_start|>system<|im_sep|>",
+    "<|im_end|>"
+   ],
+   "user": [
+    "<|im_start|>user<|im_sep|>",
+    "<|im_end|>"
+   ],
+   "assistant": [
+    "<|im_start|>assistant<|im_sep|>",
+    "<|im_end|>"
+   ],
+   "tool": [
+    "<|im_start|>user<|im_sep|>",
+    "<|im_end|>"
+   ]
+  },
+  "call": [
+   "",
+   ""
+  ],
+  "result": [
+   "",
+   ""
+  ],
+  "note": "No tool role, so tool results are shown in a user turn here.",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<|endoftext|>",
+    "id": 100257,
+    "special": true
+   },
+   {
+    "text": "<|im_start|>",
+    "id": 100264,
+    "special": true
+   },
+   {
+    "text": "<|im_end|>",
+    "id": 100265,
+    "special": true
+   },
+   {
+    "text": "<|im_sep|>",
+    "id": 100266,
+    "special": true
+   },
+   {
+    "text": "<|endofprompt|>",
+    "id": 100276,
+    "special": true
+   }
+  ]
+ },
+ {
+  "id": "granite",
+  "name": "Granite 3.3",
+  "source": "ibm-granite/granite-3.3-8b-instruct",
+  "begin": "",
+  "roles": {
+   "system": [
+    "<|start_of_role|>system<|end_of_role|>",
+    "<|end_of_text|>\n"
+   ],
+   "user": [
+    "<|start_of_role|>user<|end_of_role|>",
+    "<|end_of_text|>\n"
+   ],
+   "assistant": [
+    "<|start_of_role|>assistant<|end_of_role|>",
+    "<|end_of_text|>\n"
+   ],
+   "tool": [
+    "<|start_of_role|>tool<|end_of_role|>",
+    "<|end_of_text|>\n"
+   ]
+  },
+  "call": [
+   "<|tool_call|>[{\"name\": \"{name}\", \"arguments\": ",
+   "}]"
+  ],
+  "result": [
+   "",
+   ""
+  ],
+  "note": "",
+  "separate": false,
+  "tokens": [
+   {
+    "text": "<|end_of_text|>",
+    "id": 0,
+    "special": true
+   },
+   {
+    "text": "<|start_of_role|>",
+    "id": 49152,
+    "special": true
+   },
+   {
+    "text": "<|end_of_role|>",
+    "id": 49153,
+    "special": true
+   },
+   {
+    "text": "<|tool_call|>",
+    "id": 49154,
+    "special": true
+   }
+  ]
+ }
+]

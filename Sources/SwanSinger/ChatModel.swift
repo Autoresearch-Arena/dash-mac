@@ -2,9 +2,9 @@
 // Date: 22-December-2026
 // PURPOSE: State behind the Chat screen: the model list and favourites, saved conversations, sending, stopping,
 //          and OpenCode's permission questions. Conversations are kept in
-//          ~/Library/Application Support/DASH/chats.json. Nothing here can reach the Arena.
-// SRP/DRY check: Pass - network work is LocalModels and OpenCodeClient in DashCore.
-import DashCore
+//          ~/Library/Application Support/Swan Singer/chats.json. Nothing here can reach the Arena.
+// SRP/DRY check: Pass - network work is LocalModels and OpenCodeClient in SwanCore.
+import SwanCore
 import Foundation
 import Observation
 
@@ -40,7 +40,7 @@ final class ChatModel {
     @ObservationIgnored private var mayWrite = true
     private let local = LocalModels()
     private let openCode = OpenCodeClient()
-    private let file = URL.applicationSupportDirectory.appending(path: "DASH/chats.json")
+    private let file = URL.applicationSupportDirectory.appending(path: "Swan Singer/chats.json")
 
     init() {
         favorites = Set(UserDefaults.standard.stringArray(forKey: "favorites") ?? [])
@@ -301,7 +301,7 @@ final class ChatModel {
         var isFolder: ObjCBool = false
         let chosen = ResultsModel.savedFolder
         if FileManager.default.fileExists(atPath: chosen.path, isDirectory: &isFolder), isFolder.boolValue { return chosen }
-        let own = URL.applicationSupportDirectory.appending(path: "DASH/workspace")
+        let own = URL.applicationSupportDirectory.appending(path: "Swan Singer/workspace")
         try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
         return own
     }

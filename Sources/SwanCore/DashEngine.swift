@@ -147,12 +147,12 @@ public actor DashEngine {
         try JSONDecoder().decode(T.self, from: Data(text.utf8))
     }
 
-    /// Inside DASH.app the scripts sit in Contents/Resources (the only place code signing allows); under
+    /// Inside Swan Singer.app the scripts sit in Contents/Resources (the only place code signing allows); under
     /// `swift test` they are in the package's own bundle, which traps if touched when absent, so it goes last.
-    private static func resource(_ name: String) throws -> URL {
-        if let url = Bundle.main.url(forResource: name, withExtension: "js") { return url }
-        guard let url = Bundle.module.url(forResource: name, withExtension: "js") else {
-            throw EngineError(message: "\(name).js is missing from the app.")
+    static func resource(_ name: String, _ kind: String = "js") throws -> URL {
+        if let url = Bundle.main.url(forResource: name, withExtension: kind) { return url }
+        guard let url = Bundle.module.url(forResource: name, withExtension: kind) else {
+            throw EngineError(message: "\(name).\(kind) is missing from the app.")
         }
         return url
     }

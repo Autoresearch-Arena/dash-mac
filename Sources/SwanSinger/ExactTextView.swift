@@ -11,11 +11,14 @@ struct ExactTextView: NSViewRepresentable {
     @Binding var text: String
     let editable: Bool
     let font: NSFont
+    /// Tab and Return move to the next box instead of being typed.
+    var singleLine = false
     /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
     /// those. A different length tells it to look.
     private let length: Int
 
-    init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular)) {
+    init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false) {
+        self.singleLine = singleLine
         (_text, self.editable, self.font, length) = (text, editable, font, text.wrappedValue.utf8.count)
     }
 
@@ -89,6 +92,15 @@ struct ExactTextView: NSViewRepresentable {
         private let undo = UndoManager()
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
         init(_ parent: ExactTextView) { self.parent = parent }
+        func textView(_ view: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard parent.singleLine else { return false }
+            switch command {
+            case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertNewline(_:)): view.window?.selectNextKeyView(view)
+            case #selector(NSResponder.insertBacktab(_:)): view.window?.selectPreviousKeyView(view)
+            default: return false
+            }
+            return true
+        }
         func textDidChange(_ notification: Notification) {
             guard !updating, let view = notification.object as? NSTextView else { return }
             var text = view.string

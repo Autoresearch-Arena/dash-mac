@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 Low
 // Date: 22-December-2026
 // PURPOSE: The Notes screen: one plain-text file that saves itself, beside the technique names as a memory
-//          jogger. The file is ~/Library/Application Support/DASH/notes.txt.
+//          jogger. The file is ~/Library/Application Support/Swan Singer/notes.txt.
 // SRP/DRY check: Pass - names only, from MrGoose's built-in list (Apache-2.0, github.com/BobPotat0/MrGoose).
 import SwiftUI
 
@@ -13,7 +13,7 @@ final class NotesModel {
     @ObservationIgnored private var saved: String
     /// False when an existing file could not be read; saving then would destroy it.
     @ObservationIgnored private var mayWrite = true
-    private let file = URL.applicationSupportDirectory.appending(path: "DASH/notes.txt")
+    private let file = URL.applicationSupportDirectory.appending(path: "Swan Singer/notes.txt")
 
     init() {
         text = ""

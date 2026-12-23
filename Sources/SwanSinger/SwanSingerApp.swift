@@ -1,49 +1,47 @@
 // Author: Claude Opus 5.6 Low
-// Date: 22-December-2026
-// PURPOSE: App entry: one window with Transform, Translate, Tape, Chat, Results and Notes in the sidebar, plus the menu commands.
+// Date: 23-December-2026
+// PURPOSE: App entry: one window with every screen in the sidebar, plus the menu commands.
 // SRP/DRY check: Pass - wiring only; each section lives in its own file.
 import AppKit
 import SwiftUI
 
 enum Section: String, CaseIterable, Identifiable {
-    case transform = "Transform", translate = "Translate", tape = "Tape", chat = "Chat", results = "Results", notes = "Notes"
+    case arena = "Arena", transform = "Transform", translate = "Translate", tape = "Tape", tags = "Tags", chat = "Chat", models = "Models", results = "Results", notes = "Notes"
     var id: Self { self }
     var icon: String {
         switch self {
+        case .arena: "bird"
         case .transform: "wand.and.rays"
         case .translate: "globe"
         case .tape: "recordingtape"
+        case .tags: "tag"
         case .chat: "bubble.left.and.bubble.right"
+        case .models: "cpu"
         case .results: "list.bullet.rectangle"
         case .notes: "note.text"
         }
     }
-    var shortcut: KeyEquivalent {
-        switch self {
-        case .transform: "1"
-        case .translate: "2"
-        case .tape: "3"
-        case .chat: "4"
-        case .results: "5"
-        case .notes: "6"
-        }
-    }
+    /// Command-1, Command-2 and so on, in sidebar order.
+    var shortcut: KeyEquivalent { KeyEquivalent(Character("\(Self.allCases.firstIndex(of: self)! + 1)")) }
 }
 
 @main
-struct DashApp: App {
-    @State private var section: Section? = .transform
+struct SwanSingerApp: App {
+    @State private var section: Section? = .arena
+    @State private var arena = ArenaModel()
+    @State private var models = ModelsModel()
     @State private var transform = TransformModel()
     @State private var translate = TranslateModel()
     @State private var tape = TapeModel()
+    @State private var tags = TagsModel()
     @State private var chat = ChatModel()
     @State private var results = ResultsModel()
     @State private var notes = NotesModel()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
-        Window("DASH", id: "main") {
-            RootView(section: $section, transform: transform, translate: translate, tape: tape, chat: chat,
+        Window("Swan Singer", id: "main") {
+            RootView(section: $section, arena: arena, models: models, transform: transform, translate: translate, tape: tape, tags: tags, chat: chat,
                      results: results, notes: notes)
                 .frame(minWidth: 960, minHeight: 560)
                 // Catches words typed in the half second before Quit.
@@ -76,9 +74,12 @@ struct DashApp: App {
 
 struct RootView: View {
     @Binding var section: Section?
+    let arena: ArenaModel
+    let models: ModelsModel
     let transform: TransformModel
     let translate: TranslateModel
     let tape: TapeModel
+    let tags: TagsModel
     let chat: ChatModel
     let results: ResultsModel
     let notes: NotesModel
@@ -90,14 +91,17 @@ struct RootView: View {
             }
             .navigationSplitViewColumnWidth(min: 150, ideal: 170, max: 220)
         } detail: {
-            switch section ?? .transform {
+            switch section ?? .arena {
+            case .arena: ArenaView(model: arena, sendToChat: draft)
             case .transform: TransformView(model: transform, sendToChat: draft)
             case .translate:
                 TranslateView(model: translate, localModels: chat.models.filter { !ChatModel.isOpenCode($0) },
                               loadModels: chat.loadModels,
                               sendToTransform: { transform.input = $0; section = .transform }, sendToChat: draft)
             case .tape: TapeView(model: tape, sendToChat: draft) { transform.input = $0; section = .transform }
+            case .tags: TagsView(model: tags, sendToChat: draft) { transform.input = $0; section = .transform }
             case .chat: ChatView(model: chat) { transform.input = $0; section = .transform }
+            case .models: ModelsView(model: models, changed: chat.loadModels)
             case .results: ResultsView(model: results, sendToChat: draft)
             case .notes: NotesView(model: notes)
             }

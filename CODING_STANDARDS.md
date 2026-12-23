@@ -1,7 +1,7 @@
 <!--
 Author: Claude Sonnet 5.5 Medium
 Date: 26-October-2026
-PURPOSE: The Boss's coding standards as they apply to the dash-mac repo. Trimmed from
+PURPOSE: The Boss's coding standards as they apply to the swan-singer repo. Trimmed from
   bubba-workspace/CODING_STANDARDS.md (written for the ARC Explainer web app); only the rules that bind
   Python, shell and Markdown research work are kept. Read by every person and agent before writing code here.
   Updated 2-December-2026 (Claude Opus 5.5 Medium): new big data goes on the farm NAS.
@@ -118,9 +118,9 @@ The Boss is a non-technical executive. Everything reply and documentation artifa
   and comments alone.
 - Never make the reader read code to learn a result. Report it in words, then point to the evidence file.  Do not mix numbers or code snippets with prose writing.
 
-## Applies here: dash-mac
+## Applies here: swan-singer
 
 - Swift in `Sources/` and `Tests/`, TypeScript in `engine/`, shell and Node scripts in `scripts/`. All carry the header.
-- Never edit `Sources/DashCore/Resources/dash-engine.js`, `prelude.js` or the test's `golden.json` by hand. `scripts/build-engine.sh` generates them.
+- Never edit `Sources/SwanCore/Resources/dash-engine.js`, `prelude.js` or the test's `golden.json` by hand. `scripts/build-engine.sh` generates them.
 - This repo is public. No private server names, addresses, keys or real people's usernames.
 - Before pushing: `swift test`, then `scripts/build-app.sh`, both without warnings.

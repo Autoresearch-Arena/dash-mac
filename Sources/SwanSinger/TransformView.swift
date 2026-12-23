@@ -2,7 +2,7 @@
 // Date: 22-December-2026
 // PURPOSE: The Transform screen: chain bar, input above output, and the searchable transform picker.
 // SRP/DRY check: Pass - layout only; state is TransformModel, text boxes are ExactTextView.
-import DashCore
+import SwanCore
 import SwiftUI
 
 struct TransformView: View {
@@ -21,7 +21,7 @@ struct TransformView: View {
             TransformPicker(model: model)
                 .frame(minWidth: 300, idealWidth: 460, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("DASH")
+        .navigationTitle("Transform")
         .searchable(text: $model.query, placement: .toolbar, prompt: "Find a cipher or code")
         .onSubmit(of: .search) { model.pickFirstMatch() }
         .toolbar {
@@ -105,6 +105,10 @@ struct InputPane: View {
                             Button(tag.label) { model.insert(tag) }
                         }
                     }
+                }
+                Divider()
+                ForEach(model.families) { family in
+                    Menu(family.name) { ForEach(family.snippets) { tag in Button(tag.label) { model.insert(tag) } } }
                 }
             }
             .fixedSize()

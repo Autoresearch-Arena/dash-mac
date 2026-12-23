@@ -7,7 +7,7 @@ import CryptoKit
 import Foundation
 import SQLite3
 import Testing
-@testable import DashCore
+@testable import SwanCore
 
 private struct Golden: Decodable { let inputs: [String]; let results: [String: [String]] }
 

@@ -1,17 +1,26 @@
 // Author: Claude Opus 5.6 Low
-// Date: 22-December-2026
+// Date: 23-December-2026
 // PURPOSE: Talks directly to model servers on your own machines (LM Studio, Ollama, llama.cpp, vLLM and
-//          anything else that speaks the common OpenAI-style chat format). Server addresses come from
-//          OpenCode's settings file, so there is one place to change them; LM Studio on this Mac is always
-//          tried as well. Only private network addresses, .local names and Tailscale names are used.
-// SRP/DRY check: Pass - addresses are read, not copied; OpenCode's own API is OpenCodeClient.swift.
+//          anything else that speaks the common OpenAI-style chat format). The list is LM Studio on this Mac,
+//          the servers added in the app, and any in OpenCode's settings file. Only private network addresses,
+//          .local names and Tailscale names are used.
+// SRP/DRY check: Pass - LM Studio's loading is LMStudio.swift; OpenCode's own API is OpenCodeClient.swift.
 import Foundation
 
 public struct LocalServer: Sendable, Hashable {
+    public enum Origin: Sendable, Hashable { case thisMac, saved, openCode }
     public let name: String
     public let url: URL
     /// Only ever sent back to this same server.
     let key: String?
+    public let origin: Origin
+
+    func request(_ url: URL, timeout: TimeInterval) -> URLRequest {
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let key, !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
+        return request
+    }
 }
 
 public struct LocalModels: Sendable {
@@ -27,7 +36,9 @@ public struct LocalModels: Sendable {
     }
 
     public func servers() -> [LocalServer] {
-        var found: [LocalServer] = []
+        let here = LMStudio.here
+        var found = [LocalServer(name: "LM Studio on this Mac", url: here, key: ServerList.key(for: here), origin: .thisMac)]
+        found += ServerList.saved.map { LocalServer(name: $0.name, url: $0.url, key: ServerList.key(for: $0.url), origin: .saved) }
         let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/opencode")
         let decoder = JSONDecoder()
         decoder.allowsJSON5 = true   // the file has comments in it
@@ -36,17 +47,23 @@ public struct LocalModels: Sendable {
                   let settings = try? decoder.decode(Settings.self, from: data) else { continue }
             for (id, provider) in (settings.providers ?? [:]).sorted(by: { $0.key < $1.key }) {
                 guard let text = provider.settings?.baseURL, let url = URL(string: text), Self.isPrivate(url) else { continue }
-                found.append(LocalServer(name: provider.name ?? id, url: url, key: provider.settings?.apiKey))
+                found.append(LocalServer(name: provider.name ?? id, url: url, key: provider.settings?.apiKey, origin: .openCode))
             }
         }
-        found.append(LocalServer(name: "LM Studio on this Mac", url: URL(string: "http://127.0.0.1:1234/v1")!, key: nil))
-        var seen = Set<URL>()
-        return found.filter { seen.insert($0.url).inserted }
+        // One entry per address. The first name wins, but a key given only in OpenCode's settings still counts.
+        return found.reduce(into: []) { list, server in
+            guard let index = list.firstIndex(where: { $0.url == server.url }) else { return list.append(server) }
+            let first = list[index]
+            if first.key == nil { list[index] = LocalServer(name: first.name, url: first.url, key: server.key, origin: first.origin) }
+        }
     }
 
     static func isPrivate(_ url: URL) -> Bool {
         guard let host = url.host()?.lowercased() else { return false }
         if host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".ts.net") { return true }
+        // A name with no dot, such as "box", is looked up on your own network or Tailscale. The letter keeps out a
+        // public address written as one number.
+        if !host.contains("."), !host.contains(":"), host.first?.isLetter == true { return true }
         let parts = host.split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt8($0) }
         guard parts.count == 4, host.split(separator: ".").count == 4 else { return false }
         switch (parts[0], parts[1]) {
@@ -64,11 +81,21 @@ public struct LocalModels: Sendable {
         .sorted { ($0.source, $0.name) < ($1.source, $1.name) }
     }
 
-    private func list(_ server: LocalServer) async throws -> [ModelChoice] {
-        struct Reply: Decodable { struct Item: Decodable { let id: String }; let data: [Item] }
+    /// True when a model server is there, even if it wants a key first.
+    func answers(_ server: LocalServer) async -> Bool {
+        guard let (data, response) = try? await HTTP.session.data(for: request(server, "models", timeout: 3), delegate: NoRedirects()) else { return false }
+        struct Reply: Decodable { struct Item: Decodable { let id: String }; let data: [Item]? }   // Ollama sends null when empty
+        let code = (response as? HTTPURLResponse)?.statusCode
+        return code == 401 ? (try? JSONDecoder().decode(Failure.self, from: data)) != nil || (try? JSONDecoder().decode(PlainFailure.self, from: data)) != nil
+            : code == 200 && (try? JSONDecoder().decode(Reply.self, from: data)) != nil
+    }
+
+
+    public func list(_ server: LocalServer) async throws -> [ModelChoice] {
+        struct Reply: Decodable { struct Item: Decodable { let id: String }; let data: [Item]? }   // Ollama sends null when empty
         let (data, response) = try await HTTP.session.data(for: request(server, "models", timeout: 5), delegate: NoRedirects())
         try HTTP.check(response, body: data)
-        return try JSONDecoder().decode(Reply.self, from: data).data
+        return (try JSONDecoder().decode(Reply.self, from: data).data ?? [])
             .filter { !$0.id.localizedCaseInsensitiveContains("embed") }   // these cannot chat
             .map { ModelChoice(route: .local(server: server.url), model: $0.id, name: $0.id,
                                source: server.name, costsMoney: false) }
@@ -87,7 +114,7 @@ public struct LocalModels: Sendable {
             let task = Task {
                 do {
                     guard case .local(let url) = model.route, let server = servers().first(where: { $0.url == url }) else {
-                        throw EngineError(message: "That model's server is no longer in OpenCode's settings.")
+                        throw EngineError(message: "That model's server is no longer in your list. Look under Models.")
                     }
                     // Large models on a cold server can think for minutes before the first word.
                     var request = request(server, "chat/completions", timeout: 600)
@@ -163,9 +190,6 @@ public struct LocalModels: Sendable {
     private struct PlainFailure: Decodable { let error: String }
 
     private func request(_ server: LocalServer, _ path: String, timeout: TimeInterval) -> URLRequest {
-        var request = URLRequest(url: server.url.appending(path: path), timeoutInterval: timeout)
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let key = server.key, !key.isEmpty { request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization") }
-        return request
+        server.request(server.url.appending(path: path), timeout: timeout)
     }
 }
