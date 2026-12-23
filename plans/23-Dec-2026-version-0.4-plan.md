@@ -13,7 +13,7 @@ The clickable picture is [23-Dec-2026-version-0.4-picture.html](23-Dec-2026-vers
 
 ## Where this stands
 
-Twelve pieces at first, and two that came later. Almost none of them has to wait for another, because each owns its own files and the names they share are agreed below. Only piece 0 comes first, and only piece 12 comes last.
+Twelve pieces at first, and two that came later. Almost none of them has to wait for another, because each owns its own files and the names they share are agreed below. Only piece 0 comes first, and only the last three come last.
 
 Keep this table true. Before you start a piece, change its line to "in progress" with your name and the time, and push that, so two people never build the same one. Push whenever something works.
 
