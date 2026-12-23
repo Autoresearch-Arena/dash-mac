@@ -1,24 +1,26 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 22-December-2026
-// PURPOSE: The Chat screen: conversations, a searchable model picker with stars, the messages, OpenCode's
-//          permission questions and the message box.
+// PURPOSE: The Chat screen: conversations, a searchable model picker with stars, the messages with who
+//          wrote them, OpenCode's permission questions and the message box.
 // SRP/DRY check: Pass - layout only; state is ChatModel.
 import SwanCore
 import SwiftUI
 
 struct ChatView: View {
     @Bindable var model: ChatModel
+    @Environment(Desk.self) private var desk
 
     var body: some View {
+        let answering = model.busy != nil && model.busy == model.selection
         HSplitView {
             List(selection: $model.selection) {
-                ForEach(model.conversations) { chat in
+                ForEach(model.listed) { chat in
                     VStack(alignment: .leading) {
                         Text(chat.title).lineLimit(1)
                         if chat.id == model.busy, !model.asks.isEmpty || model.waiting != nil {
-                            Text("Waiting for you").font(.caption).foregroundStyle(.orange)
+                            Text("\(Emoji.waiting) Waiting for you").font(.caption).foregroundStyle(Palette.pending)
                         } else {
-                            Text(chat.model?.name ?? "No model").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            Text(model.choice(for: chat)?.name ?? "No model").font(.caption).foregroundStyle(Palette.quiet).lineLimit(1)
                         }
                     }
                     .contextMenu { Button("Delete Chat", role: .destructive) { model.delete(chat.id) } }
@@ -26,19 +28,17 @@ struct ChatView: View {
             }
             .frame(minWidth: 160, idealWidth: 200, maxWidth: 280, maxHeight: .infinity)
             VStack(spacing: 0) {
-                MessageList(messages: model.current?.messages ?? [], busy: model.busy != nil && model.busy == model.selection)
+                MessageList(messages: model.current?.messages ?? [], busy: answering, loading: answering ? model.loading : nil,
+                            broughtFrom: model.brought.flatMap { $0.chat == model.selection ? $0.from : nil }, hasModel: model.picked != nil)
                 // Only under the chat that is asking, so Allow can never land on the wrong one.
-                if model.busy == model.selection {
+                if answering {
                     ForEach(model.asks) { ask in
                         PermissionBar(ask: ask) { model.answer(ask, allow: $0) }
                     }
-                    if let waiting = model.waiting { Label(waiting, systemImage: "questionmark.bubble").padding(8) }
+                    if let waiting = model.waiting { NameLabel(emoji: Emoji.waiting, text: waiting).help(waiting).padding(8) }
                 }
-                if let problem = model.problem {
-                    Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                        .textSelection(.enabled).padding(8)
-                }
-                Divider()
+                ProblemBar(text: model.problem)
+                Palette.line.frame(height: 1)
                 Composer(model: model)
             }
             .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
@@ -55,9 +55,23 @@ struct ChatView: View {
                 .help("Plan only looks. Build can change files.")
             }
             ModelButton(model: model)
+            if let picked = model.picked, !ChatModel.isOpenCode(picked) { ThinkingMenu(roles: desk.roles, levels: model.levels) }
             Button("New Chat", systemImage: "square.and.pencil") { model.newChat() }.keyboardShortcut("n")
         }
         .task { if model.models.isEmpty { await model.loadModels() } }
+    }
+}
+
+/// One setting for every model on your own machines, the same one the card in the sidebar shows.
+private struct ThinkingMenu: View {
+    @Bindable var roles: ModelRoles
+    let levels: [Thinking]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Text(Emoji.thinking).accessibilityHidden(true)
+            ThinkingPicker(thinking: $roles.thinking, levels: levels).fixedSize()
+        }
     }
 }
 
@@ -67,11 +81,12 @@ struct ModelButton: View {
 
     var body: some View {
         Button { open = true } label: {
-            Label(model.current?.model?.name ?? "Pick a Model", systemImage: "cpu").labelStyle(.titleAndIcon)
+            let name = model.picked?.name ?? "Pick a Model"
+            Label(model.picked?.costsMoney == true ? "\(name) \(Emoji.paid)" : name, systemImage: "cpu").labelStyle(.titleAndIcon)
         }
         .popover(isPresented: $open, arrowEdge: .bottom) {
             ModelPicker(models: model.models, favorites: model.favorites, loading: model.loadingModels,
-                        openCodeProblem: model.openCodeProblem, chosen: model.current?.model?.id,
+                        openCodeProblem: model.openCodeProblem, chosen: model.picked?.id, onDisk: Set(model.own.filter { !$0.loaded }.map(\.id)),
                         choose: { model.choose($0); open = false }, star: model.toggleFavorite,
                         refresh: { Task { await model.loadModels() } })
         }
@@ -84,6 +99,7 @@ struct ModelPicker: View {
     let loading: Bool
     let openCodeProblem: String?
     let chosen: String?
+    let onDisk: Set<String>
     let choose: (ModelChoice) -> Void
     let star: (ModelChoice) -> Void
     let refresh: () -> Void
@@ -102,15 +118,15 @@ struct ModelPicker: View {
             }
             .padding(10)
             if let openCodeProblem {
-                Text(openCodeProblem).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.bottom, 8)
+                Text(openCodeProblem).font(.callout).foregroundStyle(Palette.quiet).padding(.horizontal, 10).padding(.bottom, 8)
             }
             List {
                 ModelGroup(title: "Starred", models: found.filter { favorites.contains($0.id) }, favorites: favorites,
-                           chosen: chosen, choose: choose, star: star)
-                ModelGroup(title: "Your machines", models: found.filter { !favorites.contains($0.id) && !ChatModel.isOpenCode($0) },
-                           favorites: favorites, chosen: chosen, choose: choose, star: star)
+                           chosen: chosen, onDisk: onDisk, choose: choose, star: star)
+                ModelGroup(title: "Your Machines", models: found.filter { !favorites.contains($0.id) && !ChatModel.isOpenCode($0) },
+                           favorites: favorites, chosen: chosen, onDisk: onDisk, choose: choose, star: star)
                 ModelGroup(title: "OpenCode", models: found.filter { !favorites.contains($0.id) && ChatModel.isOpenCode($0) },
-                           favorites: favorites, chosen: chosen, choose: choose, star: star)
+                           favorites: favorites, chosen: chosen, onDisk: onDisk, choose: choose, star: star)
             }
         }
         .frame(width: 440, height: 480)
@@ -122,6 +138,7 @@ struct ModelGroup: View {
     let models: [ModelChoice]
     let favorites: Set<String>
     let chosen: String?
+    let onDisk: Set<String>
     let choose: (ModelChoice) -> Void
     let star: (ModelChoice) -> Void
 
@@ -130,16 +147,17 @@ struct ModelGroup: View {
             SwiftUI.Section(title) {
                 ForEach(models) { item in
                     HStack {
-                        Button("Star", systemImage: favorites.contains(item.id) ? "star.fill" : "star") { star(item) }
+                        Button(favorites.contains(item.id) ? "Unstar" : "Star", systemImage: favorites.contains(item.id) ? "star.fill" : "star") { star(item) }
                             .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.yellow)
                         Button { choose(item) } label: {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(item.name).lineLimit(1)
-                                    Text(item.source).font(.caption).foregroundStyle(.secondary)
+                                    Text(onDisk.contains(item.id) ? "\(item.source), on disk, loads when you ask" : item.source)
+                                        .font(.caption).foregroundStyle(Palette.quiet)
                                 }
                                 Spacer()
-                                if item.costsMoney { Text("Paid").font(.caption).foregroundStyle(.orange) }
+                                if item.costsMoney { Text("\(Emoji.paid) Paid").font(.caption).foregroundStyle(Palette.pending) }
                                 if chosen == item.id { Image(systemName: "checkmark") }
                             }
                             .contentShape(.rect)
@@ -155,55 +173,85 @@ struct ModelGroup: View {
 struct MessageList: View {
     let messages: [ChatMessage]
     let busy: Bool
+    let loading: ModelChoice?
+    /// Answers from this message on can go back to where their text came from.
+    let broughtFrom: Int?
+    let hasModel: Bool
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                ForEach(messages) { MessageRow(message: $0) }
-                if busy { ProgressView().controlSize(.small) }
+            LazyVStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
+                    MessageRow(message: message, canPutBack: broughtFrom.map { index >= $0 } ?? false)
+                }
+                if busy {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        if let loading { Text("Loading \(loading.name) on \(loading.source). A big model can take minutes.").foregroundStyle(Palette.quiet) }
+                    }
+                    .padding(.horizontal, 10)
+                }
             }
-            .padding(16)
+            .padding(10)
         }
         .defaultScrollAnchor(.bottom)
         .frame(maxHeight: .infinity)
         .overlay {
-            if messages.isEmpty { ContentUnavailableView("Ask something", systemImage: "bubble.left.and.bubble.right") }
+            if messages.isEmpty {
+                EmptyPane(emoji: Section.chat.emoji, title: "Ask something",
+                          text: hasModel ? "" : "Pick a model at the top first, or set your main model at the foot of the sidebar.")
+            }
         }
     }
 }
 
 struct MessageRow: View {
     let message: ChatMessage
+    let canPutBack: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(message.role == .user ? "You" : "Model").font(.headline)
-                Spacer()
+        let mine = message.role == .user
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                NameLabel(emoji: mine ? Emoji.you : Emoji.answer, text: mine ? "You" : message.speaker ?? "Model").fontWeight(.semibold)
+                Group {
+                    if message.byFallback == true {
+                        Text("\(Emoji.fallback) fallback").help("The model you asked did not answer, so the fallback did.")
+                            .accessibilityLabel("The fallback answered")
+                    }
+                    if let speed = message.speed { Text("\(speed.formatted(.number.precision(.fractionLength(speed < 10 ? 1 : 0)))) tokens/s") }
+                }
+                .font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
                 if !message.text.isEmpty {
-                    SendMenu(text: message.text, screen: .chat)
-                    Button("Copy") { Clipboard.copy(message.text) }
+                    Group {
+                        if canPutBack, !mine { PutBackButton(text: message.text, screen: .chat) }
+                        SendMenu(text: message.text, screen: .chat)
+                        Button("Copy") { Clipboard.copy(message.text) }
+                    }
+                    .layoutPriority(1)
                 }
             }
             .controlSize(.small)
             if !message.reasoning.isEmpty {
-                DisclosureGroup("Thinking") {
-                    Text(verbatim: message.reasoning).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                DisclosureGroup {
+                    Text(verbatim: message.reasoning).font(.callout).foregroundStyle(Palette.quiet).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                } label: { NameLabel(emoji: Emoji.thinking, text: "Thinking") }
             }
+            // By place, because the lines only ever grow and two can read the same.
             ForEach(Array(message.tools.enumerated()), id: \.offset) { _, tool in
-                Label(tool, systemImage: "wrench.and.screwdriver").font(.caption).foregroundStyle(.secondary)
+                NameLabel(emoji: Emoji.tool, text: tool).font(.caption).foregroundStyle(Palette.quiet).help(tool)
             }
             // Shown exactly as written, with no formatting applied, so what you copy is what the model said.
             if !message.text.isEmpty { Text(verbatim: message.text).textSelection(.enabled) }
             if let problem = message.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
+                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.problem).textSelection(.enabled)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(message.role == .user ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(mine ? Palette.chip : .clear, in: .rect(cornerRadius: 6))
     }
 }
 
@@ -214,12 +262,12 @@ struct PermissionBar: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading) {
-                Text("OpenCode wants to use: \(ask.action)").fontWeight(.medium)
+                Text("\(Emoji.waiting) OpenCode wants to use: \(ask.action)").fontWeight(.medium)
                 if let message = ask.message { Text(message).font(.callout) }
                 // The whole list, scrolling if long: nobody should allow something they could not see.
                 ScrollView {
                     Text(verbatim: ask.resources.joined(separator: "\n")).font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary).textSelection(.enabled)
+                        .foregroundStyle(Palette.quiet).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 120).fixedSize(horizontal: false, vertical: true)
@@ -229,7 +277,7 @@ struct PermissionBar: View {
             Button("Allow Once") { answer(true) }.buttonStyle(.borderedProminent)
         }
         .padding(10)
-        .background(.orange.opacity(0.12))
+        .background(Palette.pending.opacity(0.12))
     }
 }
 
@@ -237,18 +285,36 @@ struct Composer: View {
     @Bindable var model: ChatModel
 
     var body: some View {
-        HStack(alignment: .bottom) {
-            ExactTextView(text: $model.draft, font: .systemFont(ofSize: 14))
-                .frame(height: 96)
-                .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 8))
-                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
-            if model.busy != nil {
-                Button("Stop", role: .destructive) { model.stop() }.keyboardShortcut(".")
-            } else {
-                Button("Send") { model.send() }.buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.return).disabled(!model.canSend).help("Command-Return")
+        VStack(spacing: 0) {
+            PastStrip(screen: .chat)
+            HStack(alignment: .bottom) {
+                PastButton(screen: .chat)
+                MessageBox(text: $model.draft)
+                if model.busy != nil {
+                    Button("Stop", role: .destructive) { model.stop() }.keyboardShortcut(".")
+                } else {
+                    Button("Send") { model.send() }.buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.return).disabled(!model.canSend).help("Command-Return")
+                }
             }
+            .padding(8)
         }
-        .padding(12)
+    }
+}
+
+/// Grows with its text, from 44 to 160 points high.
+private struct MessageBox: View {
+    @Binding var text: String
+
+    var body: some View {
+        // The same words, unseen, give the box its height. The beginning is enough: that much already fills it.
+        Text(verbatim: String(text.prefix(2500)) + " ").font(.system(size: 14))
+            .padding(.horizontal, 11).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 160, alignment: .topLeading)
+            .fixedSize(horizontal: false, vertical: true)
+            .hidden()
+            .overlay { ExactTextView(text: $text, font: .systemFont(ofSize: 14)) }
+            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line) }
     }
 }

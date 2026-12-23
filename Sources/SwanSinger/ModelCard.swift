@@ -132,15 +132,18 @@ private struct RolePicker: View {
     }
 }
 
-/// How much to think: what the server says the model has, or plain on and off where it does not say.
+/// How much to think: what the server says the model has, or plain on and off where it does not say or has just the two.
 struct ThinkingPicker: View {
     @Binding var thinking: Thinking
     let levels: [Thinking]
 
+    private static let amounts: [Thinking] = [.low, .medium, .high]
+    private var onlyOnAndOff: Bool { levels.count { $0 != .off } < 2 }
+
     /// Always holds the current choice, so the menu never shows nothing.
     private var choices: [Thinking] {
-        let on: Thinking = [.low, .medium, .high].contains(thinking) ? thinking : .medium
-        let offered = levels.isEmpty ? [.off, on] : levels
+        let on = Self.amounts.contains(thinking) ? thinking : levels.first(where: Self.amounts.contains) ?? .medium
+        let offered = onlyOnAndOff ? [.off, on] : levels
         return Thinking.allCases.filter { $0 == .automatic || $0 == thinking || offered.contains($0) }
     }
 
@@ -148,7 +151,7 @@ struct ThinkingPicker: View {
         switch choice {
         case .automatic: "Automatic"
         case .off: "Off"
-        case .low, .medium, .high: levels.isEmpty ? "On" : choice.rawValue.capitalized
+        case .low, .medium, .high: onlyOnAndOff ? "On" : choice.rawValue.capitalized
         }
     }
 

@@ -1,9 +1,9 @@
-// Author: Claude Opus 5.6 (Low, later Max)
+// Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 22-December-2026
 // PURPOSE: State behind the Chat screen: the model list and favourites, saved conversations, sending, stopping,
 //          and OpenCode's permission questions. Conversations are kept in
 //          ~/Library/Application Support/Swan Singer/chats.json. Nothing here can reach the Arena.
-// SRP/DRY check: Pass - network work is LocalModels and OpenCodeClient in SwanCore.
+// SRP/DRY check: Pass - network work is SwanCore's; who is asked, and in what order, is ModelRoles.
 import SwanCore
 import Foundation
 import Observation
@@ -11,6 +11,7 @@ import Observation
 struct Conversation: Codable, Identifiable {
     var id = UUID()
     var title = "New chat"
+    /// Nil until you pick one here or send something. Until then the chat goes with the main model.
     var model: ModelChoice?
     var messages: [ChatMessage] = []
     /// Set once OpenCode has a matching session of its own.
@@ -24,7 +25,10 @@ final class ChatModel {
     var draft = ""
     var agent = "plan" { didSet { UserDefaults.standard.set(agent, forKey: "agent") } }
 
-    private(set) var models: [ModelChoice] = []
+    /// Every model on your own machines, also those that are only on disk.
+    private(set) var own: [ServerModel] = []
+    private var fromOpenCode: [ModelChoice] = []
+    var models: [ModelChoice] { own.map(\.choice) + fromOpenCode }
     private(set) var agents: [OpenCodeAgent] = []
     private(set) var favorites: Set<String>
     private(set) var loadingModels = false
@@ -32,14 +36,24 @@ final class ChatModel {
     private(set) var problem: String?
     /// The conversation being answered; one at a time.
     private(set) var busy: UUID?
+    /// The model being loaded before it can answer in the busy chat.
+    private(set) var loading: ModelChoice?
     private(set) var asks: [PermissionAsk] = []
     /// Set while OpenCode waits for something this app cannot answer.
     private(set) var waiting: String?
 
+    /// Chats another screen has begun. They join the list with their first message.
+    private var held: Set<UUID> = []
+    /// What was pulled into the message box last.
+    private var pulled = ""
+    /// True while the message box holds something from another screen.
+    private var broughtText = false
+    /// From this message on, answers in that chat are about the text that was brought in, so they can be put back.
+    private(set) var brought: (chat: UUID, from: Int)?
+
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var mayWrite = true
     private let roles: ModelRoles
-    private let local = LocalModels()
     private let openCode = OpenCodeClient()
     private let file = URL.applicationSupportDirectory.appending(path: "Swan Singer/chats.json")
 
@@ -65,9 +79,17 @@ final class ChatModel {
     }
 
     var current: Conversation? { conversations.first { $0.id == selection } }
-    var usesOpenCode: Bool { current?.model.map(Self.isOpenCode) ?? false }
+    /// The chats to list: not one that another screen began and has not used yet.
+    var listed: [Conversation] { conversations.filter { !$0.messages.isEmpty || !held.contains($0.id) } }
+    /// Who a chat asks first.
+    func choice(for chat: Conversation) -> ModelChoice? { chat.model ?? roles.main ?? suggestedModel }
+    /// The model the open chat asks.
+    var picked: ModelChoice? { current.flatMap(choice) }
+    /// What the server says the picked model has.
+    var levels: [Thinking] { own.first { $0.id == picked?.id }?.levels ?? [] }
+    var usesOpenCode: Bool { picked.map(Self.isOpenCode) ?? false }
     var canSend: Bool {
-        busy == nil && current?.model != nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        busy == nil && picked != nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     // MARK: Models
@@ -76,32 +98,44 @@ final class ChatModel {
         guard !loadingModels else { return }
         loadingModels = true
         defer { loadingModels = false }
-        async let localModels = local.models()
+        async let mine = Self.ownModels()
+        async let remote = openCode.models()
+        async let choices = openCode.agents()
+        // Your own come first, because OpenCode may still have to start.
+        own = await mine
         do {
-            async let remote = openCode.models()
-            async let choices = openCode.agents()
             let (found, agents) = try await (remote, choices)
             self.agents = agents
             // Only ever fall back to the agent that just looks, never to one that can change files.
             if !agents.contains(where: { $0.id == agent }), agents.contains(where: { $0.id == "plan" }) { agent = "plan" }
             openCodeProblem = nil
-            models = await localModels + found
+            fromOpenCode = found
         } catch {
             openCodeProblem = error.localizedDescription
-            models = await localModels
+            fromOpenCode = []
         }
-        if current?.model == nil { edit { $0.model = suggestedModel } }
     }
 
-    /// A favourite if there is one, otherwise a local model. Never picks something that costs money on its own.
+    /// Asks every server at once. One that is off is simply left out. Not on the main thread, because reading a key can
+    /// wait on a question from macOS.
+    @concurrent private static func ownModels() async -> [ServerModel] {
+        await withTaskGroup(of: [ServerModel].self) { group in
+            for server in LocalModels().servers() { group.addTask { (try? await LocalModels().catalogue(of: server)) ?? [] } }
+            return await group.reduce(into: []) { $0 += $1 }
+        }
+        .sorted { ($0.choice.source, $0.loaded ? 0 : 1, $0.choice.name) < ($1.choice.source, $1.loaded ? 0 : 1, $1.choice.name) }
+    }
+
+    /// While there is no main model: a favourite if there is one, otherwise one that is already loaded on your own
+    /// machines. Never one that costs money.
     private var suggestedModel: ModelChoice? {
-        models.first { favorites.contains($0.id) && !$0.costsMoney } ?? models.first { !Self.isOpenCode($0) }
+        models.first { favorites.contains($0.id) && !$0.costsMoney } ?? own.first(where: \.loaded)?.choice
     }
 
     func choose(_ model: ModelChoice) {
         if current == nil { newChat() }
         // OpenCode keeps its own history, so moving between it and a direct model starts a clean chat.
-        if let current, let old = current.model, !current.messages.isEmpty, Self.isOpenCode(old) != Self.isOpenCode(model) {
+        if let current, let old = picked, !current.messages.isEmpty, Self.isOpenCode(old) != Self.isOpenCode(model) {
             newChat()
         }
         edit { $0.model = model }
@@ -115,8 +149,9 @@ final class ChatModel {
     // MARK: Conversations
 
     func newChat() {
-        let model = current?.model ?? suggestedModel
-        if let empty = conversations.first(where: { $0.messages.isEmpty }) {
+        // With a main model every new chat starts with it. Without one, stay with what you were using.
+        let model = roles.main == nil ? current?.model : nil
+        if let empty = listed.first(where: { $0.messages.isEmpty }) {
             selection = empty.id
             edit { $0.model = model }
         } else {
@@ -129,6 +164,7 @@ final class ChatModel {
     /// Starts a saved chat with the main model for another screen to hold. You stay where you are.
     func begin(title: String) -> UUID {
         let chat = Conversation(title: title, model: roles.main ?? suggestedModel)
+        held.insert(chat.id)
         conversations.insert(chat, at: 0)
         return chat.id
     }
@@ -138,8 +174,8 @@ final class ChatModel {
     func delete(_ id: UUID) {
         if busy == id { stop() }
         conversations.removeAll { $0.id == id }
-        if conversations.isEmpty { conversations = [Conversation(model: suggestedModel)] }
-        if selection == id { selection = conversations.first?.id }
+        if listed.isEmpty { conversations.append(Conversation()) }
+        if selection == id { selection = listed.first?.id }
         save()
     }
 
@@ -158,16 +194,18 @@ final class ChatModel {
     func send() {
         guard canSend, let id = current?.id else { return }
         let text = draft
-        draft = ""
+        if broughtText { brought = (id, current?.messages.count ?? 0) }
+        (draft, pulled, broughtText) = ("", "", false)
         send(text, in: id)
     }
 
     /// Sends in any chat, also one another screen is holding. Only one chat is answered at a time.
     func send(_ text: String, in id: UUID) {
-        guard busy == nil, let model = conversation(id)?.model else { return }
+        guard busy == nil, let model = conversation(id).flatMap(choice) else { return }
         problem = mayWrite ? nil : Self.unsaved
         busy = id
         edit(id) {
+            $0.model = model
             if $0.messages.isEmpty, $0.title == Conversation().title { $0.title = String(text.split(whereSeparator: \.isNewline).first?.prefix(48) ?? "Chat") }
             $0.messages.append(ChatMessage(role: .user, text: text))
         }
@@ -181,7 +219,7 @@ final class ChatModel {
                 if Self.isOpenCode(model) { try await askOpenCode(text, model: model, in: id) } else { try await askLocal(model, in: id) }
             } catch where Self.isCancel(error) {
             } catch { problem = error.localizedDescription }
-            (asks, waiting, busy) = ([], nil, nil)
+            (asks, waiting, loading, busy) = ([], nil, nil, nil)
             save()
         }
     }
@@ -206,8 +244,17 @@ final class ChatModel {
             }
         }
         do {
-            for try await piece in local.reply(from: model, to: history) {
-                change { $0.text += piece.text; $0.reasoning += piece.reasoning }
+            for try await part in roles.ask(history, first: model) {
+                switch part {
+                case .speaker(let who, let fallback):
+                    loading = nil
+                    change { $0.speaker = who.name; $0.byFallback = fallback }
+                case .loading(let who): loading = who
+                case .piece(let text, let reasoning):
+                    loading = nil
+                    change { $0.text += text; $0.reasoning += reasoning }
+                case .speed(let speed): change { $0.speed = speed }
+                }
             }
             try Task.checkCancellation()   // a stopped stream just ends, without an error of its own
         } catch {
@@ -234,7 +281,7 @@ final class ChatModel {
         }
         let failure: String?
         do {
-            failure = try await follow(session, text: text, in: id, after: chat.messages)
+            failure = try await follow(session, text: text, in: id, after: chat.messages, speaker: model.name)
         } catch {
             _ = mark(id, Self.isCancel(error) ? "Stopped" : "This answer was cut off.")
             // Never leave an agent working where nobody can see or stop it.
@@ -253,7 +300,7 @@ final class ChatModel {
     }
 
     /// Sends the prompt and shows the answer as it grows. Returns OpenCode's own reason if the run failed.
-    private func follow(_ session: String, text: String, in id: UUID, after before: [ChatMessage]) async throws -> String? {
+    private func follow(_ session: String, text: String, in id: UUID, after before: [ChatMessage], speaker: String) async throws -> String? {
         let prompt = try await openCode.prompt(text, in: session)
         var lastSeenRunning = ContinuousClock.now
         var misses = 0
@@ -261,7 +308,12 @@ final class ChatModel {
             do {
                 let running = try await openCode.running()
                 let turn = try await openCode.turn(in: session, after: prompt)
-                edit(id) { $0.messages = before + turn.replies }
+                let replies = turn.replies.map { reply in
+                    var reply = reply
+                    reply.speaker = speaker
+                    return reply
+                }
+                edit(id) { $0.messages = before + replies }
                 if turn.finished {
                     // The reply itself usually carries the reason; say it only once.
                     return turn.replies.contains { $0.problem != nil } ? nil : turn.failure
@@ -343,6 +395,17 @@ final class ChatModel {
 
 extension ChatModel: TextScreen {
     /// Text waits in the message box for you to look over; nothing is sent until you press Send.
-    func take(_ text: String) { addToDraft(text) }
-    func take(_ past: PastInHand) { addToDraft(PastLayout.story(past.summary, past.detail)) }
+    func take(_ text: String) {
+        addToDraft(text)
+        broughtText = true
+    }
+
+    /// The whole attempt, as plain text.
+    func take(_ past: PastInHand) {
+        let story = PastLayout.story(past.summary, past.detail)
+        if isUntouched { (draft, pulled) = (story, story) } else { addToDraft(story) }
+        broughtText = true
+    }
+
+    var isUntouched: Bool { draft.isEmpty || draft.utf8.elementsEqual(pulled.utf8) }
 }

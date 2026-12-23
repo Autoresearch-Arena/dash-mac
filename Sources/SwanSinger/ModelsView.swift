@@ -7,6 +7,11 @@
 import SwanCore
 import SwiftUI
 
+private extension LMStudioModel {
+    /// A loaded copy can have a name of its own.
+    func isCalled(_ name: String) -> Bool { key == name || loaded.contains(name) }
+}
+
 /// One line of the table.
 struct ModelRow: Identifiable, Equatable {
     /// Nil for a model that OpenCode's settings leave out. It can be loaded, but not picked.
@@ -45,8 +50,7 @@ final class ModelsModel {
         guard !started else { return }
         started = true
         await refresh()
-        let mine = devices.filter { $0.canServe && $0.own && !$0.tagged }
-        if !mine.isEmpty { await look(on: mine, asked: false) }
+        if let mine = try? await Tailscale().ownMachines(), !mine.isEmpty { await look(on: mine, asked: false) }
     }
 
     func refresh() async {
@@ -74,11 +78,11 @@ final class ModelsModel {
 
     private static func rows(_ listed: [ServerModel], _ studio: [LMStudioModel]) -> [ModelRow] {
         let rows = listed.map { model in
-            let own = studio.first { $0.key == model.choice.model }
+            let own = studio.first { $0.isCalled(model.choice.model) }
             return ModelRow(choice: model.choice, name: model.choice.name, detail: model.detail,
                             loaded: own.map { !$0.loaded.isEmpty } ?? model.loaded, levels: model.levels, studio: own)
         }
-        let rest = studio.filter { own in !listed.contains { $0.choice.model == own.key } }.map {
+        let rest = studio.filter { own in !listed.contains { own.isCalled($0.choice.model) } }.map {
             ModelRow(choice: nil, name: $0.name, detail: $0.detail, loaded: !$0.loaded.isEmpty, levels: [], studio: $0)
         }
         let all = rows + rest
