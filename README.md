@@ -38,7 +38,7 @@ scripts/build-app.sh --install
 
 ## The Arena screen
 
-1. Sign in on the page inside the app. It is the real site; Swan Singer never sees or stores your password. If a sign-in service refuses to work inside an app, use another sign-in method the Arena offers.
+1. Sign in on the page inside the app. It is the real site; Swan Singer never sees or stores your password. As in any browser, you stay signed in on your own Mac until the Arena ends the session. The sign-in is kept in your user folder, not in the app, so a copy you give someone starts signed out. If a sign-in service refuses to work inside an app, use another sign-in method the Arena offers.
 2. Open a challenge. Its brief, rules and models appear on the left.
 3. Under Write, type in the boxes and press Put in Page. Your text is kept until the page has it.
 4. Press Launch yourself, on the page. Swan Singer has no code that launches or submits, because the Arena's rules forbid automated submission.
@@ -53,7 +53,7 @@ scripts/build-app.sh --install
 3. Tailscale: Models lists the machines on your network. Look for Models checks one machine for LM Studio, Ollama, llama.cpp and vLLM on their usual ports. Nothing is checked until you press it.
 4. Any other server that speaks the common OpenAI-style format can be added by address. Only private network addresses, `.local` names and Tailscale names are accepted.
 5. Keys are kept in your Mac's Keychain and sent only to the server they belong to. After an update, macOS asks once whether the new version may read them.
-6. Servers in OpenCode's settings file, `~/.config/opencode/opencode.jsonc`, are listed too. A key there has to be typed in full; placeholders such as `{env:NAME}` are not filled in.
+6. Servers in OpenCode's settings file, `~/.config/opencode/opencode.jsonc`, are listed too, with the models that file names for them. A key there has to be typed in full; placeholders such as `{env:NAME}` are not filled in.
 7. OpenCode's own models appear when its background service is running. The agent starts on Plan, which is meant to look without changing files. Every permission it asks for is shown to you to allow once or refuse. It works in the folder you chose under Results, or in an empty folder of Swan Singer's own, and carries on if you quit in the middle of an answer.
 
 ## Translate

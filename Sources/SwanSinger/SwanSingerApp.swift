@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: App entry: one window with every screen in the sidebar, plus the menu commands.
 // SRP/DRY check: Pass - wiring only; each section lives in its own file.
@@ -8,17 +8,18 @@ import SwiftUI
 enum Section: String, CaseIterable, Identifiable {
     case arena = "Arena", transform = "Transform", translate = "Translate", tape = "Tape", tags = "Tags", chat = "Chat", models = "Models", results = "Results", notes = "Notes"
     var id: Self { self }
-    var icon: String {
+    /// Emoji name things, such as screens. The Mac's own symbols stay on buttons that do something.
+    var emoji: String {
         switch self {
-        case .arena: "bird"
-        case .transform: "wand.and.rays"
-        case .translate: "globe"
-        case .tape: "recordingtape"
-        case .tags: "tag"
-        case .chat: "bubble.left.and.bubble.right"
-        case .models: "cpu"
-        case .results: "list.bullet.rectangle"
-        case .notes: "note.text"
+        case .arena: "🦢"
+        case .transform: "🪄"
+        case .translate: "🌍"
+        case .tape: "📼"
+        case .tags: "🏷️"
+        case .chat: "💬"
+        case .models: "🧠"
+        case .results: "🏆"
+        case .notes: "📝"
         }
     }
     /// Command-1, Command-2 and so on, in sidebar order.
@@ -87,9 +88,9 @@ struct RootView: View {
     var body: some View {
         NavigationSplitView {
             List(Section.allCases, selection: $section) { item in
-                Label(item.rawValue, systemImage: item.icon)
+                Label { Text(item.rawValue) } icon: { Text(item.emoji).accessibilityHidden(true) }
             }
-            .navigationSplitViewColumnWidth(min: 150, ideal: 170, max: 220)
+            .navigationSplitViewColumnWidth(min: 124, ideal: 140, max: 220)
         } detail: {
             switch section ?? .arena {
             case .arena: ArenaView(model: arena, sendToChat: draft)
@@ -106,6 +107,8 @@ struct RootView: View {
             case .notes: NotesView(model: notes)
             }
         }
+        // Here and not on the Arena screen, so the page is loading from the first second whatever you open.
+        .task { arena.start() }
     }
 
     /// Puts text in the chat box for you to look over; nothing is sent until you press Send.

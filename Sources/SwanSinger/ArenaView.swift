@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right. You sign in and
 //          press Launch on the page itself.
@@ -10,12 +10,20 @@ import WebKit
 struct ArenaView: View {
     @Bindable var model: ArenaModel
     let sendToChat: (String) -> Void
+    /// The left side's width. Yours once you drag the edge, and kept for next time.
+    @AppStorage("arenaPanelWidth") private var width = PanelEdge.usual
 
     var body: some View {
-        HSplitView {
+        // With no challenge open there is little to show here, so the page gets the room.
+        let slim = model.challenge == nil && model.slug == nil
+        let widest = !model.showPage ? .infinity : slim ? 220 : width
+        // Not an HSplitView: that shares the width out by its own rules and forgets where you left the edge.
+        HStack(spacing: 0) {
             VStack(spacing: 0) {
-                ArenaHeader(model: model)
-                Divider()
+                if !slim {
+                    ArenaHeader(model: model)
+                    Divider()
+                }
                 if let problem = model.problem {
                     Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled).padding(8)
                 } else if let note = model.note {
@@ -35,12 +43,25 @@ struct ArenaView: View {
                 }
                 .frame(maxHeight: .infinity)
             }
-            .frame(minWidth: 340, idealWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: slim ? 220 : PanelEdge.limits.lowerBound, maxWidth: widest, maxHeight: .infinity)
             if model.showPage {
+                PanelEdge(width: $width).disabled(slim)
                 Group {
                     if let page = model.page { WebPage(view: page.view) } else { Color.clear }
                 }
-                .frame(minWidth: 380, idealWidth: 640, maxWidth: .infinity, maxHeight: .infinity)
+                .overlay {
+                    if let problem = model.pageProblem {
+                        ContentUnavailableView {
+                            Label("The Arena did not load", systemImage: "wifi.exclamationmark")
+                        } description: {
+                            Text(problem)
+                        } actions: {
+                            Button("Try Again") { model.tryAgain() }
+                        }
+                        .background(.background)
+                    }
+                }
+                .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationTitle(model.challenge?.name ?? "Arena")
@@ -52,7 +73,31 @@ struct ArenaView: View {
             Toggle("Simple Page", systemImage: "sparkles.rectangle.stack", isOn: $model.simple).help("Hide the page's side panels")
             Toggle("Show Page", systemImage: "sidebar.right", isOn: $model.showPage).help("Show or hide the Arena page")
         }
-        .task { model.start() }
+    }
+}
+
+/// The line between the two sides. Drag it to give either one more room; double-click for the usual width.
+struct PanelEdge: View {
+    static let usual = 340.0
+    static let limits = 280.0...800.0
+    @Binding var width: Double
+    @State private var start: Double?
+
+    var body: some View {
+        Rectangle().fill(.separator).frame(width: 1)
+            .frame(width: 7).frame(maxHeight: .infinity)   // wide enough to grab
+            .contentShape(.rect)
+            .pointerStyle(.columnResize)
+            .onTapGesture(count: 2) { width = Self.usual }
+            // Measured against the window: the edge moves with the drag, so its own space would shift under it.
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .onChanged { drag in
+                    let from = start ?? width
+                    start = from
+                    width = min(max(from + drag.translation.width, Self.limits.lowerBound), Self.limits.upperBound)
+                }
+                .onEnded { _ in start = nil })
+            .accessibilityHidden(true)
     }
 }
 

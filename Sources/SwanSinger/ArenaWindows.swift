@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: What a browser does around a page: sign-in windows, links that open elsewhere, the page's own
 //          questions, and choosing a file to upload. Every answer comes from you.
@@ -10,13 +10,24 @@ import WebKit
 @MainActor
 final class ArenaWindows: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let began, loaded: () -> Void
+    private let failed: (String, URL?) -> Void
     private var windows: [WKWebView: NSWindow] = [:]
-    init(began: @escaping () -> Void, loaded: @escaping () -> Void) { (self.began, self.loaded) = (began, loaded) }
+    init(began: @escaping () -> Void, loaded: @escaping () -> Void, failed: @escaping (String, URL?) -> Void) {
+        (self.began, self.loaded, self.failed) = (began, loaded, failed)
+    }
 
     func webView(_ view: WKWebView, didCommit navigation: WKNavigation!) { if windows[view] == nil { began() } }
 
     func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
         if let window = windows[view] { window.title = view.url?.host() ?? "" } else { loaded() }
+    }
+
+    /// The page never arrived. Without this the space would just stay blank.
+    func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let error = error as NSError
+        // Going somewhere else before the first page arrives also lands here, and is no problem.
+        guard windows[view] == nil, error.domain == NSURLErrorDomain, error.code != NSURLErrorCancelled else { return }
+        failed(error.localizedDescription, error.userInfo[NSURLErrorFailingURLErrorKey] as? URL)
     }
 
     func webViewWebContentProcessDidTerminate(_ view: WKWebView) { view.reload() }

@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
@@ -34,6 +34,9 @@ final class ArenaModel {
     private(set) var busy = false
     private(set) var problem: String?
     private(set) var note: String?
+    /// Why the page itself could not be opened, such as no internet. Shown over it with a way to try again.
+    private(set) var pageProblem: String?
+    @ObservationIgnored private var failedURL: URL?
     private(set) var page: ArenaPage?
     private(set) var slug: String?
 
@@ -47,12 +50,14 @@ final class ArenaModel {
     /// True when the page has the scenario you are looking at here.
     var pageMatches: Bool { form?.scenario == scenarioID }
 
-    /// Opens the Arena the first time this screen is shown, at the challenge you had open last.
+    /// Opens the Arena as the app starts, at the challenge you had open last.
     func start() {
         guard page == nil else { return }
         do {
             let page = try ArenaPage()
-            let windows = ArenaWindows(began: { [weak self] in self?.abandon() }, loaded: { [weak self] in self?.simplify() })
+            let windows = ArenaWindows(began: { [weak self] in self?.pageProblem = nil; self?.abandon() },
+                                       loaded: { [weak self] in self?.simplify() },
+                                       failed: { [weak self] problem, url in self?.pageProblem = problem; self?.failedURL = url })
             page.view.navigationDelegate = windows
             page.view.uiDelegate = windows
             (self.page, self.windows) = (page, windows)
@@ -64,7 +69,12 @@ final class ArenaModel {
         } catch { problem = error.localizedDescription }
     }
 
-    func goHome() { page?.view.load(URLRequest(url: ArenaPage.home)) }
+    func goHome() { open(ArenaPage.home) }
+    func tryAgain() { open(failedURL ?? ArenaPage.home) }
+    private func open(_ url: URL) {
+        pageProblem = nil
+        page?.view.load(URLRequest(url: url))
+    }
 
     private func moved() {
         let now = ArenaPage.slug(of: page?.view.url)

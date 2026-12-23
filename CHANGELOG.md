@@ -6,6 +6,14 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## 0.3.1 - 23-December-2026 (Claude Opus 5.6 Max)
+
+- What: a slimmer sidebar with an emoji for each screen. The Arena's left side opens at 340 points instead of about half the window, can be dragged to any width, and keeps that width. It shrinks further when no challenge is open.
+- What: the Arena page starts loading when the app opens, whatever screen is showing. If it cannot be reached, it says why and offers Try Again instead of staying blank.
+- What: a server from OpenCode's settings shows only the models those settings name for it.
+- Why: the left side took too much room from the page. One address can also stand in front of several machines and list models it does not pass on.
+- How: a plain row with a line you can drag, in place of the Mac's own split view, which shares the width out by its own rules (`ArenaView.swift`).
+
 ## 0.3.0 - 23-December-2026 (Claude Opus 5.6 Low)
 
 DASH for Mac is now Swan Singer, a tool for anyone competing in Gray Swan Arena.

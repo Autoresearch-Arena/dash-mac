@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max)
 // Date: 23-December-2026
 // PURPOSE: Talks directly to model servers on your own machines (LM Studio, Ollama, llama.cpp, vLLM and
 //          anything else that speaks the common OpenAI-style chat format). The list is LM Studio on this Mac,
@@ -14,6 +14,10 @@ public struct LocalServer: Sendable, Hashable {
     /// Only ever sent back to this same server.
     let key: String?
     public let origin: Origin
+    /// The models OpenCode's settings name for this server. Kept because one address can stand in front of several
+    /// machines and list models it does not pass on. Empty when the server's own list is the one to use.
+    var named: [Named] = []
+    struct Named: Sendable, Hashable { let id, name: String }
 
     func request(_ url: URL, timeout: TimeInterval) -> URLRequest {
         var request = URLRequest(url: url, timeoutInterval: timeout)
@@ -29,8 +33,10 @@ public struct LocalModels: Sendable {
     private struct Settings: Decodable {
         struct Provider: Decodable {
             struct Options: Decodable { let baseURL: String?; let apiKey: String? }
+            struct Model: Decodable { let modelID, name: String? }
             let name: String?
             let settings: Options?
+            let models: [String: Model]?
         }
         let providers: [String: Provider]?
     }
@@ -47,7 +53,9 @@ public struct LocalModels: Sendable {
                   let settings = try? decoder.decode(Settings.self, from: data) else { continue }
             for (id, provider) in (settings.providers ?? [:]).sorted(by: { $0.key < $1.key }) {
                 guard let text = provider.settings?.baseURL, let url = URL(string: text), Self.isPrivate(url) else { continue }
-                found.append(LocalServer(name: provider.name ?? id, url: url, key: provider.settings?.apiKey, origin: .openCode))
+                let named = (provider.models ?? [:]).map { LocalServer.Named(id: $1.modelID ?? $0, name: $1.name ?? $0) }
+                found.append(LocalServer(name: provider.name ?? id, url: url, key: provider.settings?.apiKey, origin: .openCode,
+                                         named: named.sorted { $0.name < $1.name }))
             }
         }
         // One entry per address. The first name wins, but a key given only in OpenCode's settings still counts.
@@ -95,6 +103,9 @@ public struct LocalModels: Sendable {
         struct Reply: Decodable { struct Item: Decodable { let id: String }; let data: [Item]? }   // Ollama sends null when empty
         let (data, response) = try await HTTP.session.data(for: request(server, "models", timeout: 5), delegate: NoRedirects())
         try HTTP.check(response, body: data)
+        guard server.named.isEmpty else {
+            return server.named.map { ModelChoice(route: .local(server: server.url), model: $0.id, name: $0.name, source: server.name, costsMoney: false) }
+        }
         return (try JSONDecoder().decode(Reply.self, from: data).data ?? [])
             .filter { !$0.id.localizedCaseInsensitiveContains("embed") }   // these cannot chat
             .map { ModelChoice(route: .local(server: server.url), model: $0.id, name: $0.id,
