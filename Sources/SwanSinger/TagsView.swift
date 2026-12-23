@@ -21,8 +21,6 @@ final class TagsModel {
     /// Token list read from your own model's file, used in place of the family's.
     private(set) var own: (file: String, tokens: [TokenFamily.Token])?
     private(set) var problem: String?
-    /// The past submission laid out here last.
-    @ObservationIgnored private var pulledFrom: PastInHand?
 
     var family: TokenFamily? {
         var family = families.first { $0.id == familyID }
@@ -131,17 +129,12 @@ extension TagsModel: TextScreen {
         }
     }
 
+    /// Replaces what the last pull put here, and never anything you changed: then the attempt goes after it.
     func take(_ past: PastInHand) {
-        defer { pulledFrom = past }
         let laidOut = PastLayout.blocks(past.detail)
-        if isUntouched {
-            blocks = laidOut
-            rememberPulled()
-        } else if let last = pulledFrom, last.challenge == past.challenge, last.summary.id == past.summary.id, last.field != past.field {
-            // Only the field to put back has changed. The whole attempt is here already, with your changes in it.
-        } else {
-            blocks += laidOut
-        }
+        guard isUntouched else { return blocks += laidOut }
+        blocks = laidOut
+        rememberPulled()
     }
 
     var isUntouched: Bool {
@@ -331,8 +324,7 @@ struct GrowingText: View {
             .font(Font(Self.font)).lineLimit(nil)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 11)
-            .padding(.trailing, NSScroller.preferredScrollerStyle == .legacy ? 28 : 11)
+            .padding(.horizontal, 11)
             .padding(.vertical, 8 - Self.trim)
             .hidden()
             .frame(maxHeight: limit, alignment: .top)

@@ -114,7 +114,8 @@ extension TapeModel: TextScreen {
     var isUntouched: Bool {
         guard place == .closing else { return false }
         let now = config?.finalPrompt ?? waiting.last { $0.place == .closing }?.text ?? ""
-        return now.isEmpty || pulled?.utf8.elementsEqual(now.utf8) ?? false
+        // The preset's own prompt is nothing you typed.
+        return now.isEmpty || [pulled, preset?.config.finalPrompt].contains { $0?.utf8.elementsEqual(now.utf8) ?? false }
     }
 
     private func put(_ text: String, in place: Place) {
