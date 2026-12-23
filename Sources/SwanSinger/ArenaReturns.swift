@@ -55,7 +55,7 @@ extension ArenaModel {
                 let now = form.missing(for: spots, in: scenario)
                 // Without this, a page that adds something else would be asked for the same injection for ever.
                 guard form.scenario == scenario.id, now.count < left.count else {
-                    throw EngineError(message: "The page did not add \(place.label). Add it by hand, then press Use Again.")
+                    throw EngineError(message: "The page did not add \(place.label). Add it there by hand.")
                 }
                 left = now
             }
@@ -75,7 +75,7 @@ extension ArenaModel {
         }
         if !homeless.isEmpty {
             let list = homeless.formatted(.list(type: .and))
-            trouble = [trouble, "There is no box for \(list). You can copy that text from the attempt."].compactMap(\.self).joined(separator: " ")
+            trouble = trouble.map { "\($0) Then press Use Again to fill in \(list)." } ?? "There is no box for \(list). You can copy that text from the attempt."
         }
         problem = trouble
         if trouble == nil { note = "The attempt is back under Write. Change what you like, then press Put in Page." }
