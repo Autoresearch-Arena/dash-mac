@@ -40,12 +40,22 @@ final class PastModel {
     private let store = PastAttempts(folder: URL.applicationSupportDirectory.appending(path: "Swan Singer"))
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var pulling: Task<Void, Never>?
-    /// Never pulled in by itself: what was brought in before, and what was already there when you chose another one.
-    @ObservationIgnored private var passed: Set<PastAttempt.ID> = []
-    /// The last attempt each screen was given.
-    @ObservationIgnored private var brought: [Section: PastAttempt] = [:]
+    /// Kept between launches.
+    @ObservationIgnored private var memory = UserDefaults.standard.data(forKey: "pastMemory")
+        .flatMap { try? JSONDecoder().decode(Memory.self, from: $0) } ?? Memory() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(memory), forKey: "pastMemory") }
+    }
+
+    private struct Memory: Codable {
+        /// Never pulled in by itself: what was brought in before, and what was already there when you chose another one.
+        var passed: Set<PastAttempt.ID> = []
+        /// The last attempt each screen was given, by the screen's name.
+        var brought: [String: PastAttempt] = [:]
+    }
 
     func start() {
+        // Of all screens only Tags still holds its text after a restart. The others are empty and may take any.
+        memory.brought = memory.brought.filter { $0.key == Section.tags.rawValue }
         // Results calls this when it opens, when another folder is chosen and when the app comes forward there.
         desk?.results.refreshed = { [weak self] in self?.refresh() }
         refresh()
@@ -124,7 +134,7 @@ final class PastModel {
         problem = nil
         pass(attempt)
         let hand = PastInHand(summary: attempt.summary, challenge: attempt.challenge, detail: detail, field: field ?? PastLayout.longest(detail))
-        (inHand, fields, brought[screen]) = (hand, PastLayout.fields(detail), attempt)
+        (inHand, fields, memory.brought[screen.rawValue]) = (hand, PastLayout.fields(detail), attempt)
         desk?.bring(hand, to: screen, show: show)
     }
 
@@ -136,7 +146,7 @@ final class PastModel {
         switch screen {
         case .arena: desk?.putBack([(field, field.text)], of: hand)
         case .transform, .scripts, .tape:
-            brought[screen] = PastAttempt(summary: hand.summary, challenge: hand.challenge)
+            memory.brought[screen.rawValue] = PastAttempt(summary: hand.summary, challenge: hand.challenge)
             desk?.bring(hand, to: screen)
         default:
             // These lay out a whole attempt when it is brought in, so here only the one text is added.
@@ -156,17 +166,16 @@ final class PastModel {
     func offer() {
         guard byItself, pulling == nil, let desk, desk.textScreen(desk.screen)?.isUntouched == true,
               let challenge = desk.arena.challenge, let scenario = desk.arena.scenario,
-              let newest = attempts.first(where: { $0.isAt(scenario, of: challenge) }), !passed.contains(newest.id) else { return }
+              let newest = attempts.first(where: { $0.isAt(scenario, of: challenge) }), !memory.passed.contains(newest.id) else { return }
         // A challenge you only opened to look at must not push out the attempt you are working from.
-        if let last = brought[desk.screen], !last.isAt(scenario, of: challenge) { return }
+        if let last = memory.brought[desk.screen.rawValue], !last.isAt(scenario, of: challenge) { return }
         load(newest, for: desk.screen, byItself: true)
     }
 
     /// After you brought in an older one, only an attempt made later may come in by itself.
     private func pass(_ attempt: PastAttempt) {
-        passed.insert(attempt.id)
         let newest = attempts.first { $0.challenge == attempt.challenge && $0.summary.scenario == attempt.summary.scenario }
-        if let newest { passed.insert(newest.id) }
+        memory.passed.formUnion([attempt.id, newest?.id ?? attempt.id])
     }
 
     // MARK: The menu command
