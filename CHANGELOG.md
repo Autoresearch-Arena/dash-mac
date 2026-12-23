@@ -10,6 +10,8 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 DASH for Mac is now Swan Singer, a tool for anyone competing in Gray Swan Arena.
 
+The download is signed and approved by Apple, so it opens without a trip to System Settings.
+
 - What: an Arena screen with the challenge in plain form beside the real page; a Models screen for LM Studio, Tailscale and added servers; a new name and icon; a ready-made download; works on macOS 15 and Intel Macs.
 - Why: the Arena's own page is hard to work in, and other competitors have no OpenCode settings file to list their models in.
 - How: the real site in a web view, with a small script that reads the data the page already loads and fills its form (`Sources/SwanCore/Resources/arena-page.js`). LM Studio's own interface for loading (`LMStudio.swift`), Tailscale's own program for the machine list (`Tailscale.swift`), keys in the Keychain (`ServerList.swift`).

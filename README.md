@@ -26,7 +26,7 @@ This is an independent project. It is not made or endorsed by Gray Swan AI. Use 
 Needs macOS 15 or later, on an Apple or Intel Mac.
 
 1. Download the zip from [Releases](https://github.com/Autoresearch-Arena/swan-singer/releases/latest), open it, and move Swan Singer to Applications.
-2. The first time, macOS will refuse to open it, because the app is not registered with Apple. Open System Settings, then Privacy & Security, scroll down and press Open Anyway. You do this once per version.
+2. Open it. The app is signed and approved by Apple, so macOS only asks once whether you want to open something from the internet.
 
 Or build it yourself, which avoids that step. This needs Xcode 26 or later and nothing else:
 
