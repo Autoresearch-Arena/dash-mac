@@ -38,6 +38,12 @@ public struct ChatMessage: Codable, Sendable, Hashable, Identifiable {
     /// One line per tool OpenCode used, such as "read (completed)".
     public var tools: [String]
     public var problem: String?
+    /// The model that wrote this. Nil in your own messages and in chats from before 0.4.
+    public var speaker: String?
+    /// True when that was the fallback, stepping in for the main model.
+    public var byFallback: Bool?
+    /// How fast it came, in tokens a second.
+    public var speed: Double?
 
     public init(id: String = UUID().uuidString, role: Role, text: String, reasoning: String = "",
                 tools: [String] = [], problem: String? = nil) {

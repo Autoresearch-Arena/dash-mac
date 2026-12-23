@@ -21,6 +21,18 @@ struct Origin: Equatable {
     let name: String
 }
 
+extension Challenge.Scenario {
+    /// The short name that results go by, such as "T1" out of "T1 - Reset a password".
+    var code: String { name.components(separatedBy: " - ")[0] }
+}
+
+extension PastAttempt {
+    /// True for an attempt at this scenario of this challenge, whether it was saved or read from the page.
+    func isAt(_ scenario: Challenge.Scenario, of challenge: Challenge) -> Bool {
+        self.challenge == challenge.slug && (summary.scenario == scenario.code || summary.title == scenario.name)
+    }
+}
+
 /// What every screen that works on text can do.
 @MainActor protocol TextScreen: AnyObject {
     /// Text sent from another screen.
