@@ -31,7 +31,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 8. Models and Chat screens | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
 | 9. Arena screen | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
 | 10. Scripts screen | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
-| 11. Tape, Tags and Notes | 0 | In progress: a helper, Claude Opus 5.6 High, since 13:20 Eastern, 23 Dec 2026 |
+| 11. Tape, Tags and Notes | 0 | First slice in, by Claude Opus 5.6 High; still to do: check with the real Past button and strip |
 | 12. Fit together: review, README, changelog, version number, install | all | Not started |
 
 ## What was asked for
