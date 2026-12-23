@@ -10,7 +10,7 @@ SRP/DRY check: Pass - the only guide; details live in each file's header.
 A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.ai/arena), the public AI safety competition where entrants test sandboxed models. It puts the challenge in plain form beside the real page, and brings text tools and your own local models into the same window.
 
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
-2. 🪄 **Transform**: 185 ciphers, codes and text styles on one board, with the chain always in view.
+2. 🪄 **Transform**: 190 ciphers, codes and text styles on one board, with the chain always in view.
 3. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
 4. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
 5. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
@@ -83,6 +83,9 @@ Everything you choose is kept in a settings file in your own user folder, never 
 3. Names that would do nothing to your text go faint; they do not move or disappear. Command-L goes to the box that filters them.
 4. The scripts are the last group, so they chain like everything else.
 5. The names are small so that all of them fit. Large windows get larger names by themselves, and View > Transform Names lets you choose.
+6. A name is written in the lettering it makes, or has a letter or two of it beside it. The filter still goes by the plain name.
+7. Codes begins with codes a phone can scan: the QR code, a small QR code, Data Matrix, Aztec, Micro QR and a barcode. They are plain text made of block characters, so they can be pasted anywhere. Here they always scan. Elsewhere it depends on the font: one of equal widths, without gaps between the lines.
+8. The small codes have a setting: `small`, or `large` for squares that look right in more places. Micro QR holds a word or two, and the barcode 30 characters.
 
 ## Mix
 
