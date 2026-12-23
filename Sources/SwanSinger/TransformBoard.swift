@@ -23,13 +23,25 @@ final class BoardPointer {
     var name: BoardName?
 }
 
-struct TransformBoard: View {
-    let model: TransformModel
+/// A screen that has the board on it.
+@MainActor protocol BoardOwner: AnyObject, Observable {
+    var board: [BoardGroup] { get }
+    /// The names in use where the next click goes.
+    var current: Set<String> { get }
+    /// What Return in the filter box picks.
+    var firstMatch: String? { get }
+    func isFaint(_ id: String) -> Bool
+    /// A click on a name, or a Shift-click when `adding`.
+    func pick(_ id: String, adding: Bool)
+}
+
+struct TransformBoard<Owner: BoardOwner>: View {
+    let model: Owner
     let pointer: BoardPointer
     let size: BoardSize
 
     var body: some View {
-        let current = model.litIndex.map { model.steps[$0].transform }
+        let current = model.current
         let first = model.firstMatch
         BoardLayout(size: size) {
             ForEach(model.board) { group in
@@ -40,7 +52,7 @@ struct TransformBoard: View {
                     .accessibilityAddTraits(.isHeader)
                     .layoutValue(key: BoardPart.self, value: .group)
                 ForEach(group.names) { name in
-                    BoardButton(name: name, model: model, pointer: pointer, size: size, isCurrent: name.id == current,
+                    BoardButton(name: name, model: model, pointer: pointer, size: size, isCurrent: current.contains(name.id),
                                 isFirst: name.id == first, isFaint: model.isFaint(name.id))
                 }
             }
@@ -48,12 +60,12 @@ struct TransformBoard: View {
     }
 }
 
-private struct BoardButton: View {
+private struct BoardButton<Owner: BoardOwner>: View {
     let name: BoardName
-    let model: TransformModel
+    let model: Owner
     let pointer: BoardPointer
     let size: BoardSize
-    /// The lit step uses this one.
+    /// What is lit uses this one.
     let isCurrent: Bool
     /// Return in the filter box picks this one.
     let isFirst: Bool

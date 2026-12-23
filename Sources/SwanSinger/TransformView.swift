@@ -38,8 +38,8 @@ struct TransformView: View {
 }
 
 /// The chain, the texts, the filter and the board, in that order. The board gets its own height and the texts the rest;
-/// in a window too small for that the texts keep 120 points and the board scrolls.
-private struct TransformColumn: Layout {
+/// in a window too small for that the texts keep 120 points and the board scrolls. Mix is laid out the same way.
+struct TransformColumn: Layout {
     private let gap: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

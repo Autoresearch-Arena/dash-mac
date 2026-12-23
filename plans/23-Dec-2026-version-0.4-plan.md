@@ -13,7 +13,7 @@ The clickable picture is [23-Dec-2026-version-0.4-picture.html](23-Dec-2026-vers
 
 ## Where this stands
 
-Twelve pieces at first, and two that came later. Almost none of them has to wait for another, because each owns its own files and the names they share are agreed below. Only piece 0 comes first, and only the last three come last.
+Twelve pieces at first, and some that came later. Almost none of them has to wait for another, because each owns its own files and the names they share are agreed below. Only piece 0 comes first, and only 12, 13 and 17 come last.
 
 Keep this table true. Before you start a piece, change its line to "in progress" with your name and the time, and push that, so two people never build the same one. Push whenever something works.
 
@@ -34,7 +34,10 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 11. Tape, Tags and Notes | 0 | Done, Claude Opus 5.6 High |
 | 12. Fit together: review, README, changelog, version number, install | all | Done, Claude Opus 5.6 Max |
 | 13. Everyone's own settings: Settings window and first-start walkthrough, made-up Tape examples with Keep as Mine, no built-in results folder | 12 | Done, Claude Opus 5.6 High and Max |
-| 14. Public download of 0.4.0 | the owner has tried it | Not started; waits for the owner |
+| 14. Mix screen, the choosing (Part 8) | nothing | In progress, Claude Opus 5.6 High |
+| 15. Mix screen, its state (Part 8) | nothing | In progress, Claude Opus 5.6 High |
+| 16. Mix screen, what you see (Part 8) | nothing | In progress, Claude Opus 5.6 High |
+| 17. Public download of 0.4.0 | the owner has tried it | Not started; waits for the owner |
 
 ## What was asked for
 
@@ -74,6 +77,9 @@ One builder per row. Nobody edits a file in another row. README, CHANGELOG, Info
 | 9. Arena screen | everything that starts with `Arena`: `ArenaModel`, `ArenaView`, `ArenaWindows`, new files as needed |
 | 10. Scripts screen | `ScriptsView` (was `TranslateView`), `ExactTextView`, new `ColumnsView`; core `Translator` |
 | 11. Tape, Tags and Notes | `TapeView`, `TagsView`, `NotesView` |
+| 14. Mix, the choosing | new core `Mixer`; new `MixerTests` |
+| 15. Mix, its state | new `MixModel`, and `MixRunner` if it helps |
+| 16. Mix, what you see | new `MixView`, and `MixBar` if it helps; `ExactTextView` |
 
 ## Names the pieces share
 
@@ -93,6 +99,8 @@ The names are in the code, so the compiler keeps everyone honest. Some still hav
 | `ModelRoles` | main model, fallback, translator, thinking, and `ask` and `askTranslator`, which get one answer |
 | `PastModel`, `PastPicker` | `PastInHand` (the attempt you are working from and the field you are on), `pull(_:to:)`, `work(on:in:)`, `letGo()`, `PastButton(screen:)`, `PastStrip(screen:)`, `PastSendMenu` |
 | `ArenaModel` | `take(_:)` puts every field of a past submission under Write; `putBack(_:)` returns texts to their boxes, or says why not; `learned` reports attempts it has just read |
+| core `Mixer` | `Look` (one name or several in a row), `Mix` (what the slider deals out), `SavedMix`, `MixWord`, `MixRun`, and the four functions that choose |
+| `BoardOwner`, in `TransformBoard` | what a screen needs to have the board of names on it. Transform and Mix do |
 | `ChatModel` | `begin(title:)`, `send(_:in:)`, `conversation(_:)`: a saved chat that another screen can hold |
 
 Menu commands live with their screen: `TransformCommands`, `ArenaCommands` and `PastCommands` are each in the file of the piece that owns them.
@@ -191,6 +199,30 @@ Pieces 1, 7, 11 and 12.
 5. Version 0.4.0, build 3, with a changelog entry. The public download waits until the owner has tried it.
 6. Before calling it done: search the sources for the word "Stand-in" (none may be left, because a forgotten one builds and passes tests while the feature does nothing), and do one build from scratch, because warnings are only shown for files that are compiled again.
 
+## Part 8. Mix
+
+Asked for on 23 December: "I want to have something, ideally, where I can have my message." Transform and Scripts change the whole text. Mix keeps one message in front of you and changes only parts of it.
+
+What it does:
+
+1. Your message is on the left and stays plain text that you can edit. The mixed text is on the right. The board of names from Transform is below.
+2. Click a word to light it, or drag over several, or Command-drag for words that are apart. Then click a name on the board: those words get it. Shift-click puts the name after what they have, as another step.
+3. The Rest is every word you did not set by hand. While The Rest is lit, a click on a name adds it to the mix, and another click takes it out. The slider sets how many of those words change, from none to all. The names take turns.
+4. Raising the slider only adds words, and typing does not deal them out anew. Shuffle does.
+5. Words inside web and mail addresses, `{{markers}}` and HTML tags are left alone by the slider. You can still set them by hand.
+6. Join Neighbours changes words that stand together and have the same look as one piece, spaces included. That matters for ciphers.
+7. Save Mix keeps The Rest, the slider and Join Neighbours under a name. Pick it under Mixes for the next message. Words set by hand belong to one message, so they are not saved. If you only set words by hand, Save Mix makes a mix out of the names you used and the share of the words you changed.
+8. Past, Send To and Put Back work as on Transform. What goes back is the mixed text.
+
+How it is built:
+
+1. `Mixer` finds the words and chooses. A word is what the Mac calls one, so scripts without spaces work too. Ranges count UTF-16, like the Mac's text boxes.
+2. Which words the slider takes: each free word gets a number made from its own letters, which time that word occurs, and the shuffle count. The lowest numbers go first, as many as the share asks for, rounded up. The first gets the first look, the second the second, and so on around. The number must be the same after a restart, so it cannot come from Swift's own `Hasher`.
+3. `carry` moves what you set by hand along with its words when the message is edited, by comparing the old and new list of words. A word that was itself changed loses its look, unless it is one word in the same place, as when you fix a typo.
+4. `MixModel` holds everything, runs the pieces with a `ChainRunner` of its own, and remembers what each look made of each piece, so a slow name is not run twice. A newer change cancels an older run. A piece that fails stays plain, and the screen says how many failed and why.
+5. Typing lights nothing, or the word at the end would be lit all the time. Only a click, a drag or a selection made with the keys does.
+6. Settings: `mixText`, `mixDraft` (by hand, mix, shuffle) and `mixes`, all in the person's own settings. Every click that changes something is one Undo, as on Transform.
+
 ## How to build, check and install
 
 1. `swift test`, then `scripts/build-app.sh`, both without warnings.
@@ -213,7 +245,7 @@ One page per scenario that gathers notes, attempts and what worked.
 
 The same emoji on two screens is on purpose when it means the same thing.
 
-1. Screens: 🦢 Arena, 🪄 Transform, 🌍 Scripts (Translate today), 📼 Tape, 🏷️ Tags, 💬 Chat, 🧠 Models, 🏆 Results, 📝 Notes
+1. Screens: 🦢 Arena, 🪄 Transform, 🎚️ Mix, 🌍 Scripts (Translate today), 📼 Tape, 🏷️ Tags, 💬 Chat, 🧠 Models, 🏆 Results, 📝 Notes
 2. Arena tabs: 📋 Brief, ✏️ Write, 🎯 Attempts
 3. Arena header: 🌊 Wave and closing time, 🔋 Energy
 4. Challenge brief: 🚩 Goal (the title line), ⬛ Black box, 🥇 What counts, 🎬 What happens, ⚖️ Judged on (also judge scores in an attempt), 📍 Where you can write, 🧠 Models (same meaning as the Models screen), 🧷 Markers the page fills in, 📚 Background

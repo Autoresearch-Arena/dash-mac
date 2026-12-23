@@ -108,6 +108,7 @@ final class TransformModel {
     func name(of step: ChainStep) -> BoardName? { byID[step.transform] }
     func label(for step: ChainStep) -> String { byID[step.transform]?.label ?? step.transform }
     func group(of step: ChainStep) -> String { board.first { $0.names.contains { $0.id == step.transform } }?.id ?? "" }
+    var current: Set<String> { litIndex.map { [steps[$0].transform] } ?? [] }
     func isFaint(_ id: String) -> Bool { idle.contains(id) || matches.map { !$0.contains(id) } ?? false }
 
     /// What Return in the filter box picks: the first match that would do something, or else the first match.
@@ -272,9 +273,7 @@ final class TransformModel {
 
     /// The chain on each text separately. Throws at the first one that fails, naming it, so nothing goes back half done.
     func run(on fields: [NamedText]) async throws -> [(field: NamedText, text: String)] {
-        guard let engine else { throw EngineError(message: engineProblem ?? "The transforms are still loading. Try again in a moment.") }
-        let steps = steps
-        let runner = ChainRunner(engine: engine)   // its own, so the results kept for the screen stay
+        let (steps, runner) = (steps, try ownRunner())
         var done: [(field: NamedText, text: String)] = []
         for field in fields {
             let run = try await runner.run(steps, on: field.text)
@@ -307,15 +306,26 @@ final class TransformModel {
     }
 
     private func find() {
-        guard let engine else { return }
+        guard engine != nil else { return }
         finding?.cancel()
         let asked = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !asked.isEmpty else { matches = nil; return }
-        let scripts = (board.last?.names ?? []).filter { "scripts \($0.label) \($0.note)".localizedCaseInsensitiveContains(asked) }.map(\.id)
         finding = Task {
-            guard let found = try? await engine.search(asked), !Task.isCancelled else { return }
-            matches = found.union(scripts)
+            guard let found = await names(matching: asked), !Task.isCancelled else { return }
+            matches = found
         }
+    }
+
+    /// Every name on the board that fits these words. Nil when the engine is not there, or the asking task was cancelled.
+    func names(matching words: String) async -> Set<String>? {
+        let scripts = (board.last?.names ?? []).filter { "scripts \($0.label) \($0.note)".localizedCaseInsensitiveContains(words) }.map(\.id)
+        return try? await engine?.search(words).union(scripts)
+    }
+
+    /// Runs steps apart from the ones on this screen, so the results kept for the screen stay.
+    func ownRunner() throws -> ChainRunner {
+        guard let engine else { throw EngineError(message: engineProblem ?? "The transforms are still loading. Try again in a moment.") }
+        return ChainRunner(engine: engine)
     }
 
     /// The text the lit slot works on. Nil when a step before it failed.
@@ -343,6 +353,8 @@ final class TransformModel {
         }
     }
 }
+
+extension TransformModel: BoardOwner {}
 
 extension TransformModel: TextScreen {
     func take(_ text: String) {

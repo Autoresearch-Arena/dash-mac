@@ -57,6 +57,7 @@ final class Desk {
     let roles = ModelRoles()
     let arena = ArenaModel()
     let transform = TransformModel()
+    let mix: MixModel
     let scripts: ScriptsModel
     let tape = TapeModel()
     let tags = TagsModel()
@@ -78,6 +79,7 @@ final class Desk {
     init() {
         chat = ChatModel(roles: roles)
         scripts = ScriptsModel(roles: roles)
+        mix = MixModel(transform: transform)
         past.desk = self
         arena.learned = { [weak past] in past?.learned($0, of: $1) }
     }
@@ -110,11 +112,12 @@ final class Desk {
     // MARK: Moving text
 
     /// The screens a text can be sent to, in sidebar order.
-    static let takers: [Section] = [.transform, .scripts, .tape, .tags, .chat, .notes]
+    static let takers: [Section] = [.transform, .mix, .scripts, .tape, .tags, .chat, .notes]
 
     func textScreen(_ screen: Section) -> (any TextScreen)? {
         switch screen {
         case .transform: transform
+        case .mix: mix
         case .scripts: scripts
         case .tape: tape
         case .tags: tags

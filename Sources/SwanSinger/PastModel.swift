@@ -68,7 +68,7 @@ final class PastModel {
 
     func start() {
         // These screens still hold their text after a restart. The others are empty and may take any.
-        let kept = [Section.transform, .scripts, .tags].map(\.rawValue)
+        let kept = [Section.transform, .mix, .scripts, .tags].map(\.rawValue)
         memory.brought = memory.brought.filter { kept.contains($0.key) }
         // Results calls this when it opens, when another folder is chosen and when the app comes forward there.
         desk?.results.refreshed = { [weak self] in self?.refresh() }
@@ -188,7 +188,7 @@ final class PastModel {
         case .arena:
             // A box with a text in it is only shown. Filling it again would undo what you or a chain changed there.
             if desk?.arena.show(field, of: hand) != true { desk?.putBack([(field, field.text)], of: hand) }
-        case .transform, .scripts, .tape:
+        case .transform, .mix, .scripts, .tape:
             // Pressing the chip of what is there already must not undo your changes to it.
             if heldField(on: screen)?.id == field.id, box(of: screen)?.isEmpty == false { return }
             give(hand, to: screen, byItself: false)
@@ -211,6 +211,7 @@ final class PastModel {
         guard let desk else { return nil }
         return switch screen {
         case .transform: desk.transform.input
+        case .mix: desk.mix.input
         case .scripts: desk.scripts.input
         case .tape: desk.tape.place == .closing ? desk.tape.config?.finalPrompt ?? "" : nil
         default: nil
@@ -251,7 +252,7 @@ final class PastModel {
     /// Keeps your changes to its fields with the attempt in hand, so they are there when you come back to a field.
     /// The screen you are on goes last, so its text wins when two hold the same field.
     private func keepChanges(last screen: Section) {
-        for other in [Section.transform, .scripts, .tape] where other != screen { keepChanges(from: other) }
+        for other in [Section.transform, .mix, .scripts, .tape] where other != screen { keepChanges(from: other) }
         keepChanges(from: screen)
     }
 
