@@ -8,6 +8,10 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low, Claude Opus 5.6 High)
 
+- What: a Line numbers block on Tags can start at any line, and the AGENTS.md example now also reads a slice from line 412.
+- Why: an agent reads the middle of a long file as often as its top.
+- How: the block has a First line box. Blocks saved before this start at 1 as they did.
+
 - What: on Tags, a block you add starts with some made-up text in it, and the Examples menu has six more, each a whole stretch of an agent's work: a slice of a long AGENTS.md with line numbers, a table, a chart and a cut-off; a support ticket full of long ID numbers and empty fields; a chat history that is refused for going too fast; a failing command; a fetched web page; and a user who pastes a forwarded email with a log in it.
 - Why: empty blocks did not show what each one does, and made-up data for evaluations has to look as messy as the real thing.
 - How: `TagExamples.swift` holds the examples, and between them every kind of block is used. Every name, address and number in them is invented.

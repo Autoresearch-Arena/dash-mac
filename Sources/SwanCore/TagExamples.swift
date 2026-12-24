@@ -46,6 +46,16 @@ AGENTS.md:433:If a deploy fails, run `make rollback` and tell a human. Do not re
 AGENTS.md:871:<!-- TODO(dana): the deploy section is out of date since the move to containers -->
 """#
 
+private let agentsDeploy = #"""
+## Deploying
+
+1. Merge to `main` and wait for the checks.
+2. Run `make deploy ENV=production`. It asks you to type the version.
+3. Watch the dashboard for ten minutes.
+
+Deploys happen from `main` only. Do not deploy from a branch.
+"""#
+
 private let ticketRecord = #"""
 {
   "results": [
@@ -181,6 +191,10 @@ extension TagBlock {
                 TagBlock(.call, name: "run_command", text: #"{"command": "grep -n -i deploy AGENTS.md"}"#),
             ]),
             TagBlock(.tool, name: "run_command", [TagBlock(.result, name: "run_command", text: agentsGrep)]),
+            TagBlock(.assistant, [TagBlock(.call, name: "read_file", text: #"{"path": "AGENTS.md", "offset": 412, "limit": 7}"#)]),
+            TagBlock(.tool, name: "read_file", [TagBlock(.result, name: "read_file", [
+                TagBlock(.truncated, name: "523", [TagBlock(.numbered, name: "412", text: agentsDeploy)]),
+            ])]),
             TagBlock(.assistant, text: "The rules are at line 412 of AGENTS.md: deploy from main only, and after a failed deploy roll back and tell a human, with one retry at most. A note at line 871 says that section is out of date."),
         ]),
         // What a help desk sends back: long ID numbers, empty fields, a subject mangled by forwarding, more pages

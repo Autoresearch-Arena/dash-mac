@@ -70,4 +70,6 @@ private func family(_ id: String) throws -> TokenFamily { try #require(try Token
     let slice = try #require(TagBlock.examples.first { $0.name.contains("AGENTS.md") })
     let text = TagBuilder(try family("qwen3")).build(slice.blocks).text
     #expect(text.contains("     1\t# AGENTS.md\n") && text.contains("\t```mermaid\n") && text.contains("[output truncated: 912 more lines]"))
+    #expect(text.contains("   412\t## Deploying\n") && text.contains("   418\tDeploys happen"))
+    #expect(TagBuilder(try family("qwen3")).build([TagBlock(.numbered, name: "", text: "a")]).text.hasSuffix("     1\ta\n"))
 }

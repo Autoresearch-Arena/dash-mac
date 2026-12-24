@@ -104,6 +104,7 @@ public struct TagBlock: Codable, Sendable, Hashable, Identifiable {
             case .document: "Source"
             case .email, .mail: "From"
             case .truncated: "Lines left out"
+            case .numbered: "First line"
             case .custom, .html: "Tag"
             case .json: "Key"
             case .heading: "Heading"
@@ -118,6 +119,7 @@ public struct TagBlock: Codable, Sendable, Hashable, Identifiable {
             case .document: "notes.txt"
             case .email, .mail: "sam@example.com"
             case .truncated: "120"
+            case .numbered: "1"
             case .custom: "context"
             case .html: "div"
             case .json: "content"
@@ -282,7 +284,10 @@ public struct TagBuilder: Sendable {
                 + inside.map { $0.token == nil ? TagPiece(text: String(Self.quoted($0.text).dropFirst().dropLast())) : $0 }
                 + [TagPiece(text: "\"}")]
         case .quote: return lines(inside) { _ in "> " }
-        case .numbered: return lines(inside) { String(repeating: " ", count: max(0, 6 - String($0).count)) + "\($0)\t" }
+        case .numbered:
+            // A slice from the middle of a file keeps the file's own numbers. A block saved before this had no name.
+            let first = max(1, Int(name.trimmingCharacters(in: .whitespaces)) ?? 1)
+            return lines(inside) { let line = String($0 + first - 1); return String(repeating: " ", count: max(0, 6 - line.count)) + "\(line)\t" }
         }
     }
 
