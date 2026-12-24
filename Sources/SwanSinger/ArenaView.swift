@@ -159,7 +159,8 @@ struct ArenaHeader: View {
                     }
                 }
                 .font(.callout).foregroundStyle(Palette.quiet)
-                Picker("Scenario", selection: $model.scenarioID) {
+                // Through pick, so the page switches with it.
+                Picker("Scenario", selection: Binding(get: { model.scenarioID }, set: { model.pick($0) })) {
                     ForEach(waves(challenge), id: \.self) { wave in
                         SwiftUI.Section("Wave \(wave)") {
                             ForEach(challenge.scenarios.filter { ($0.wave ?? 0) == wave }.sorted { $0.name < $1.name }) { scenario in

@@ -8,6 +8,9 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low)
 
+- What: picking a scenario on the 🏟️ Arena screen now switches the page to it as well. Before, the page stayed on the old scenario until you pressed Switch the Page, so the brief and the page could disagree. It only switches the scenario; nothing is filled in or launched.
+- Why: the page looked stuck on the old scenario after a switch.
+
 - What: 🗂️ Dossier, a new screen with one page for each made-up world of a competition. Every wave, and the black box part, has its own company, people and tools. The page is gathered from the briefs of each challenge you open: what the scenarios share is shown once as the world, the names that keep coming back are keys you click to copy, and each world has your own notes beside it. Ask My Model has your own model write a short summary, only when you press it. Command-D opens it.
 - Why: each wave means learning a new world, and its details were spread over a dozen briefs.
 - How: `Dossier.swift` groups the scenarios and finds the names; `DossierView.swift` is the screen and its file, `dossier.json` in your own user folder. The Arena is asked nothing extra, and everyone's dossier starts empty.

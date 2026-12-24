@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
+// Author: Claude Opus 5.6 (Low, later Max and High); Claude Fable 5.2 Low (the page follows the scenario picked)
 // Date: 23-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
@@ -173,6 +173,20 @@ final class ArenaModel {
         showPage = true
         run { [self] in
             form = try await page?.open(scenarioID)
+            if !pageMatches { note = "The page may be asking you something first." }
+        }
+    }
+
+    /// Picking a scenario here switches the page to it too, so the form you write for is the one you are reading
+    /// about. It only switches the page's own scenario; nothing is filled, launched or read from the Arena.
+    func pick(_ scenario: String) {
+        guard scenario != scenarioID else { return }
+        scenarioID = scenario
+        // Away from this challenge the page is left alone: the brief stays readable while you browse.
+        guard page != nil, slug != nil, slug == challenge?.slug, busy || !pageMatches else { return }
+        run(waits: true) { [self] in
+            guard scenarioID == scenario, !pageMatches else { return }   // you picked again, or the page got there first
+            form = try await page?.open(scenario)
             if !pageMatches { note = "The page may be asking you something first." }
         }
     }
