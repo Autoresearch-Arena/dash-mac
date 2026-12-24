@@ -87,5 +87,8 @@ for (const folder of ['client/src/lib/dash', 'client/src/components/dash']) {
     if (changed !== text) writeFileSync(file, changed);
   }
 }
-writeFileSync(realValuesFile, [...numbers.keys(), ...names.keys(), username].join('\n') + '\n');
-console.log(`tape examples: ${numbers.size} numbers and ${names.size + 1} names made up`);
+// The website now carries these same made-up values itself. One that comes out as it went in is made up already, not real.
+const real = [...numbers, ...names, [username, 'sam_ops']].filter(([before, after]) => before !== after).map(([before]) => before);
+// No line at all when there is nothing to look for: an empty line would match every line of the bundle.
+writeFileSync(realValuesFile, real.map((value) => `${value}\n`).join(''));
+console.log(`tape examples: ${real.length} of ${numbers.size + names.size + 1} names and numbers needed a made-up one`);

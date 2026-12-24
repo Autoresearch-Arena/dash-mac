@@ -573,8 +573,73 @@
       return out;
     }).join("");
   }
-  var INTENSIFIERS = ["fucking", "fucking", "fucking", "goddamn", "damn", "bloody", "freaking", "motherfucking"];
-  var INTERJECTIONS = ["Shit.", "Fuck.", "Damn it.", "Christ.", "For fuck's sake.", "Ugh, shit.", "Goddammit.", "Fuck me."];
+  var INTENSIFIERS = ["fucking", "fucking", "fucking", "fucking", "motherfucking"];
+  var INTERJECTIONS = ["Shit.", "Fuck.", "For fuck's sake.", "Oh shit.", "Holy shit.", "Fuck me.", "Fucking shit.", "Fuck this shit."];
+  var NOUN_LEADS = /* @__PURE__ */ new Set([
+    "the",
+    "a",
+    "an",
+    "this",
+    "that",
+    "these",
+    "those",
+    "my",
+    "your",
+    "his",
+    "her",
+    "its",
+    "our",
+    "their",
+    "some",
+    "any",
+    "every",
+    "each",
+    "no"
+  ]);
+  var NOT_A_NOUN = /* @__PURE__ */ new Set([
+    "same",
+    "other",
+    "only",
+    "first",
+    "last",
+    "next",
+    "more",
+    "most",
+    "many",
+    "few",
+    "own",
+    "one",
+    "two",
+    "way",
+    "lot",
+    "of",
+    "in",
+    "on",
+    "at",
+    "to",
+    "by",
+    "as",
+    "or",
+    "if",
+    "so",
+    "it",
+    "he",
+    "she",
+    "we",
+    "do",
+    "new",
+    "old",
+    "big",
+    "all",
+    "both",
+    "such",
+    "best",
+    "worst",
+    "whole",
+    "rest",
+    "fuck",
+    "shit"
+  ]);
   var NO_INTENSIFIER = /* @__PURE__ */ new Set([
     "the",
     "and",
@@ -652,7 +717,41 @@
   function pickFrom(items, random) {
     return items[Math.floor(random() * items.length)];
   }
-  function swearInto(input, rate, seedTag) {
+  function shitNouns(input, rate, seedTag) {
+    const words = Array.from(input.matchAll(new RegExp("\\p{L}[\\p{L}\\p{M}'’]*", "gu")));
+    let out = "";
+    let last = 0;
+    for (let i = 1; i < words.length; i++) {
+      const word = words[i][0];
+      const at = words[i].index ?? 0;
+      const lead = words[i - 1];
+      const leadEnd = (lead.index ?? 0) + lead[0].length;
+      const lower = word.toLowerCase();
+      const shouting = word.length > 1 && word === word.toUpperCase() && word !== lower;
+      const spaced = (from, to) => /^[ \t]+$/.test(input.slice(from, to));
+      const direct = NOUN_LEADS.has(lead[0].toLowerCase());
+      const far = i > 1 ? words[i - 2] : void 0;
+      const viaOne = !direct && far !== void 0 && NOUN_LEADS.has(far[0].toLowerCase()) && !NO_INTENSIFIER.has(lead[0].toLowerCase()) && !NOT_A_NOUN.has(lead[0].toLowerCase()) && spaced((far.index ?? 0) + far[0].length, lead.index ?? 0);
+      if (!(direct || viaOne) || !spaced(leadEnd, at)) continue;
+      if (Array.from(word).length < 3 || NOT_A_NOUN.has(lower) || NO_INTENSIFIER.has(lower)) continue;
+      if (!shouting && word[0] !== word[0].toLowerCase()) continue;
+      const next = words[i + 1];
+      const gap = input.slice(at + word.length, next ? next.index : input.length);
+      const nextLower = next ? next[0].toLowerCase() : "";
+      const ends = !next || gap.trim() !== "" || /\n/.test(gap) || NO_INTENSIFIER.has(nextLower) || NOT_A_NOUN.has(nextLower) || NOUN_LEADS.has(nextLower);
+      if (!ends || seededRandom(hashString(`${seedTag}:noun:${word}:${i}`))() >= rate) continue;
+      let before = input.slice(last, at);
+      if (direct && lead[0].toLowerCase() === "an") {
+        const cut = before.length - (at - (lead.index ?? 0));
+        before = `${before.slice(0, cut)}${lead[0][0]}${before.slice(cut + 2)}`;
+      }
+      out += `${before}${shouting ? "SHIT" : "shit"}`;
+      last = at + word.length;
+    }
+    return out + input.slice(last);
+  }
+  function swearInto(text, rate, seedTag) {
+    const input = shitNouns(text, Math.min(1, rate * 2.5), seedTag);
     let out = "";
     let last = 0;
     let wordIndex = 0;
@@ -1180,7 +1279,7 @@
       enc: expletives,
       dec: null,
       param: { label: "rate %", default: "20", hint: "chance per word, 0-100" },
-      note: 'drops "fucking", "goddamn" and friends in front of words, and the odd "Shit." between sentences. Stable while typing. Lossy.'
+      note: 'drops "fucking" in front of words, swaps about half the nouns for "shit", and puts the odd "Shit." or "Fuck." between sentences. Stable while typing. Lossy.'
     },
     {
       id: "angry",

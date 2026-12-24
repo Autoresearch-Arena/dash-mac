@@ -5,6 +5,7 @@
 #          Sources/SwanCore/Resources/dash-engine.js. Reads MarkSite through git, so that checkout is never
 #          changed, and uses the esbuild already installed there. Pass --test to run DASH's own test suite on
 #          the same copy first. The Tape examples get made-up names and numbers on the way (scripts/neutral-tape.mjs).
+#          DASH_BRANCH=<name> bundles another pushed branch, for a DASH change the app gets before the website does.
 # SRP/DRY check: Pass - MarkSite stays DASH's only home; this repo keeps only the generated bundle.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,8 +15,10 @@ if [[ ! -d "$marksite" ]]; then
   exit 1
 fi
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
-git -C "$marksite" fetch -q origin main
-git -C "$marksite" archive origin/main client/src/lib/dash client/src/components/dash tests/dash package.json tsconfig.json | tar -x -C "$work"
+branch="${DASH_BRANCH:-main}"
+git -C "$marksite" fetch -q origin "$branch"
+# FETCH_HEAD is exactly what was just fetched, whatever the branch is called.
+git -C "$marksite" archive FETCH_HEAD client/src/lib/dash client/src/components/dash tests/dash package.json tsconfig.json | tar -x -C "$work"
 ln -s "$marksite/node_modules" "$work/node_modules"
 if [[ "${1:-}" == "--test" ]]; then (cd "$work" && node --test tests/dash/*.test.mjs); fi
 node "$here/scripts/neutral-tape.mjs" "$work" "$work/real-values"

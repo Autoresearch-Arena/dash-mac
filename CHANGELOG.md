@@ -6,7 +6,11 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
-## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low)
+## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low, Claude Opus 5.6 High)
+
+- What: the expletives and angry transforms swear harder. Only fuck and shit words now, and about half the nouns turn into "shit".
+- Why: the milder words read as tame.
+- How: a new engine from DASH branch `dash-harsher-expletives`, which is not on the website yet. Nouns are guessed from the word before them, so some are missed. `scripts/build-engine.sh` can now build from a branch (`DASH_BRANCH`): until that branch is merged there, building the engine without it brings the mild words back. Its check for the owner's own Tape names no longer trips over the made-up ones, which the website now carries too.
 
 - What: picking a scenario from another wave on the 🏟️ Arena screen now switches the page to that wave first, and then to the scenario. It waits for the page to finish changing before it reads the form, and says so if the page does not move. Use Again does the same for an attempt from another wave.
 - Why: the page lists the scenarios of one wave only and always starts at the first, so a scenario from any other wave was never found and the page stayed where it was. And the form was read a third of a second after the click, while the page takes a second or more.
