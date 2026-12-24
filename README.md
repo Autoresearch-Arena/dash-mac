@@ -121,8 +121,8 @@ The four steps above are enough to start. This is the detail.
 ## Scripts
 
 1. Pick a script by how it is read, then choose. Respell keeps your words and changes the letters. Translate changes the language.
-2. Respell works for 34 scripts, on your Mac, asking nobody. macOS does 23 of them. The other eleven use letter tables in this app, which no reader of those scripts has checked: traditional Mongolian, Tibetan, N'Ko, Adlam, Tifinagh, Cherokee, Canadian syllabics, Deseret, Shavian, Linear B and Old Persian.
-3. Ten scripts also have a rough version, a cruder table of our own beside the Mac's spelling: Cyrillic, Greek, Armenian, Georgian, Devanagari, Bengali, Arabic, Hebrew, Korean and Ethiopic. Sinhala and Burmese have only our rough table. Cyrillic also comes in Ukrainian and Belarusian letters.
+2. Respell works for 36 scripts, on your Mac, asking nobody. macOS does 23 of them. The other thirteen use letter tables in this app, which no reader of those scripts has checked: traditional Mongolian, Tibetan, N'Ko, Adlam, Tifinagh, Sinhala, Burmese, Cherokee, Canadian syllabics, Deseret, Shavian, Linear B and Old Persian.
+3. Ten scripts also have a rough version, a cruder table of our own beside the Mac's spelling: Cyrillic, Greek, Armenian, Georgian, Devanagari, Bengali, Arabic, Hebrew, Korean and Ethiopic. Cyrillic also comes in Ukrainian and Belarusian letters.
 4. Rare and ancient scripts, such as Cherokee and Linear B, are folded into one row under the others. Click it to open it. It stays the way you leave it.
 5. Respelling is not translation. A reader sounds out your own words in other letters. English is respelled by sound, so turning the result back does not give the original spelling. Numbers, web and mail addresses and anything between double braces stay as they are; HTML tags and code do not.
 6. Vietnamese marks is a style and not a script: English that still reads as English, with stacked marks on every vowel and a bar through every d. Polish, Turkish and Czech marks do the same with their own letters, and Mixed marks borrows from every language at once.
