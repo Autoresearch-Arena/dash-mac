@@ -155,10 +155,11 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 1. Arena: what any browser would send to the site, plus the data requests described above.
 2. Chat, and the model under the Arena's boxes: your text goes to the model you picked, when you press Send or Ask. If the main model fails, the same text goes to the fallback you picked.
 3. Scripts: Translate sends your text to your own model. With no model picked there is a Google button instead, which sends it to Google. Respell sends nothing.
-4. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
-5. Nothing else. There is no tracking and no account.
+4. Dossier: Ask My Model sends what the briefs say about that world to your main model, or the fallback, when you press it. Your notes are not sent.
+5. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
+6. Nothing else. There is no tracking and no account.
 
-Notes, chats and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
+Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
 
 ## Contributing
 

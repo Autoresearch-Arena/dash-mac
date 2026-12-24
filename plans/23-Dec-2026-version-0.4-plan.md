@@ -42,7 +42,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 19. Names that look like buttons, in their own lettering (Part 9) | nothing | Done, Claude Opus 5.6 High |
 | 20. Codes drawn without gaps (Part 9) | nothing | Done, Claude Opus 5.6 High |
 | 21. Public download of 0.4.0 | the owner's word | Done, Claude Opus 5.6 High: signed, approved by Apple, on the releases page |
-| 22. Dossier: one page for each wave's made-up world, from the briefs | nothing | Done on branch `v05-dossier`, Claude Fable 5.2 Low; not yet looked at with a real challenge open |
+| 22. Dossier: one page for each wave's made-up world, from the briefs | nothing | Done, on main, not in a download yet, Claude Fable 5.2 Low; not yet looked at with a real challenge open |
 
 ## What was asked for
 

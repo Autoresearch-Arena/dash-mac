@@ -1,4 +1,4 @@
-// Author: Claude Fable 5.2 Low
+// Author: Claude Fable 5.2 Low, Claude Opus 5.6 High (names kept between redraws)
 // Date: 24-December-2026
 // PURPOSE: The Dossier screen: one page for each made-up world of a competition, filled from the briefs of every
 //          challenge you open and kept on your Mac. Names to click, your own notes, and a summary by your own model
@@ -17,6 +17,8 @@ final class DossierModel {
     private(set) var asking = ""
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var pending: Task<Void, Never>?
+    /// Names already found, and in which scenarios. Finding them takes long enough to feel while a summary streams in.
+    @ObservationIgnored private var found: [World.ID: (scenes: [World.Scene], names: [World.Name])] = [:]
     /// False when an existing file could not be read; saving then would destroy it.
     @ObservationIgnored private var mayWrite = true
     private let file = URL.applicationSupportDirectory.appending(path: "Swan Singer/dossier.json")
@@ -37,6 +39,13 @@ final class DossierModel {
         guard merged != worlds else { return }
         worlds = merged
         save()
+    }
+
+    func names(of world: World) -> [World.Name] {
+        if let known = found[world.id], known.scenes == world.scenes { return known.names }
+        let names = world.names
+        found[world.id] = (world.scenes, names)
+        return names
     }
 
     func notes(of id: World.ID) -> String { worlds.first { $0.id == id }?.notes ?? "" }
@@ -108,13 +117,20 @@ struct DossierView: View {
 
     private var world: World? { model.worlds.first { $0.id == picked } ?? model.worlds.first }
 
+    /// The world without your notes, so the page is not laid out again for every letter typed beside it.
+    private func page(_ world: World) -> World {
+        var page = world
+        page.notes = ""
+        return page
+    }
+
     var body: some View {
         Group {
             if let world {
                 HSplitView {
                     WorldList(worlds: model.worlds, picked: Binding { world.id } set: { picked = $0 ?? picked })
                         .frame(minWidth: 150, idealWidth: 180, maxWidth: 260, maxHeight: .infinity)
-                    WorldPage(model: model, world: world)
+                    WorldPage(model: model, world: page(world))
                         .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
                     WorldNotes(model: model, world: world.id)
                         .frame(minWidth: 200, idealWidth: 260, maxWidth: 420, maxHeight: .infinity)
@@ -162,7 +178,7 @@ private struct WorldPage: View {
     @Environment(Desk.self) private var desk
 
     var body: some View {
-        let names = world.names
+        let names = model.names(of: world)
         VStack(spacing: 0) {
             PaneHeader(emoji: world.blackBox ? Emoji.blackBox : Emoji.wave, title: "\(world.challenge), \(world.title)") {
                 if model.writing == world.id {
