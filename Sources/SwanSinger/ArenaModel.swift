@@ -184,9 +184,11 @@ final class ArenaModel {
         scenarioID = scenario
         // Away from this challenge the page is left alone: the brief stays readable while you browse.
         guard page != nil, slug != nil, slug == challenge?.slug, busy || !pageMatches else { return }
+        // Only one press can wait. A past attempt that is waiting keeps its turn, and brings its own scenario.
+        guard placing == nil || next == nil else { return }
         run(waits: true) { [self] in
-            guard scenarioID == scenario, !pageMatches else { return }   // you picked again, or the page got there first
-            form = try await page?.open(scenario)
+            guard !pageMatches else { return }   // the page got there first
+            form = try await page?.open(scenarioID)   // the one picked last, if you picked again while this waited
             if !pageMatches { note = "The page may be asking you something first." }
         }
     }
