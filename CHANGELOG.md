@@ -8,6 +8,10 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low, Claude Opus 5.6 High)
 
+- What: Chat can use a subscription you already pay for. If the Codex, Claude Code or Gemini command-line tool is installed and signed in on your Mac, it appears in the model list under Your Subscriptions.
+- Why: not everyone wants to chat with a model on their own machine, and OpenCode should not be the only way to a paid one.
+- How: the app asks the maker's own tool and never sees the sign-in. Each question is one run in an empty folder, told to look only: Claude gets no tools, Codex runs read-only, Gemini runs in plan mode. The answer comes whole, not word by word, and the whole chat is sent each time. Tested only with stand-in programs, never a real account.
+
 - What: a Line numbers block on Tags can start at any line, and the AGENTS.md example now also reads a slice from line 412.
 - Why: an agent reads the middle of a long file as often as its top.
 - How: the block has a First line box. Blocks saved before this start at 1 as they did.

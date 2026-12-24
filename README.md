@@ -16,7 +16,7 @@ A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.
 5. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
 6. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
 7. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
-8. 💬 **Chat**: talks to models on your own machines, or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
+8. 💬 **Chat**: talks to models on your own machines, to a subscription you already have through its own command-line tool (Codex, Claude Code or Gemini), or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
 9. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
 10. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
 11. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
@@ -117,6 +117,7 @@ The four steps above are enough to start. This is the detail.
 8. Keys are kept in your Mac's Keychain and sent only to the server they belong to. After an update, macOS asks once whether the new version may read them.
 9. Servers in OpenCode's settings file, `~/.config/opencode/opencode.jsonc`, are listed too, with the models that file names for them. A key there has to be typed in full; placeholders such as `{env:NAME}` are not filled in.
 10. OpenCode's own models appear when its background service is running. The agent starts on Plan, which is meant to look without changing files. Every permission it asks for is shown to you to allow once or refuse. It works in the folder you chose under Results, or in an empty folder of Swan Singer's own, and carries on if you quit in the middle of an answer.
+11. Your Subscriptions lists the Codex, Claude Code and Gemini command-line tools found on this Mac. Sign in to each one in Terminal first; the app never sees the sign-in. What you type goes to that company, as it would from the tool itself. Each question is one run in an empty folder with the tool told to look only (Claude has no tools, Codex is read-only and can still read files, Gemini is in plan mode), and the answer arrives all at once.
 
 ## Scripts
 

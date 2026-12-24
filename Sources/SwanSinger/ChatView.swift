@@ -132,7 +132,9 @@ struct ModelPicker: View {
             List {
                 ModelGroup(title: "Starred", models: found.filter { favorites.contains($0.id) }, favorites: favorites,
                            chosen: chosen, onDisk: onDisk, choose: choose, star: star)
-                ModelGroup(title: "Your Machines", models: found.filter { !favorites.contains($0.id) && !ChatModel.isOpenCode($0) },
+                ModelGroup(title: "Your Machines", models: found.filter { !favorites.contains($0.id) && !ChatModel.isOpenCode($0) && !ChatModel.isTool($0) },
+                           favorites: favorites, chosen: chosen, onDisk: onDisk, choose: choose, star: star)
+                ModelGroup(title: "Your Subscriptions", models: found.filter { !favorites.contains($0.id) && ChatModel.isTool($0) },
                            favorites: favorites, chosen: chosen, onDisk: onDisk, choose: choose, star: star)
                 ModelGroup(title: "OpenCode", models: found.filter { !favorites.contains($0.id) && ChatModel.isOpenCode($0) },
                            favorites: favorites, chosen: chosen, onDisk: onDisk, choose: choose, star: star)

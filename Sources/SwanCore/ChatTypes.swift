@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 (Low, later Max)
 // Date: 22-December-2026
-// PURPOSE: The shapes shared by both chat connections (local servers and OpenCode) and the small HTTP helper
-//          they use.
+// PURPOSE: The shapes shared by the chat connections (local servers, OpenCode and subscription tools) and the
+//          small HTTP helper they use.
+// CHANGELOG: 24-December-2026, Claude Fable 5.2 Low - the route through a subscription's own command-line tool.
 // SRP/DRY check: Pass - no connection-specific code here.
 import Foundation
 
@@ -12,6 +13,8 @@ public struct ModelChoice: Codable, Sendable, Hashable, Identifiable {
         case local(server: URL)
         /// Through OpenCode, with its tools and its own list of providers.
         case openCode(provider: String)
+        /// Through the maker's own command-line tool and your subscription: "codex", "claude" or "gemini".
+        case tool(String)
     }
     public let route: Route
     public let model: String
@@ -26,6 +29,7 @@ public struct ModelChoice: Codable, Sendable, Hashable, Identifiable {
         switch route {
         case .local(let server): "local|\(LocalServer.address(server))|\(model)"
         case .openCode(let provider): "opencode|\(provider)|\(model)"
+        case .tool(let name): "tool|\(name)|\(model)"
         }
     }
 

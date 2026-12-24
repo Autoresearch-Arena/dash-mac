@@ -30,7 +30,9 @@ final class ChatModel {
     /// Every model on your own machines, also those that are only on disk.
     private(set) var own: [ServerModel] = []
     private var fromOpenCode: [ModelChoice] = []
-    var models: [ModelChoice] { own.map(\.choice) + fromOpenCode }
+    /// The Codex, Claude and Gemini command-line tools found on this Mac.
+    private var tools: [ModelChoice] = []
+    var models: [ModelChoice] { own.map(\.choice) + tools + fromOpenCode }
     private(set) var agents: [OpenCodeAgent] = []
     private(set) var favorites: Set<String>
     private(set) var loadingModels = false
@@ -123,6 +125,7 @@ final class ChatModel {
         async let choices = openCode.agents()
         // Your own come first, because OpenCode may still have to start.
         own = await mine
+        tools = SubscriptionTool.installed().map(\.choice)
         do {
             let (found, agents) = try await (remote, choices)
             self.agents = agents
@@ -247,7 +250,9 @@ final class ChatModel {
         save()
         sending = Task {
             do {
-                if Self.isOpenCode(model) { try await askOpenCode(text, model: model, in: id) } else { try await askLocal(model, in: id) }
+                if Self.isOpenCode(model) { try await askOpenCode(text, model: model, in: id) }
+                else if Self.isTool(model) { try await askTool(model, in: id) }
+                else { try await askLocal(model, in: id) }
             } catch where Self.isCancel(error) {
             } catch { problem = error.localizedDescription }
             (asks, waiting, loading, busy) = ([], nil, nil, nil)
@@ -299,6 +304,17 @@ final class ChatModel {
                 throw error
             }
         }
+    }
+
+    /// One run of the subscription's own tool. The answer comes whole, not word by word.
+    private func askTool(_ model: ModelChoice, in id: UUID) async throws {
+        guard let history = conversations.first(where: { $0.id == id })?.messages else { return }
+        let tool = try SubscriptionTool.tool(for: model)
+        waiting = "\(tool.kind.title) is answering. It comes all at once."
+        let text = try await tool.ask(history)
+        var reply = ChatMessage(role: .assistant, text: text)
+        reply.speaker = model.name
+        edit(id) { $0.messages.append(reply) }
     }
 
     private func askOpenCode(_ text: String, model: ModelChoice, in id: UUID) async throws {
@@ -418,6 +434,10 @@ final class ChatModel {
 
     static func isOpenCode(_ model: ModelChoice) -> Bool {
         if case .openCode = model.route { true } else { false }
+    }
+
+    static func isTool(_ model: ModelChoice) -> Bool {
+        if case .tool = model.route { true } else { false }
     }
 
     private func edit(_ id: UUID? = nil, _ change: (inout Conversation) -> Void) {
