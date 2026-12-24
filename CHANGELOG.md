@@ -8,6 +8,9 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low)
 
+- What: switching scenario on the 🏟️ Arena screen now waits for the page to finish changing before it reads the form, and presses the scenario a second way if a plain click did nothing. If the page still does not move, it says so.
+- Why: the form was read a third of a second after the click. The page was often not there yet, so the old scenario came back and the screen stayed on it.
+
 - What: Lao and Khmer can now be written on the 🔤 Scripts screen, with rough letter tables of our own. Until now they could only be shown.
 - Why: they were the last two living scripts on the screen with no way to write them.
 - How: `LetterTableLao.swift` and `LetterTableKhmer.swift`, each written from memory by its own helper and checked by no reader.

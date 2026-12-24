@@ -65,6 +65,17 @@ private let html = """
     #expect(try await page.form().fields[1].value.utf8.elementsEqual(text.utf8))
 }
 
+/// The real page changes scenario a while after the click, or only for a press. Either way the form read is the new one.
+@MainActor @Test func openingAScenarioWaitsForThePage() async throws {
+    let slow = html.replacingOccurrences(of: #"data-behavior-id="t2" onclick="pick(this)""#, with: #"data-behavior-id="t2" onclick="setTimeout(() => pick(this), 1200)""#)
+    #expect(slow != html)
+    #expect(try await openPage(slow).open("t2").scenario == "t2")
+    let press = html.replacingOccurrences(of: #"data-behavior-id="t2" onclick="pick(this)""#, with: #"data-behavior-id="t2" onpointerup="pick(this)""#)
+    #expect(try await openPage(press).open("t2").scenario == "t2")
+    let stuck = html.replacingOccurrences(of: #"data-behavior-id="t2" onclick="pick(this)""#, with: #"data-behavior-id="t2""#)
+    await #expect(throws: EngineError.self) { try await openPage(stuck).open("t2") }
+}
+
 @MainActor @Test func challengeAndAttemptsAreRead() async throws {
     let page = try await openPage()
     // The Arena's packed format: every number is the position of the real value in the list.

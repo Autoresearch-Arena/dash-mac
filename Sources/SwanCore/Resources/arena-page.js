@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later High)
+// Author: Claude Opus 5.6 (Low, later High); Claude Fable 5.2 Low (opening a scenario waits for the page)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks. Runs in a separate script
@@ -283,9 +283,25 @@
     async open(scenario) {
       const button = [...document.querySelectorAll('[data-behavior-switch]')].find((item) => item.getAttribute('data-behavior-id') === scenario);
       if (!button) return { problem: 'That scenario is not in the list on the page. It may belong to another wave.' };
+      if (currentScenario() === scenario) return readForm();
+      // The page takes its time to change scenario, and a question it asks first stops it. Reading the form too
+      // early gave the old scenario back, and the app stayed on it.
+      const asking = () => !!document.querySelector('[role=dialog], [role=alertdialog]');
+      const there = () => until(() => currentScenario() === scenario || asking(), 5000);
       button.click();
+      if (!await there() && button.isConnected) {
+        // Some lists answer a press and not a bare click. Pressing the same scenario twice changes nothing.
+        const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0 };
+        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+          button.dispatchEvent(new (type.startsWith('pointer') ? PointerEvent : MouseEvent)(type, { ...at, pointerType: 'mouse', isPrimary: true }));
+        }
+        button.click();
+        await there();
+      }
       await settle();
-      return readForm();
+      const read = await readForm();
+      if (read.scenario !== scenario && !asking()) return { ...read, problem: 'The page did not change scenario. Click it in the page\'s own list.' };
+      return read;
     },
     async add() {
       // First, so that a form that cannot be read is not added to either.
