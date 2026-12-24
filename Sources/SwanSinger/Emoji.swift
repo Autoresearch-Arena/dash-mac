@@ -27,6 +27,10 @@ enum Emoji {
         }
     }
 
+    // MARK: Dossier
+
+    static let names = "🪪"
+
     // MARK: Transform and Scripts
 
     /// A Transform group, by the engine's name for it.

@@ -70,6 +70,7 @@ final class Desk {
     let models = ModelsModel()
     let results = ResultsModel()
     let notes = NotesModel()
+    let dossier: DossierModel
     let past = PastModel()
     /// Why the last text could not go back into the Arena, and the text itself, so it can still be copied.
     private(set) var stuck: (reason: String, text: String)?
@@ -83,6 +84,7 @@ final class Desk {
 
     init() {
         chat = ChatModel(roles: roles)
+        dossier = DossierModel(roles: roles)
         scripts = ScriptsModel(roles: roles)
         mix = MixModel(transform: transform)
         past.desk = self
@@ -106,6 +108,7 @@ final class Desk {
     func save() {
         notes.save()
         chat.save()
+        dossier.save()
     }
 
     /// The sidebar can have nothing selected; the app always shows a screen.
@@ -128,7 +131,7 @@ final class Desk {
         case .tags: tags
         case .chat: chat
         case .notes: notes
-        case .arena, .models, .results: nil
+        case .arena, .dossier, .models, .results: nil
         }
     }
 

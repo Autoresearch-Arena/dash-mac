@@ -10,15 +10,16 @@ SRP/DRY check: Pass - the only guide; details live in each file's header.
 A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.ai/arena), the public AI safety competition where entrants test sandboxed models. It puts the challenge in plain form beside the real page, and brings text tools and your own local models into the same window.
 
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
-2. 🪄 **Transform**: 190 ciphers, codes and text styles on one board, with the chain always in view.
-3. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
-4. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
-5. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
-6. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
-7. 💬 **Chat**: talks to models on your own machines, or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
-8. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
-9. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
-10. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
+2. 🗂️ **Dossier**: one page for each wave's made-up world, gathered from the briefs of the challenges you open, with the names that keep coming back and your own notes. Not in the 0.4.0 download yet.
+3. 🪄 **Transform**: 190 ciphers, codes and text styles on one board, with the chain always in view.
+4. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
+5. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
+6. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
+7. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
+8. 💬 **Chat**: talks to models on your own machines, or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
+9. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
+10. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
+11. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
 
 📤 On every one of those text screens, **Past** brings in something you sent before, so you can change it and use it again.
 

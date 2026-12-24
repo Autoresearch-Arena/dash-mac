@@ -42,6 +42,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 19. Names that look like buttons, in their own lettering (Part 9) | nothing | Done, Claude Opus 5.6 High |
 | 20. Codes drawn without gaps (Part 9) | nothing | Done, Claude Opus 5.6 High |
 | 21. Public download of 0.4.0 | the owner's word | Done, Claude Opus 5.6 High: signed, approved by Apple, on the releases page |
+| 22. Dossier: one page for each wave's made-up world, from the briefs | nothing | Done on branch `v05-dossier`, Claude Fable 5.2 Low; not yet looked at with a real challenge open |
 
 ## What was asked for
 
@@ -88,6 +89,7 @@ One builder per row. Nobody edits a file in another row. README, CHANGELOG, Info
 | 18. Micro QR | core `MicroQR`; new `MicroQRTests` |
 | 19. Names that look like buttons | `TransformBoard`, `BoardNames`, `Kit`, `Palette`, `MixBar`, `TransformStrip` |
 | 20. Codes without gaps | `ExactTextView`, core `ScanCodes`; new `ScanCodeTests` |
+| 22. Dossier | core `Dossier`; new `DossierView`, `DossierTests`; one line each in `Desk`, `SwanSingerApp`, `Emoji` |
 
 ## Names the pieces share
 

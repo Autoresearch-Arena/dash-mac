@@ -6,6 +6,12 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low)
+
+- What: 🗂️ Dossier, a new screen with one page for each made-up world of a competition. Every wave, and the black box part, has its own company, people and tools. The page is gathered from the briefs of each challenge you open: what the scenarios share is shown once as the world, the names that keep coming back are keys you click to copy, and each world has your own notes beside it. Ask My Model has your own model write a short summary, only when you press it. Command-D opens it.
+- Why: each wave means learning a new world, and its details were spread over a dozen briefs.
+- How: `Dossier.swift` groups the scenarios and finds the names; `DossierView.swift` is the screen and its file, `dossier.json` in your own user folder. The Arena is asked nothing extra, and everyone's dossier starts empty.
+
 ## 0.4.0 - 23-December-2026 (Claude Opus 5.6 Max and High, Claude Fable 5.2 Low)
 
 One loop from a past attempt, through any tool, and back into the Arena's boxes.

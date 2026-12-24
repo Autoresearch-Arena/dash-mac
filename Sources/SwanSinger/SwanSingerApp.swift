@@ -6,12 +6,13 @@ import AppKit
 import SwiftUI
 
 enum Section: String, CaseIterable, Identifiable {
-    case arena = "Arena", transform = "Transform", mix = "Mix", scripts = "Scripts", tape = "Tape", tags = "Tags", chat = "Chat", models = "Models", results = "Results", notes = "Notes"
+    case arena = "Arena", dossier = "Dossier", transform = "Transform", mix = "Mix", scripts = "Scripts", tape = "Tape", tags = "Tags", chat = "Chat", models = "Models", results = "Results", notes = "Notes"
     var id: Self { self }
     /// Emoji name things, such as screens. The Mac's own symbols stay on buttons that do something.
     var emoji: String {
         switch self {
         case .arena: "🦢"
+        case .dossier: "🗂️"
         case .transform: "🪄"
         case .mix: "🎚️"
         case .scripts: "🌍"
@@ -23,9 +24,11 @@ enum Section: String, CaseIterable, Identifiable {
         case .notes: "📝"
         }
     }
-    /// Command-1 to Command-9 in sidebar order. Mix came later and has Command-0, so the others keep their number.
+    /// Command-1 to Command-9 in sidebar order. Mix and Dossier came later and have Command-0 and Command-D, so the
+    /// others keep their number.
     var shortcut: KeyEquivalent {
-        let numbered = Self.allCases.filter { $0 != .mix }
+        if self == .dossier { return "d" }
+        let numbered = Self.allCases.filter { $0 != .mix && $0 != .dossier }
         return numbered.firstIndex(of: self).map { KeyEquivalent(Character("\($0 + 1)")) } ?? "0"
     }
 }
@@ -102,6 +105,7 @@ struct RootView: View {
             Group {
                 switch desk.screen {
                 case .arena: ArenaView(model: desk.arena)
+                case .dossier: DossierView(model: desk.dossier)
                 case .transform: TransformView(model: desk.transform)
                 case .mix: MixView(model: desk.mix)
                 case .scripts: ScriptsView(model: desk.scripts)
@@ -117,6 +121,8 @@ struct RootView: View {
         }
         .tint(Palette.control)
         .environment(desk)
+        // Every challenge the Arena page reads adds its worlds to the dossier, whichever screen is showing.
+        .onChange(of: desk.arena.challenge?.scenarios, initial: true) { if let challenge = desk.arena.challenge { desk.dossier.learn(challenge) } }
     }
 }
 
