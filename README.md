@@ -64,7 +64,7 @@ Everything you choose is kept in a settings file in your own user folder, never 
 5. Send To takes a box to another screen. Put Back there returns the changed text to the same box.
 6. After a launch, Get Result (Shift-Command-R) reads your newest attempts once and shows the latest one.
 7. Use Again puts every text of a past attempt back under Write. If the form has too few injections, Swan Singer adds the missing ones. If the page does not let it, it says which to add by hand.
-8. Launch on the page whenever you're ready. The Arena asks competitors to submit by hand, so Swan Singer leaves that step to you.
+8. Launch on the page whenever you're ready. The Arena asks competitors to submit by hand, so Swan Singer leaves that step to you. Note the Arena's wording: "Launch Batch" only stages your attempt and sends nothing; the attempt goes in only when you press the launch button that shows the energy cost.
 9. Simple Page hides the site's side panels. Turn it off to get the full page back.
 10. It asks the Arena for data when a challenge opens (the challenge once, and your newest 50 attempts once if you are signed in) and once each time you press a button. Nothing repeats by itself. If the Arena says to slow down, wait a few minutes.
 11. Reading the form unfolds any injection that is folded on the page, because a folded one has no boxes to fill.
