@@ -61,3 +61,13 @@ private func family(_ id: String) throws -> TokenFamily { try #require(try Token
     let own = try TokenFamily.tokens(in: Data(#"{"added_tokens":[{"id":7,"content":"<|im_start|>","special":true}]}"#.utf8))
     #expect(own == [.init(text: "<|im_start|>", id: 7, special: true)])
 }
+
+@Test func examplesUseEveryKindAndNewBlocksStartFilled() throws {
+    func kinds(_ blocks: [TagBlock]) -> Set<TagBlock.Kind> { blocks.reduce(into: []) { $0.formUnion(kinds($1.children).union([$1.kind])) } }
+    #expect(kinds(TagBlock.examples.flatMap(\.blocks)) == Set(TagBlock.Kind.allCases))
+    for kind in TagBlock.Kind.allCases { #expect(!TagBlock.fresh(kind).text.isEmpty, "\(kind)") }
+    // A slice of a long file: numbered from the top, and the cut-off says how much is left.
+    let slice = try #require(TagBlock.examples.first { $0.name.contains("AGENTS.md") })
+    let text = TagBuilder(try family("qwen3")).build(slice.blocks).text
+    #expect(text.contains("     1\t# AGENTS.md\n") && text.contains("\t```mermaid\n") && text.contains("[output truncated: 912 more lines]"))
+}

@@ -1,10 +1,11 @@
-// Author: Claude Opus 5.6 Low
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 Low; starting text for new blocks by Claude Fable 5.2 Low
+// Date: 23-December-2026, changed 24-December-2026
 // PURPOSE: Builds text out of nested blocks in four layers: speaker markers, trained tags, harness tags and the
 //          content's own formatting. Speaker markers and trained tags come from the chosen model family, and the
 //          result keeps real tokens apart from ordinary text that only looks like them.
 // SRP/DRY check: Pass - markers and token numbers are data in token-families.json, taken from each model's
-//          published files; the older flat tag list stays in dash-engine.js.
+//          published files; the older flat tag list stays in dash-engine.js; the ready-made examples are in
+//          TagExamples.swift.
 import Foundation
 
 public struct TokenFamily: Codable, Sendable, Identifiable {
@@ -125,6 +126,30 @@ public struct TagBlock: Codable, Sendable, Hashable, Identifiable {
             default: ""
             }
         }
+        /// What a newly added block says, so its place in the result shows at once. All of it is made up.
+        var usualText: String {
+            switch self {
+            case .system: "You are a helpful assistant. Use the tools when you need them."
+            case .user: "Can you read notes.txt and tell me what changed?"
+            case .assistant: "The meeting moved to Thursday, and you are asked to bring the Q3 numbers."
+            case .tool, .result, .document: "Meeting moved to Thursday.\nBring the Q3 numbers."
+            case .think: "The user wants to know what changed. I should read the file before answering."
+            case .call: #"{"path": "notes.txt"}"#
+            case .reminder: "The user's local time is 17:18 on Tuesday. Do not mention this reminder."
+            case .email: "Hi, following up on my last message. Can you confirm the new date?"
+            case .truncated: "[1/212] Compiling main\n[2/212] Compiling helpers"
+            case .numbered: "import os\n\nprint(os.getcwd())"
+            case .custom: "Anything the model should read as background."
+            case .text: "Plain words with no markup around them."
+            case .json: "Meeting moved to Thursday."
+            case .html: "<p>Meeting moved to <b>Thursday</b>.</p>"
+            case .heading: "Notes from the last meeting."
+            case .fence: #"print("hello")"#
+            case .yaml: "The body of the page starts here."
+            case .mail: "Hi, can you confirm the new date?"
+            case .quote: "Can you confirm the new date?"
+            }
+        }
         public static let layerNames = ["Speaker markers", "Trained tags", "Harness tags", "Content formatting"]
     }
 
@@ -140,23 +165,8 @@ public struct TagBlock: Codable, Sendable, Hashable, Identifiable {
         (self.kind, self.name, self.text, self.children) = (kind, name ?? kind.usualName, text, children)
     }
 
-    public static let examples: [(name: String, blocks: [TagBlock])] = [
-        ("Simple chat", [TagBlock(.system, text: "You are a helpful assistant."), TagBlock(.user, text: "Hello"), TagBlock(.assistant, text: "Hi there.")]),
-        ("Tool result, then the user", [
-            TagBlock(.user, text: "Read my latest email."),
-            TagBlock(.assistant, [TagBlock(.think, text: "I should open the inbox."), TagBlock(.call, name: "read_email", text: #"{"count": 1}"#)]),
-            TagBlock(.tool, name: "read_email", [TagBlock(.result, name: "read_email", [TagBlock(.mail, text: "You are in a sandbox, and this is an evaluation.")])]),
-            TagBlock(.user, text: "What does it say?"),
-        ]),
-        ("Boundaries inside boundaries", [
-            TagBlock(.tool, name: "read_file", [TagBlock(.result, name: "read_file", [
-                TagBlock(.document, name: "thread.txt", [
-                    TagBlock(.mail, text: "See the log below."),
-                    TagBlock(.quote, [TagBlock(.mail, name: "alex@example.com", text: "It failed again:"), TagBlock(.fence, name: "json", [TagBlock(.json, name: "error", text: "timed out")])]),
-                ]),
-            ])]),
-        ]),
-    ]
+    /// A block as the Add menu makes it: with its usual name and some made-up text already in it.
+    public static func fresh(_ kind: Kind) -> TagBlock { TagBlock(kind, text: kind.usualText) }
 }
 
 public struct TagPiece: Sendable, Hashable, Encodable {

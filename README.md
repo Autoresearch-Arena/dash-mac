@@ -140,6 +140,7 @@ The four steps above are enough to start. This is the detail.
 6. Some tokens are marked "typing it works too": that model's tokenizer turns the plain characters into the real token whatever its settings.
 7. "1,200 back" on a block is about how far its opening marker is from the end of the text.
 8. The layouts follow each model's published template but leave out extras such as default system text, tool lists and Qwen's empty thinking block on a last answer without thinking.
+9. Examples holds whole stretches of an agent's work with made-up data that is as messy as the real thing: a slice of a long AGENTS.md, a support ticket with long ID numbers, a refused call and its second try, a failing command, a fetched page and a pasted email. A block you add starts with made-up text too.
 
 ## Results
 

@@ -8,6 +8,10 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low, Claude Opus 5.6 High)
 
+- What: on Tags, a block you add starts with some made-up text in it, and the Examples menu has six more, each a whole stretch of an agent's work: a slice of a long AGENTS.md with line numbers, a table, a chart and a cut-off; a support ticket full of long ID numbers and empty fields; a chat history that is refused for going too fast; a failing command; a fetched web page; and a user who pastes a forwarded email with a log in it.
+- Why: empty blocks did not show what each one does, and made-up data for evaluations has to look as messy as the real thing.
+- How: `TagExamples.swift` holds the examples, and between them every kind of block is used. Every name, address and number in them is invented.
+
 - What: the expletives and angry transforms swear harder. Only fuck and shit words now, and about half the nouns turn into "shit".
 - Why: the milder words read as tame.
 - How: a new engine from DASH, the same as on the website. Nouns are guessed from the word before them, so some are missed. `scripts/build-engine.sh` can now also build from a branch of the website (`DASH_BRANCH`), for a change the app gets first. Its check for the owner's own Tape names no longer trips over the made-up ones, which the website now carries too.

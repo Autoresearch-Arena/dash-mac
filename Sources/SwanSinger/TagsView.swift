@@ -87,9 +87,9 @@ final class TagsModel {
         return parent.kind.layer > 2 || parent.kind == .result || parent.typed
     }
     func add(_ kind: TagBlock.Kind, inside id: UUID? = nil) {
-        guard let id else { return blocks.append(TagBlock(kind)) }
+        guard let id else { return blocks.append(.fresh(kind)) }
         edit(id) { list, at in
-            var new = TagBlock(kind)
+            var new = TagBlock.fresh(kind)
             new.typed = Self.startsTyped(kind, inside: list[at])
             list[at].children.append(new)
         }
