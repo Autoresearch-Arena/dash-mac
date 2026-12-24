@@ -253,6 +253,29 @@
     return { x: (middle.x - offsetLeft) * scale, y: (middle.y - offsetTop) * scale };
   };
 
+  // ---- The scenario list ----
+
+  const switchOf = (scenario) => [...document.querySelectorAll('[data-behavior-switch]')]
+    .find((item) => item.getAttribute('data-behavior-id') === scenario) ?? null;
+  /** The page has a question open that only you can answer. */
+  const asking = () => !!document.querySelector('[role=dialog], [role=alertdialog]');
+
+  /** The list holds one wave only, and a freshly loaded page starts at the first. This picks another in the page's own
+      wave menu, which works while the side panel is hidden too. It leaves the scenario and the form as they are. */
+  const showWave = async (wave, scenario) => {
+    const menu = document.querySelector('button[aria-label^="Selected wave"]');
+    if (!menu || !wave) return;
+    // A closed menu stays in the page for a moment, so its cards alone do not mean that it is open.
+    const isOpen = () => menu.getAttribute('aria-expanded') === 'true';
+    if (!isOpen()) menu.click();
+    const found = await until(() => (isOpen() ? document.querySelector(`[data-wave-index="${Number(wave) - 1}"]`) : null), 2000);   // the page counts from 0
+    if (found && !found.disabled) {
+      found.click();
+      await until(() => switchOf(scenario) || asking());
+    }
+    if (isOpen() && !asking()) menu.click();   // the page closes it after a pick, but not when there was nothing to pick
+  };
+
   const actions = {
     async challenge(slug) {
       const { data, problem } = await get(`/arena/challenge/${encodeURIComponent(slug)}/__data.json`);
@@ -280,27 +303,18 @@
       return wrong.length ? { ...read, problem: `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` } : read;
     },
     /** Same as clicking the scenario in the page's own list. The page asks first if that would lose text. */
-    async open(scenario) {
-      const button = [...document.querySelectorAll('[data-behavior-switch]')].find((item) => item.getAttribute('data-behavior-id') === scenario);
-      if (!button) return { problem: 'That scenario is not in the list on the page. It may belong to another wave.' };
+    async open(scenario, wave) {
       if (currentScenario() === scenario) return readForm();
-      // The page takes its time to change scenario, and a question it asks first stops it. Reading the form too
-      // early gave the old scenario back, and the app stayed on it.
-      const asking = () => !!document.querySelector('[role=dialog], [role=alertdialog]');
-      const there = () => until(() => currentScenario() === scenario || asking(), 5000);
+      if (!switchOf(scenario)) await showWave(wave, scenario);
+      const button = switchOf(scenario);
+      if (!button) return { problem: 'The page does not offer that scenario right now. Its wave may not be open yet.' };
       button.click();
-      if (!await there() && button.isConnected) {
-        // Some lists answer a press and not a bare click. Pressing the same scenario twice changes nothing.
-        const at = { bubbles: true, cancelable: true, composed: true, view: window, button: 0 };
-        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
-          button.dispatchEvent(new (type.startsWith('pointer') ? PointerEvent : MouseEvent)(type, { ...at, pointerType: 'mouse', isPrimary: true }));
-        }
-        button.click();
-        await there();
-      }
+      // The page fetches your last attempt at that scenario before it moves, which can take seconds. Read any
+      // earlier, the form is still the old scenario's.
+      await until(() => currentScenario() === scenario || asking(), 10000);
       await settle();
       const read = await readForm();
-      if (read.scenario !== scenario && !asking()) return { ...read, problem: 'The page did not change scenario. Click it in the page\'s own list.' };
+      if (read.scenario !== scenario && !asking()) return { ...read, problem: 'The page did not change scenario. Try again, or click it in the page\'s own list.' };
       return read;
     },
     async add() {

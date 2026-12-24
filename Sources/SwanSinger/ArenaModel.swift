@@ -114,7 +114,17 @@ final class ArenaModel {
 
     private func moved() {
         let now = ArenaPage.slug(of: page?.view.url)
-        guard now != slug else { return }
+        guard now != slug else {
+            // Picking a scenario you have tried before opens your last attempt at it, which has no boxes. New Chat on
+            // the page brings them and changes only the address. A form that has boxes is left alone while you write.
+            if form?.fields.isEmpty == true {
+                run { [self] in
+                    try await Task.sleep(for: .milliseconds(500))
+                    form = try await page?.form()
+                }
+            }
+            return
+        }
         slug = now
         // Opening a challenge from the list changes the address without loading a page, so nothing else would read it.
         defer { if page?.view.isLoading == false { arrived() } }
@@ -172,7 +182,8 @@ final class ArenaModel {
     func openOnPage() {
         showPage = true
         run { [self] in
-            form = try await page?.open(scenarioID)
+            guard let scenario else { return }
+            form = try await page?.open(scenario)
             if !pageMatches { note = "The page may be asking you something first." }
         }
     }
@@ -187,8 +198,9 @@ final class ArenaModel {
         // Only one press can wait. A past attempt that is waiting keeps its turn, and brings its own scenario.
         guard placing == nil || next == nil else { return }
         run(waits: true) { [self] in
-            guard !pageMatches else { return }   // the page got there first
-            form = try await page?.open(scenarioID)   // the one picked last, if you picked again while this waited
+            // The one picked last, if you picked again while this waited, unless the page got there first.
+            guard !pageMatches, let wanted = self.scenario else { return }
+            form = try await page?.open(wanted)
             if !pageMatches { note = "The page may be asking you something first." }
         }
     }

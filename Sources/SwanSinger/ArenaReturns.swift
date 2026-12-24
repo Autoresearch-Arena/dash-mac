@@ -52,11 +52,15 @@ extension ArenaModel {
         scenarioID = scenario.id
         var form = try await page.form()
         try stillOn()
-        if form.scenario != scenario.id { form = try await page.open(scenario.id) }
+        if form.scenario != scenario.id { form = try await page.open(scenario) }
         try stillOn()
         self.form = form
         guard form.scenario == scenario.id else {
             throw EngineError(message: "The page may be asking you something first. Answer it there, then press Use Again.")
+        }
+        // The page opens your last attempt at a scenario, and that has no boxes to put anything in.
+        guard !form.fields.isEmpty else {
+            throw EngineError(message: "The page is showing a past attempt. Press New on the page, then press Use Again.")
         }
 
         let sent = past.detail.sent

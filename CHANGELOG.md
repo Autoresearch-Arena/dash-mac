@@ -8,8 +8,9 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low)
 
-- What: switching scenario on the 🏟️ Arena screen now waits for the page to finish changing before it reads the form, and presses the scenario a second way if a plain click did nothing. If the page still does not move, it says so.
-- Why: the form was read a third of a second after the click. The page was often not there yet, so the old scenario came back and the screen stayed on it.
+- What: picking a scenario from another wave on the 🏟️ Arena screen now switches the page to that wave first, and then to the scenario. It waits for the page to finish changing before it reads the form, and says so if the page does not move. Use Again does the same for an attempt from another wave.
+- Why: the page lists the scenarios of one wave only and always starts at the first, so a scenario from any other wave was never found and the page stayed where it was. And the form was read a third of a second after the click, while the page takes a second or more.
+- What: picking a scenario you have tried before opens your last attempt at it, as it does on the website. Press New on the page to write, and the boxes show up under Write by themselves.
 
 - What: Lao and Khmer can now be written on the 🔤 Scripts screen, with rough letter tables of our own. Until now they could only be shown.
 - Why: they were the last two living scripts on the screen with no way to write them.

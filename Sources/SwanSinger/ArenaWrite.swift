@@ -111,7 +111,7 @@ struct FormBoxes: View {
                             .id(field.id)
                         if model.clashes(field) { ClashQuestion(model: model, field: field) }
                     }
-                    if form.fields.isEmpty { Text("The page has no text boxes open right now.").foregroundStyle(Palette.quiet) }
+                    if form.fields.isEmpty { Text("The page has no text boxes open right now. If it is showing a past attempt, press New on the page.").foregroundStyle(Palette.quiet) }
                     ForEach(form.todo, id: \.self) { Label($0, systemImage: "circle.dashed").font(.callout).foregroundStyle(Palette.quiet) }
                     StrayTexts(model: model)
                 }

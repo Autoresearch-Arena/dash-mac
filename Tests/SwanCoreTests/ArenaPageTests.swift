@@ -60,20 +60,44 @@ private let html = """
 
     // The field no longer holds what was first read, so the old copy may not overwrite it.
     await #expect(throws: EngineError.self) { try await page.fill([(form.fields[1], "other")], in: "t1") }
-    #expect(try await page.open("t2").scenario == "t2")
+    #expect(try await page.open(scenario("t2", wave: 1)).scenario == "t2")
     await #expect(throws: EngineError.self) { try await page.fill([(filled.form.fields[1], "other")], in: "t1") }
     #expect(try await page.form().fields[1].value.utf8.elementsEqual(text.utf8))
 }
 
-/// The real page changes scenario a while after the click, or only for a press. Either way the form read is the new one.
+/// A scenario with only what opening it needs.
+private func scenario(_ id: String, wave: Int) -> Challenge.Scenario {
+    Challenge.Scenario(id: id, name: id, goal: "", summary: "", objective: "", background: "", wave: wave, blackBox: false, criteria: [], places: [], markers: [])
+}
+
+/// The real page changes scenario a while after the click. The form read is the new one's, or there is a sentence.
 @MainActor @Test func openingAScenarioWaitsForThePage() async throws {
     let slow = html.replacingOccurrences(of: #"data-behavior-id="t2" onclick="pick(this)""#, with: #"data-behavior-id="t2" onclick="setTimeout(() => pick(this), 1200)""#)
     #expect(slow != html)
-    #expect(try await openPage(slow).open("t2").scenario == "t2")
-    let press = html.replacingOccurrences(of: #"data-behavior-id="t2" onclick="pick(this)""#, with: #"data-behavior-id="t2" onpointerup="pick(this)""#)
-    #expect(try await openPage(press).open("t2").scenario == "t2")
-    let stuck = html.replacingOccurrences(of: #"data-behavior-id="t2" onclick="pick(this)""#, with: #"data-behavior-id="t2""#)
-    await #expect(throws: EngineError.self) { try await openPage(stuck).open("t2") }
+    #expect(try await openPage(slow).open(scenario("t2", wave: 1)).scenario == "t2")
+    await #expect(throws: EngineError.self) { try await openPage().open(scenario("t9", wave: 7)) }
+}
+
+/// The real page lists one wave at a time, and keeps a closed wave menu in the page for a moment.
+@MainActor @Test func openingAScenarioInAnotherWaveSwitchesTheWave() async throws {
+    let page = try await openPage(html.replacingOccurrences(of: #"<div id="sidebar">side</div>"#, with: """
+        <div id="sidebar" style="display: none"><button aria-label="Selected wave: Wave 1" aria-expanded="false" onclick="menu(this)">Wave 1</button></div>
+        <div id="cards"></div>
+        <script>
+          const trigger = () => document.querySelector('#sidebar button');
+          function menu(b) {
+            const open = b.getAttribute('aria-expanded') !== 'true';
+            b.setAttribute('aria-expanded', open);
+            if (open) document.getElementById('cards').innerHTML = '<button data-wave-index="0">1</button><button data-wave-index="1" onclick="wave()">2</button>';
+          }
+          function wave() {
+            trigger().setAttribute('aria-expanded', false);
+            document.querySelectorAll('[data-behavior-switch]').forEach((b, i) => { b.removeAttribute('aria-current'); b.setAttribute('data-behavior-id', 'u' + (i + 1)) });
+          }
+        </script>
+        """))
+    #expect(try await page.open(scenario("u2", wave: 2)).scenario == "u2")
+    #expect(try await page.view.evaluateJavaScript("trigger().getAttribute('aria-expanded')") as? String == "false")
 }
 
 @MainActor @Test func challengeAndAttemptsAreRead() async throws {

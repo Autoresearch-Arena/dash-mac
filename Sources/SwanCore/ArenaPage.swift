@@ -155,7 +155,8 @@ public final class ArenaPage {
 
     public func challenge(_ slug: String) async throws -> Challenge { try await ask("challenge", [slug]) }
     public func form() async throws -> ArenaForm { try await ask("form") }
-    public func open(_ scenario: String) async throws -> ArenaForm { try await ask("open", [scenario]) }
+    /// The page lists one wave at a time, so it needs the scenario's wave to get to one in another.
+    public func open(_ scenario: Challenge.Scenario) async throws -> ArenaForm { try await ask("open", [scenario.id, scenario.wave ?? 0]) }
     public func addInjection() async throws -> ArenaForm { try await ask("add") }
     public func simplify(_ on: Bool) async throws { _ = try await reply("simplify", [on]) }
 
