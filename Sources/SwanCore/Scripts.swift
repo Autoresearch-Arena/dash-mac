@@ -91,8 +91,8 @@ public enum Scripts {
         Script(id: "Tibt", name: "Tibetan", sample: "ཀཁགང", reading: .leftToRight, alphabets: ["Tibetan"], respells: true),
         Script(id: "Mymr", name: "Burmese", sample: "ကခဂဃ", reading: .leftToRight, alphabets: ["Burmese"], respells: true, note: own),
         Script(id: "Thai", name: "Thai", sample: "กขคง", reading: .leftToRight, alphabets: ["Thai"], respells: true),
-        Script(id: "Laoo", name: "Lao", sample: "ກຂຄງ", reading: .leftToRight, alphabets: ["Lao"], respells: false),
-        Script(id: "Khmr", name: "Khmer", sample: "កខគឃ", reading: .leftToRight, alphabets: ["Khmer"], respells: false),
+        Script(id: "Laoo", name: "Lao", sample: "ກຂຄງ", reading: .leftToRight, alphabets: ["Lao"], respells: true, note: own),
+        Script(id: "Khmr", name: "Khmer", sample: "កខគឃ", reading: .leftToRight, alphabets: ["Khmer"], respells: true, note: own),
         Script(id: "Hang", name: "Korean", sample: "가나다라", reading: .leftToRight, alphabets: ["Korean"], respells: true),
         Script(id: "Hang2", name: "Korean, rough", sample: "가나다라", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Cher", name: "Cherokee", sample: "ᏣᎳᎩᎮᎶ", reading: .leftToRight, respells: true, rare: true, note: "Each sign is a whole syllable."),
@@ -373,5 +373,7 @@ private struct Speller {
         "Ethi2": (nil, [0x1200...0x139F], [:]),
         "Sinh": (nil, [0x0D80...0x0DFF], [:]),
         "Mymr": (nil, [0x1000...0x109F], [:]),
+        "Laoo": (nil, [0x0E80...0x0EFF], [:]),
+        "Khmr": (nil, [0x1780...0x17FF], [:]),
     ]
 }

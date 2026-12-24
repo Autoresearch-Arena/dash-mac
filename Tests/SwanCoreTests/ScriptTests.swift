@@ -27,7 +27,7 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
     "Linb": [0x10000...0x1007F], "Xpeo": [0x103A0...0x103DF], "Cyrl2": [0x0400...0x04FF], "CyrlUk": [0x0400...0x04FF], "CyrlBe": [0x0400...0x04FF], "Grek2": [0x0370...0x03FF],
     "Armn2": [0x0530...0x058F], "Geor2": [0x10A0...0x10FF], "Deva2": [0x0900...0x097F], "Beng2": [0x0980...0x09FF],
     "Arab2": [0x0600...0x06FF], "Hebr2": [0x0590...0x05FF], "Hang2": [0xAC00...0xD7AF], "Ethi2": [0x1200...0x137F],
-    "Sinh": [0x0D80...0x0DFF], "Mymr": [0x1000...0x109F],
+    "Sinh": [0x0D80...0x0DFF], "Mymr": [0x1000...0x109F], "Laoo": [0x0E80...0x0EFF], "Khmr": [0x1780...0x17FF],
 ]
 
 @Test func everyAlphabetHasOneScript() {
@@ -36,7 +36,7 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
                    "Khmer", "Lao", "Tibetan", "Thaana"]
     #expect(Scripts.all.flatMap(\.alphabets).sorted() == website.sorted())
     #expect(Set(Scripts.all.map(\.id)).count == Scripts.all.count)
-    #expect(Set(respelling.map(\.id)) == Set(blocks.keys) && respelling.count == 48)
+    #expect(Set(respelling.map(\.id)) == Set(blocks.keys) && respelling.count == 50)
     let order = Scripts.all.map { Reading.allCases.firstIndex(of: $0.reading)! }
     #expect(order == order.sorted())
 }
