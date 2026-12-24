@@ -7,8 +7,8 @@ import Foundation
 import Testing
 @testable import SwanCore
 
-/// All but the Vietnamese marks, which stay Latin on purpose.
-private let respelling = Scripts.all.filter { $0.respells && $0.id != "Viet" }
+/// All but the marks, which stay Latin on purpose.
+private let respelling = Scripts.all.filter { $0.respells && $0.id != "Viet" && !$0.id.hasPrefix("Latn") }
 
 private func hasLatin(_ text: String) -> Bool {
     text.unicodeScalars.contains { $0.properties.isAlphabetic && ($0.value < 0x0250 || (0x1E00...0x1EFF).contains($0.value)) }
@@ -26,6 +26,8 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
     "Cher": [0x13A0...0x13FF], "Cans": [0x1400...0x167F], "Dsrt": [0x10400...0x1044F], "Shaw": [0x10450...0x1047F],
     "Linb": [0x10000...0x1007F], "Xpeo": [0x103A0...0x103DF], "Cyrl2": [0x0400...0x04FF], "CyrlUk": [0x0400...0x04FF], "CyrlBe": [0x0400...0x04FF], "Grek2": [0x0370...0x03FF],
     "Armn2": [0x0530...0x058F], "Geor2": [0x10A0...0x10FF], "Deva2": [0x0900...0x097F], "Beng2": [0x0980...0x09FF],
+    "Arab2": [0x0600...0x06FF], "Hebr2": [0x0590...0x05FF], "Hang2": [0xAC00...0xD7AF], "Ethi2": [0x1200...0x137F],
+    "Sinh": [0x0D80...0x0DFF], "Mymr": [0x1000...0x109F],
 ]
 
 @Test func everyAlphabetHasOneScript() {
@@ -34,7 +36,7 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
                    "Khmer", "Lao", "Tibetan", "Thaana"]
     #expect(Scripts.all.flatMap(\.alphabets).sorted() == website.sorted())
     #expect(Set(Scripts.all.map(\.id)).count == Scripts.all.count)
-    #expect(Set(respelling.map(\.id)) == Set(blocks.keys) && respelling.count == 42)
+    #expect(Set(respelling.map(\.id)) == Set(blocks.keys) && respelling.count == 48)
     let order = Scripts.all.map { Reading.allCases.firstIndex(of: $0.reading)! }
     #expect(order == order.sorted())
 }
@@ -72,6 +74,14 @@ private let blocks: [String: [ClosedRange<UInt32>]] = [
     let script = try #require(Scripts.script("Viet"))
     for (plain, marked) in [("Sam Porter, dad 42!", "Sầm Pợrtệr, đầđ 42!"), ("EAT Eat eAT", "ẸẨT Ẹẩt ẹẨT"), ("caf\u{E9} \u{44F}", "cầf\u{E9} \u{44F}")] {
         #expect(Scripts.respell(plain, in: script).utf8.elementsEqual(marked.utf8))
+    }
+}
+
+@Test func otherMarksKeepEveryCapital() throws {
+    for id in ["LatnPl", "LatnTr", "LatnCs", "LatnMix"] {
+        let script = try #require(Scripts.script(id)), plain = "Sam Porter's ZEAL, cozy and snug 42!", out = Scripts.respell(plain, in: script)
+        #expect(out != plain && out.count == plain.count, "\(id): \(out)")
+        for (before, after) in zip(plain, out) where before.isLetter { #expect(before.isUppercase == after.isUppercase, "\(id): \(out)") }
     }
 }
 

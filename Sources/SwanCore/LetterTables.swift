@@ -1,7 +1,8 @@
-// Author: Claude Opus 5.6 (High, later Max); the Vietnamese marks by Claude Fable 5.2 Low
+// Author: Claude Opus 5.6 (High, later Max); the marks by Claude Fable 5.2 Low
 // Date: 23-December-2026
 // PURPOSE: Letter tables for the five scripts macOS cannot respell into: traditional Mongolian, Tibetan, N'Ko, Adlam and
-//          Tifinagh. No reader of these scripts has checked them. Also Vietnamese marks, which are for the look of it.
+//          Tifinagh. No reader of these scripts has checked them. Also the marks (Vietnamese here; Polish, Turkish,
+//          Czech and mixed in their own files), which are for the look of it.
 //          Where the five came from:
 //          Mongolian: the Library of Congress table for vertical script, and the Unicode names for the letters made for
 //          foreign sounds (f, k, kh, ts, z, h), with zh as Wikipedia lists it. It has one letter for v and w.
@@ -117,9 +118,38 @@ enum LetterTables {
 
     /// English that still reads as English, with Vietnamese marks on every vowel and a bar through every d. Not
     /// Vietnamese spelling, and not meant to be. The other letters have no marked form in Vietnamese, so they stay.
-    static func vietnameseMarks(_ text: String) -> String {
+    static func vietnameseMarks(_ text: String) -> String { marks(text, using: vietnamese) }
+
+    /// The marks of one language, or nil when the code is not one of the marks. These stay English on purpose.
+    static func marker(for script: String) -> ((String) -> String)? {
+        switch script {
+        case "Viet": return vietnameseMarks
+        case "LatnPl": return { marks($0, using: polishMarks) }
+        case "LatnTr": return { marks($0, using: turkishMarks) }
+        case "LatnCs": return { marks($0, using: czechMarks) }
+        case "LatnMix": return mixed
+        default: return nil
+        }
+    }
+
+    /// Every letter takes one of its marked forms from any language, a different one each time it comes round.
+    /// Which one depends only on how many times the letter has come up, so the same text always gives the same result.
+    private static func mixed(_ text: String) -> String {
+        var result = String.UnicodeScalarView(), seen: [String: Int] = [:]
+        for letter in text.unicodeScalars {
+            let plain = String(letter).lowercased()
+            guard let forms = mixedMarks[plain], !forms.isEmpty else { result.append(letter); continue }
+            let form = forms[seen[plain, default: 0] % forms.count]
+            seen[plain, default: 0] += 1
+            result.append(contentsOf: (letter.properties.isUppercase ? form.uppercased() : form).unicodeScalars)
+        }
+        return String(result)
+    }
+
+    /// Lays a table of marked letters over plain ones. A key of two letters wins over one.
+    static func marks(_ text: String, using table: [String: String]) -> String {
         var result = String.UnicodeScalarView(), rest = text.unicodeScalars[...]
-        func marked(_ letters: Substring.UnicodeScalarView) -> String? { vietnamese[String(letters).lowercased()] }
+        func marked(_ letters: Substring.UnicodeScalarView) -> String? { table[String(letters).lowercased()] }
         while let first = rest.first {
             let length = marked(rest.prefix(2)) != nil ? 2 : 1
             let plain = rest.prefix(length)

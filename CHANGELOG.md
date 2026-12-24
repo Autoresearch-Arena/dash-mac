@@ -8,6 +8,10 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low)
 
+- What: ten more rough letter tables on the 🔤 Scripts screen. Polish, Turkish and Czech marks, and Mixed marks that borrow from every language at once: English that still reads as English. Rough tables of our own for Arabic, Hebrew, Korean and Ethiopic, beside the Mac's spelling of the same scripts. Sinhala and Burmese, which could be shown but not written until now.
+- Why: more ways to write the same words, and two living scripts had none.
+- How: each table is its own file in `Sources/SwanCore`, written from memory by its own helper and checked by no reader of the script. Rough on purpose.
+
 - What: picking a scenario on the 🏟️ Arena screen now switches the page to it as well. Before, the page stayed on the old scenario until you pressed Switch the Page, so the brief and the page could disagree. It only switches the scenario; nothing is filled in or launched.
 - Why: the page looked stuck on the old scenario after a switch.
 

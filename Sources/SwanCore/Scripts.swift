@@ -32,6 +32,8 @@ public enum Scripts {
     public static let all: [Script] = [
         Script(id: "Arab", name: "Arabic", sample: "ابجد", reading: .rightToLeft, alphabets: ["Arabic"], respells: true),
         Script(id: "Hebr", name: "Hebrew", sample: "אבגד", reading: .rightToLeft, alphabets: ["Hebrew"], respells: true),
+        Script(id: "Arab2", name: "Arabic, rough", sample: "ابجد", reading: .rightToLeft, respells: true, note: rough),
+        Script(id: "Hebr2", name: "Hebrew, rough", sample: "אבגד", reading: .rightToLeft, respells: true, note: rough),
         Script(id: "Syrc", name: "Syriac", sample: "ܐܒܓܕ", reading: .rightToLeft, respells: true, rare: true),
         Script(id: "Thaa", name: "Thaana", sample: "ހށނރ", reading: .rightToLeft, alphabets: ["Thaana"], respells: true,
                note: "Used for Dhivehi, in the Maldives."),
@@ -55,6 +57,11 @@ public enum Scripts {
         Script(id: "Latn", name: "Latin", sample: "ABCD", reading: .leftToRight, alphabets: ["Latin"], respells: false),
         Script(id: "Viet", name: "Vietnamese marks", sample: "ầệợđ", reading: .leftToRight, respells: true,
                note: "English that still reads as English, with Vietnamese marks on it. It is not Vietnamese."),
+        Script(id: "LatnPl", name: "Polish marks", sample: "ąęłż", reading: .leftToRight, respells: true, note: marks),
+        Script(id: "LatnTr", name: "Turkish marks", sample: "çğış", reading: .leftToRight, respells: true, note: marks),
+        Script(id: "LatnCs", name: "Czech marks", sample: "čěřů", reading: .leftToRight, respells: true, note: marks),
+        Script(id: "LatnMix", name: "Mixed marks", sample: "åçéñ", reading: .leftToRight, respells: true,
+               note: "English that still reads as English, every letter marked from a different language."),
         Script(id: "Cyrl", name: "Cyrillic", sample: "БГДЖ", reading: .leftToRight, alphabets: ["Cyrillic"], respells: true),
         Script(id: "CyrlUk", name: "Ukrainian", sample: "ЇЄҐІ", reading: .leftToRight, respells: true, note: rough),
         Script(id: "CyrlBe", name: "Belarusian", sample: "ЎІЭЫ", reading: .leftToRight, respells: true, note: rough),
@@ -66,6 +73,7 @@ public enum Scripts {
         Script(id: "Geor", name: "Georgian", sample: "აბგდ", reading: .leftToRight, alphabets: ["Georgian"], respells: true),
         Script(id: "Geor2", name: "Georgian, rough", sample: "აბგდ", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Ethi", name: "Ethiopic", sample: "ሀለሐመ", reading: .leftToRight, alphabets: ["Ethiopic"], respells: true),
+        Script(id: "Ethi2", name: "Ethiopic, rough", sample: "ሀለሐመ", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Tfng", name: "Tifinagh", sample: "ⴰⴱⴳⴷ", reading: .leftToRight, respells: true, rare: true,
                note: "Used for the Berber languages of North Africa."),
         Script(id: "Deva", name: "Devanagari", sample: "अकखग", reading: .leftToRight, alphabets: ["Devanagari"], respells: true),
@@ -79,13 +87,14 @@ public enum Scripts {
         Script(id: "Telu", name: "Telugu", sample: "అకఖగ", reading: .leftToRight, alphabets: ["Telugu"], respells: true),
         Script(id: "Knda", name: "Kannada", sample: "ಅಕಖಗ", reading: .leftToRight, alphabets: ["Kannada"], respells: true),
         Script(id: "Mlym", name: "Malayalam", sample: "അകഖഗ", reading: .leftToRight, alphabets: ["Malayalam"], respells: true),
-        Script(id: "Sinh", name: "Sinhala", sample: "අකඛග", reading: .leftToRight, alphabets: ["Sinhala"], respells: false),
+        Script(id: "Sinh", name: "Sinhala", sample: "අකඛග", reading: .leftToRight, alphabets: ["Sinhala"], respells: true, note: own),
         Script(id: "Tibt", name: "Tibetan", sample: "ཀཁགང", reading: .leftToRight, alphabets: ["Tibetan"], respells: true),
-        Script(id: "Mymr", name: "Burmese", sample: "ကခဂဃ", reading: .leftToRight, alphabets: ["Burmese"], respells: false),
+        Script(id: "Mymr", name: "Burmese", sample: "ကခဂဃ", reading: .leftToRight, alphabets: ["Burmese"], respells: true, note: own),
         Script(id: "Thai", name: "Thai", sample: "กขคง", reading: .leftToRight, alphabets: ["Thai"], respells: true),
         Script(id: "Laoo", name: "Lao", sample: "ກຂຄງ", reading: .leftToRight, alphabets: ["Lao"], respells: false),
         Script(id: "Khmr", name: "Khmer", sample: "កខគឃ", reading: .leftToRight, alphabets: ["Khmer"], respells: false),
         Script(id: "Hang", name: "Korean", sample: "가나다라", reading: .leftToRight, alphabets: ["Korean"], respells: true),
+        Script(id: "Hang2", name: "Korean, rough", sample: "가나다라", reading: .leftToRight, respells: true, note: rough),
         Script(id: "Cher", name: "Cherokee", sample: "ᏣᎳᎩᎮᎶ", reading: .leftToRight, respells: true, rare: true, note: "Each sign is a whole syllable."),
         Script(id: "Cans", name: "Canadian syllabics", sample: "ᑲᓇᑕᔑᒧ", reading: .leftToRight, respells: true, rare: true, note: "Each sign is a whole syllable."),
         Script(id: "Dsrt", name: "Deseret", sample: "𐐔𐐯𐑅𐐨𐑉", reading: .leftToRight, respells: true, rare: true, note: "An alphabet invented for English."),
@@ -94,6 +103,8 @@ public enum Scripts {
         Script(id: "Xpeo", name: "Old Persian", sample: "𐎠𐎡𐎢𐎣𐏁", reading: .leftToRight, respells: true, rare: true),
     ]
     private static let rough = "Our own letter table, cruder than the Mac's spelling of the same script."
+    private static let own = "Our own rough letter table. No reader of the script has checked it."
+    private static let marks = "English that still reads as English, with this language's marks on it. It is not the language."
     public static func script(_ id: String) -> Script? { all.first { $0.id == id } }
 
     /// How a chain step names a script, such as "script:Arab". These steps are run by the app, not the website's engine.
@@ -101,7 +112,7 @@ public enum Scripts {
 
     /// The same words in that script's letters. Text it has no letters for stays as it is.
     public static func respell(_ text: String, in script: Script) -> String {
-        guard script.respells, let words = script.id == "Viet" ? LetterTables.vietnameseMarks : Speller(script.id)?.words else { return text }
+        guard script.respells, let words = LetterTables.marker(for: script.id) ?? Speller(script.id)?.words else { return text }
         let whole = text as NSString
         var result = "", done = 0
         for match in untouched.matches(in: text, range: NSRange(location: 0, length: whole.length)) {
@@ -356,5 +367,11 @@ private struct Speller {
         "Geor2": (nil, [0x10A0...0x10FF], [:]),
         "Deva2": (nil, [0x0900...0x097F], [:]),
         "Beng2": (nil, [0x0980...0x09FF], [:]),
+        "Arab2": (nil, [0x0600...0x06FF, 0x0750...0x077F], [:]),
+        "Hebr2": (nil, [0x0590...0x05FF], [:]),
+        "Hang2": (nil, [0xAC00...0xD7AF], [:]),
+        "Ethi2": (nil, [0x1200...0x139F], [:]),
+        "Sinh": (nil, [0x0D80...0x0DFF], [:]),
+        "Mymr": (nil, [0x1000...0x109F], [:]),
     ]
 }

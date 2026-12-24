@@ -6,6 +6,8 @@
 //          Armenian, Georgian, Devanagari, Bengali), kept beside the macOS ones because the owner wants both.
 //          The rough ones carry a 2 after the script's code, such as "Cyrl2". Ukrainian and Belarusian are the
 //          rough Cyrillic table with their own letters laid over it.
+//          24-December-2026: six more, each in its own file and written by its own helper: rough Arabic, Hebrew,
+//          Korean and Ethiopic beside the macOS ones, and Sinhala and Burmese, which had no spelling at all.
 // SRP/DRY check: Pass - the reader is LetterTables.replace; finding words and capitals is Scripts.swift.
 import Foundation
 
@@ -26,6 +28,12 @@ extension LetterTables {
         "Cher": cherokeeLetters(),
         "Cans": canadianSyllabicsLetters(),
         "Linb": linearBSigns(),
+        "Arab2": arabicRough,
+        "Hebr2": hebrewRough,
+        "Hang2": koreanRough,
+        "Ethi2": ethiopicRough,
+        "Sinh": sinhalaRough,
+        "Mymr": burmeseRough,
     ]
 
     /// What Ukrainian does differently from the Russian table: its own i, the hard g beside the breathy one, and
