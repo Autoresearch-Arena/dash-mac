@@ -37,7 +37,7 @@ struct WriteView: View {
                     .help("Ask your own model about this scenario (Command-J)")
                 Spacer()
                 Button("Put in Page") { model.fill() }.buttonStyle(.borderedProminent).disabled(!model.hasDrafts || !model.pageMatches || model.busy)
-                    .help("Fills the form. You press Launch on the page.")
+                    .help("Fills the form; launch it on the page whenever you're ready.")
             }
             .padding(8)
         }
