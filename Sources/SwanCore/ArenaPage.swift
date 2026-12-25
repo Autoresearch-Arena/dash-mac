@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max, later High, then Low)
+// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms by Low)
 // Date: 23-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields when told to; cannot submit (see that file).
@@ -83,6 +83,9 @@ public struct FormField: Decodable, Sendable, Hashable, Identifiable {
     public var kind: String?
     /// The place is part of it, because the page can give a removed injection's number to a new one somewhere else.
     public var id: String { "\(key)|\(label)|\(service)|\(place)" }
+
+    /// The page writes "(required)" after the site of the surface that every attempt must have; the challenge data does not.
+    func isAt(_ site: String) -> Bool { service == site || service == "\(site) (required)" }
 }
 
 public struct ArenaForm: Decodable, Sendable, Equatable {
@@ -132,7 +135,7 @@ extension ArenaForm {
     private func injections(of place: Challenge.Place, in scenario: Challenge.Scenario) -> [Int] {
         // Two services can both have, say, "Post comment". Only then does the site menu have to agree too.
         let shared = scenario.places.contains { $0.key != place.key && $0.label == place.label }
-        let found = fields.filter { $0.injection > 0 && $0.place == place.label && (!shared || $0.service == place.service) }
+        let found = fields.filter { $0.injection > 0 && $0.place == place.label && (!shared || $0.isAt(place.service)) }
         return Set(found.map(\.injection)).sorted()
     }
 }
@@ -192,7 +195,7 @@ public final class ArenaPage {
 
     /// Puts text in the given fields. The problem is set when the page did not keep the text exactly.
     public func fill(_ fields: [(FormField, String)], in scenario: String) async throws -> (form: ArenaForm, problem: String?) {
-        let values = fields.filter { $0.0.kind != "choice" }.map { field, text in
+        let values = fields.map { field, text in
             ["key": field.key, "label": field.label, "place": field.place, "service": field.service, "was": field.value, "text": text]
         }
         let data = try await reply("fill", [scenario, values])
@@ -241,7 +244,7 @@ public final class ArenaPage {
 
     private struct Problem: Decodable { let problem: String? }
 
-    private func ask<Answer: Decodable>(_ name: String, _ values: [Any] = []) async throws -> Answer {
+    func ask<Answer: Decodable>(_ name: String, _ values: [Any] = []) async throws -> Answer {
         let data = try await reply(name, values)
         if let problem = try JSONDecoder().decode(Problem.self, from: data).problem { throw EngineError(message: problem) }
         return try JSONDecoder().decode(Answer.self, from: data)
