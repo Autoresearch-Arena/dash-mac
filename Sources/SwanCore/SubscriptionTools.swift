@@ -66,8 +66,8 @@ public struct SubscriptionTool: Sendable, Hashable {
     /// The whole chat as one text, because each run starts from nothing. A single question goes as it is.
     public static func prompt(from messages: [ChatMessage]) -> String {
         let said = messages.filter { !$0.text.isEmpty }
-        if said.count == 1, said[0].role == .user { return said[0].text }
-        let story = said.map { "\($0.role == .user ? "User" : "Assistant"):\n\($0.text)" }.joined(separator: "\n\n")
+        if said.count == 1, said[0].role == .user { return said[0].sent }
+        let story = said.map { "\($0.role == .user ? "User" : "Assistant"):\n\($0.sent)" }.joined(separator: "\n\n")
         return "This is a conversation so far. Write the assistant's next reply to the last user message, and nothing else.\n\n\(story)"
     }
 

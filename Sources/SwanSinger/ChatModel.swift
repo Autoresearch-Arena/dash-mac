@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
 // Date: 22-December-2026
 // PURPOSE: State behind the Chat screen: the model list and favourites, saved conversations, sending, stopping,
 //          and OpenCode's permission questions. Conversations are kept in
@@ -16,6 +16,8 @@ struct Conversation: Codable, Identifiable {
     var messages: [ChatMessage] = []
     /// Set once OpenCode has a matching session of its own.
     var session: String?
+    /// The scenario it is about. Nil for a chat about anything else.
+    var scenario: ScenarioTag?
 }
 
 @MainActor @Observable
@@ -40,11 +42,24 @@ final class ChatModel {
     private(set) var problem: String?
     /// The conversation being answered; one at a time.
     private(set) var busy: UUID?
+    /// When that began.
+    private(set) var began = Date.now
     /// The model being loaded before it can answer in the busy chat.
     private(set) var loading: ModelChoice?
     private(set) var asks: [PermissionAsk] = []
     /// Set while OpenCode waits for something this app cannot answer.
     private(set) var waiting: String?
+
+    /// What an assistant may see of the scenario.
+    var sees: Set<ChatAttachment.Kind> = [.brief, .boxes, .result] {
+        didSet { UserDefaults.standard.set(sees.map(\.rawValue).sorted(), forKey: "chatSees") }
+    }
+    /// The Arena page beside the conversation.
+    var showsPage = UserDefaults.standard.object(forKey: "chatShowsPage") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsPage, forKey: "chatShowsPage") }
+    }
+    /// The next new chat is not about the scenario in the Arena.
+    var isFree = false
 
     /// Chats another screen has begun. They join the list with their first message.
     private var held: Set<UUID> = []
@@ -84,6 +99,13 @@ final class ChatModel {
                     problem = Self.unsaved
                 }
             }
+        }
+        if let kinds = UserDefaults.standard.stringArray(forKey: "chatSees") { sees = Set(kinds.compactMap(ChatAttachment.Kind.init)) }
+        // Chats begun in the Arena's drawer before chats knew their scenario: the drawer's own list says which it was.
+        for (key, id) in UserDefaults.standard.dictionary(forKey: "arenaChats") as? [String: String] ?? [:] {
+            let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let at = conversations.firstIndex(where: { $0.id.uuidString == id && $0.scenario == nil }) else { continue }
+            conversations[at].scenario = ScenarioTag(challenge: parts[0], id: parts[1], name: String(conversations[at].title.prefix { !$0.isWhitespace }))
         }
         if conversations.isEmpty { conversations = [Conversation()] }
         selection = conversations.first?.id
@@ -157,10 +179,6 @@ final class ChatModel {
 
     func choose(_ model: ModelChoice) {
         if current == nil { newChat() }
-        // OpenCode keeps its own history, so moving between it and a direct model starts a clean chat.
-        if let current, let old = picked, !current.messages.isEmpty, Self.isOpenCode(old) != Self.isOpenCode(model) {
-            newChat()
-        }
         edit { $0.model = model }
     }
 
@@ -172,6 +190,7 @@ final class ChatModel {
     // MARK: Conversations
 
     func newChat() {
+        isFree = false
         // With a main model every new chat starts with it. Without one, stay with what you were using.
         let model = roles.main == nil ? current?.model : nil
         if let empty = listed.first(where: { $0.messages.isEmpty }) {
@@ -185,8 +204,8 @@ final class ChatModel {
     }
 
     /// Starts a saved chat with the main model, or the fallback if that is all there is, for another screen to hold. You stay where you are.
-    func begin(title: String) -> UUID {
-        let chat = Conversation(title: title, model: roles.line().first ?? suggestedModel)
+    func begin(title: String, on scenario: ScenarioTag?) -> UUID {
+        let chat = Conversation(title: title, model: roles.line().first ?? suggestedModel, scenario: scenario)
         held.insert(chat.id)
         conversations.insert(chat, at: 0)
         return chat.id
@@ -225,23 +244,28 @@ final class ChatModel {
     // MARK: Sending
 
     /// `origin` is where the text in the message box came from, if it was brought in.
-    func send(from origin: Origin?) {
+    func send(from origin: Origin?, with seen: [ChatAttachment] = [], on scenario: ScenarioTag? = nil) {
         guard canSend, let id = current?.id else { return }
+        if current?.messages.isEmpty == true { edit { $0.scenario = scenario } }
         let text = draft
         if broughtText { brought.append(Brought(chat: id, from: current?.messages.count ?? 0, origin: origin)) }
         draft = ""
-        send(text, in: id)
+        send(text, in: id, with: seen)
     }
 
     /// Sends in any chat, also one another screen is holding. Only one chat is answered at a time.
-    func send(_ text: String, in id: UUID) {
+    func send(_ text: String, in id: UUID, with seen: [ChatAttachment] = []) {
         guard busy == nil, let model = conversation(id).flatMap(choice) else { return }
         problem = mayWrite ? nil : Self.unsaved
-        busy = id
+        (busy, began) = (id, .now)
+        var question = ChatMessage(role: .user, text: text)
+        if !seen.isEmpty { question.seen = seen }
         edit(id) {
             $0.model = model
+            // OpenCode never hears what another assistant says, so its session ends here. The next one gets the whole story.
+            if !Self.isOpenCode(model) { $0.session = nil }
             if $0.messages.isEmpty, $0.title == Conversation().title { $0.title = String(text.split(whereSeparator: \.isNewline).first?.prefix(48) ?? "Chat") }
-            $0.messages.append(ChatMessage(role: .user, text: text))
+            $0.messages.append(question)
         }
         // Most recently used first.
         if let index = conversations.firstIndex(where: { $0.id == id }) {
@@ -250,7 +274,7 @@ final class ChatModel {
         save()
         sending = Task {
             do {
-                if Self.isOpenCode(model) { try await askOpenCode(text, model: model, in: id) }
+                if Self.isOpenCode(model) { try await askOpenCode(question.sent, model: model, in: id) }
                 else if Self.isTool(model) { try await askTool(model, in: id) }
                 else { try await askLocal(model, in: id) }
             } catch where Self.isCancel(error) {
@@ -310,7 +334,6 @@ final class ChatModel {
     private func askTool(_ model: ModelChoice, in id: UUID) async throws {
         guard let history = conversations.first(where: { $0.id == id })?.messages else { return }
         let tool = try SubscriptionTool.tool(for: model)
-        waiting = "\(tool.kind.title) is answering. It comes all at once."
         let text = try await tool.ask(history)
         var reply = ChatMessage(role: .assistant, text: text)
         reply.speaker = model.name
@@ -319,7 +342,7 @@ final class ChatModel {
 
     private func askOpenCode(_ text: String, model: ModelChoice, in id: UUID) async throws {
         guard let chat = conversations.first(where: { $0.id == id }) else { return }
-        let session: String
+        let session: String, isNew = chat.session == nil
         if let known = chat.session {
             session = known
             try await openCode.use(model: model, agent: agent, in: session)
@@ -329,7 +352,7 @@ final class ChatModel {
         }
         let failure: String?
         do {
-            failure = try await follow(session, text: text, in: id, after: chat.messages, speaker: model.name)
+            failure = try await follow(session, text: isNew ? SubscriptionTool.prompt(from: chat.messages) : text, in: id, after: chat.messages, speaker: model.name)
         } catch {
             _ = mark(id, Self.isCancel(error) ? Self.stopped : "This answer was cut off.")
             // Never leave an agent working where nobody can see or stop it.
@@ -446,6 +469,10 @@ final class ChatModel {
 }
 
 extension ChatModel: TextScreen {
+    /// The scenario and your last result go along anyway, so nothing is put in the message box unasked.
+    var pullsByItself: Bool { false }
+    var holdsPast: Bool { !pulled.isEmpty }
+
     /// Text waits in the message box for you to look over; nothing is sent until you press Send.
     func take(_ text: String) {
         addToDraft(text)

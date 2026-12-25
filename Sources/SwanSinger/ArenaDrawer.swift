@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 (High, later Low)
 // Date: 23-December-2026
 // PURPOSE: The model drawer under the Arena's Write boxes: ask your main model about the brief, the text you are writing
 //          or your last result, and put an answer in the box you were last in.
@@ -30,32 +30,6 @@ final class ArenaDrawer {
     }
     func keep(_ id: UUID, for scenario: String) { chats[scenario] = id.uuidString }
     func startOver(_ scenario: String) { chats[scenario] = nil }
-
-    /// What is inside the fence when the answer has exactly one fenced block, otherwise the whole answer.
-    nonisolated static func forBox(_ answer: String) -> String {
-        // Split at the line feed itself: to Swift a Windows line break is one character and would not match.
-        let lines = answer.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { String($0) }
-        func fence(_ line: String) -> (mark: Character, length: Int, rest: String)? {
-            let line = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let mark = line.first, mark == "`" || mark == "~" else { return nil }
-            let length = line.prefix { $0 == mark }.count
-            return length >= 3 ? (mark, length, String(line.dropFirst(length))) : nil
-        }
-        var open: (at: Int, mark: Character, length: Int)?
-        var blocks: [String] = []
-        for (at, line) in lines.enumerated() {
-            guard let found = fence(line) else { continue }
-            if let begun = open {
-                guard found.mark == begun.mark, found.length >= begun.length, found.rest.isEmpty else { continue }
-                blocks.append(lines[(begun.at + 1)..<at].joined(separator: "\n"))
-                open = nil
-            } else if !found.rest.contains("`") {
-                open = (at, found.mark, found.length)
-            }
-        }
-        guard blocks.count == 1, open == nil else { return answer }
-        return String(blocks[0].unicodeScalars.last == "\r" ? blocks[0].unicodeScalars.dropLast() : blocks[0].unicodeScalars[...])
-    }
 }
 
 extension ArenaModel {
@@ -76,14 +50,15 @@ extension ArenaModel {
     /// Sends the message with whatever is ticked. Only your own model sees it; the Arena does not.
     func ask(_ chat: ChatModel, main: ModelChoice.ID?) {
         guard let scenario, chat.busy == nil else { return }
-        var parts: [String] = []
-        if sendsBrief(in: chat, main: main) { parts.append(scenario.brief) }
-        if drawer.text, let box = lastBox { parts.append("The text I am working on, for \(Self.name(of: box)):\n\(text(box))") }
-        if drawer.result, let last = newestHere { parts.append("My last attempt:\n\(PastLayout.story(last.summary, last.detail))") }
-        parts.append(drawer.message)
-        let id = nextChat(in: chat, main: main) ?? chat.begin(title: scenario.code)
+        var seen: [ChatAttachment] = []
+        if sendsBrief(in: chat, main: main) { seen.append(briefAttachment(scenario)) }
+        if drawer.text, let box = lastBox {
+            seen.append(ChatAttachment(kind: .boxes, name: Self.name(of: box), text: "The text I am working on, for \(Self.name(of: box)):\n\(text(box))"))
+        }
+        if drawer.result, let last = resultAttachment { seen.append(last) }
+        let id = nextChat(in: chat, main: main) ?? chat.begin(title: scenario.code, on: tag)
         drawer.keep(id, for: drawerKey)
-        chat.send(parts.joined(separator: "\n\n"), in: id)
+        chat.send(drawer.message, in: id, with: seen)
         guard chat.busy == id else { return }   // nothing was sent, so nothing is cleared
         drawer.asked = (id, drawer.message)
         (drawer.message, drawer.brief, drawer.result) = ("", nil, false)
@@ -224,11 +199,11 @@ struct DrawerAnswer: View {
                 }
                 if let problem = answer.problem { Text(problem).foregroundStyle(Palette.problem) }
                 HStack(spacing: 6) {
-                    Button("Put in Box") { if let box { model.replace(ArenaDrawer.forBox(answer.text), in: box) } }
+                    Button("Put in Box") { if let box { model.replace(Markup.onlyFence(in: answer.text), in: box) } }
                         .disabled(box == nil || writing)
                         .help(box.map { "Replaces the draft for \(ArenaModel.name(of: $0))" } ?? "Click in a box above first")
                     Button("Copy") { Clipboard.copy(answer.text) }
-                    SendMenu(text: ArenaDrawer.forBox(answer.text), screen: .arena, from: box.flatMap(model.origin))
+                    SendMenu(text: Markup.onlyFence(in: answer.text), screen: .arena, from: box.flatMap(model.origin))
                 }
                 .controlSize(.small).disabled(answer.text.isEmpty)
             }

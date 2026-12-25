@@ -376,9 +376,9 @@ public struct LocalModels: Sendable {
     static func turns(_ messages: [ChatMessage]) -> [Ask.Message] {
         messages.filter { !$0.text.isEmpty }.reduce(into: []) { turns, message in
             if let last = turns.last, last.role == message.role.rawValue {
-                turns[turns.count - 1] = .init(role: last.role, content: last.content + "\n\n" + message.text)
+                turns[turns.count - 1] = .init(role: last.role, content: last.content + "\n\n" + message.sent)
             } else {
-                turns.append(.init(role: message.role.rawValue, content: message.text))
+                turns.append(.init(role: message.role.rawValue, content: message.sent))
             }
         }
     }

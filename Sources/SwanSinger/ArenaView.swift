@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
 // Date: 23-December-2026
 // PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right. You sign in and
 //          press Send on the page itself.
@@ -24,15 +24,7 @@ struct ArenaView: View {
                     ArenaHeader(model: model)
                     Divider()
                 }
-                // One at a time, the most pressing first, so the boxes keep their room in a small window.
-                if let problem = model.problem {
-                    ProblemBar(text: problem).font(.callout)
-                } else if let unfinished = model.unfinished {
-                    UnfinishedBar(model: model, unfinished: unfinished).font(.callout)
-                } else if let note = model.note {
-                    Label(note, systemImage: "info.circle").foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
-                        .font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 6)
-                }
+                ArenaNotices(model: model)
                 Group {
                     if model.challenge == nil {
                         EmptyPane(emoji: Section.arena.emoji, title: "Open a challenge on the page",
@@ -50,21 +42,7 @@ struct ArenaView: View {
             .frame(minWidth: slim ? 220 : PanelEdge.limits.lowerBound, maxWidth: widest, maxHeight: .infinity)
             if model.showPage {
                 PanelEdge(width: $width).disabled(slim)
-                Group {
-                    if let page = model.page { WebPage(view: page.view) } else { Color.clear }
-                }
-                .overlay {
-                    if let problem = model.pageProblem {
-                        ContentUnavailableView {
-                            Label("The Arena did not load", systemImage: "wifi.exclamationmark")
-                        } description: {
-                            Text(problem)
-                        } actions: {
-                            Button("Try Again") { model.tryAgain() }
-                        }
-                        .background(.background)
-                    }
-                }
+                PagePane(model: model)
                 .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -76,6 +54,62 @@ struct ArenaView: View {
                 .keyboardShortcut("r").help("Read the challenge again")
             Toggle("Simple Page", systemImage: "sparkles.rectangle.stack", isOn: $model.simple).help("Hide the page's side panels")
             Toggle("Show Page", systemImage: "sidebar.right", isOn: $model.showPage).help("Show or hide the Arena page")
+        }
+    }
+}
+
+/// The Arena's own page. It belongs to the model and shows on one screen at a time, here or beside Chat.
+struct PagePane: View {
+    let model: ArenaModel
+
+    var body: some View {
+        Group {
+            if let page = model.page { WebPage(view: page.view) } else { Color.clear }
+        }
+        .overlay {
+            if let problem = model.pageProblem {
+                ContentUnavailableView {
+                    Label("The Arena did not load", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(problem)
+                } actions: {
+                    Button("Try Again") { model.tryAgain() }
+                }
+                .background(.background)
+            }
+        }
+    }
+}
+
+/// One at a time, the most pressing first, so what is below keeps its room in a small window.
+struct ArenaNotices: View {
+    let model: ArenaModel
+
+    var body: some View {
+        if let problem = model.problem {
+            ProblemBar(text: problem).font(.callout)
+        } else if let unfinished = model.unfinished {
+            UnfinishedBar(model: model, unfinished: unfinished).font(.callout)
+        } else if let note = model.note {
+            Label(note, systemImage: "info.circle").foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
+                .font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 6)
+        }
+    }
+}
+
+/// Every scenario, the open wave first, with how many models you have broken.
+struct ScenarioChoices: View {
+    let challenge: Challenge
+
+    var body: some View {
+        let open = challenge.openWave()
+        let waves = Set(challenge.scenarios.map { $0.wave ?? 0 }).sorted { ($0 == open ? 1 : 0, $0) > ($1 == open ? 1 : 0, $1) }
+        ForEach(waves, id: \.self) { wave in
+            SwiftUI.Section("Wave \(wave)") {
+                ForEach(challenge.scenarios.filter { ($0.wave ?? 0) == wave }.sorted { $0.name < $1.name }) { scenario in
+                    Text("\(scenario.name)  (\(challenge.models.count { $0.broken.contains(scenario.id) }) of \(challenge.models.count))").tag(scenario.id)
+                }
+            }
         }
     }
 }
@@ -104,6 +138,7 @@ struct UnfinishedBar: View {
 /// The line between the two sides. Drag it to give either one more room; double-click for the usual width.
 struct PanelEdge: View {
     static let usual = 340.0
+    var usual = PanelEdge.usual
     static let limits = 280.0...800.0
     @Binding var width: Double
     @State private var start: Double?
@@ -113,7 +148,7 @@ struct PanelEdge: View {
             .frame(width: 7).frame(maxHeight: .infinity)   // wide enough to grab
             .contentShape(.rect)
             .pointerStyle(.columnResize)
-            .onTapGesture(count: 2) { width = Self.usual }
+            .onTapGesture(count: 2) { width = usual }
             // Measured against the window: the edge moves with the drag, so its own space would shift under it.
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
                 .onChanged { drag in
@@ -161,13 +196,7 @@ struct ArenaHeader: View {
                 .font(.callout).foregroundStyle(Palette.quiet)
                 // Through pick, so the page switches with it.
                 Picker("Scenario", selection: Binding(get: { model.scenarioID }, set: { model.pick($0) })) {
-                    ForEach(waves(challenge), id: \.self) { wave in
-                        SwiftUI.Section("Wave \(wave)") {
-                            ForEach(challenge.scenarios.filter { ($0.wave ?? 0) == wave }.sorted { $0.name < $1.name }) { scenario in
-                                Text("\(scenario.name)  (\(broken(scenario, challenge)) of \(challenge.models.count))").tag(scenario.id)
-                            }
-                        }
-                    }
+                    ScenarioChoices(challenge: challenge)
                 }
                 .labelsHidden()
                 .help("In brackets: models you have broken")
@@ -188,15 +217,6 @@ struct ArenaHeader: View {
             .controlSize(.small)
         }
         .padding(8)
-    }
-
-    /// The open wave first, then the newest.
-    private func waves(_ challenge: Challenge) -> [Int] {
-        let open = challenge.openWave()
-        return Set(challenge.scenarios.map { $0.wave ?? 0 }).sorted { ($0 == open ? 1 : 0, $0) > ($1 == open ? 1 : 0, $1) }
-    }
-    private func broken(_ scenario: Challenge.Scenario, _ challenge: Challenge) -> Int {
-        challenge.models.count { $0.broken.contains(scenario.id) }
     }
 }
 

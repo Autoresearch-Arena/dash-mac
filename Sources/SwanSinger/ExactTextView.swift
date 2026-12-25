@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later High)
+// Author: Claude Opus 5.6 (Low, later High, then Low)
 // Date: 23-December-2026
 // PURPOSE: A plain-text box built on the Mac's own text view, so right-click, paste, undo, find and services
 //          all work. SwiftUI's TextEditor is not used because it applies smart quotes, smart dashes and
@@ -30,12 +30,15 @@ struct ExactTextView: NSViewRepresentable {
     /// Called with the places you pick with the mouse or the keyboard; a place without length is a click. Called with
     /// none when you click beside the text, and once when you begin to type.
     var onPick: (([NSRange]) -> Void)?
+    /// Return calls this instead of being typed. Shift-Return and Option-Return still begin a new line.
+    var onReturn: (() -> Void)?
     /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
     /// those. A different length tells it to look.
     private let length: Int
 
     init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false,
-         rightToLeft: Bool = false, tallest: CGFloat? = nil, opensAt: Int? = nil, tints: [Tint] = [], onPick: (([NSRange]) -> Void)? = nil) {
+         rightToLeft: Bool = false, tallest: CGFloat? = nil, opensAt: Int? = nil, tints: [Tint] = [], onPick: (([NSRange]) -> Void)? = nil, onReturn: (() -> Void)? = nil) {
+        self.onReturn = onReturn
         (self.singleLine, self.rightToLeft, self.tallest, self.opensAt) = (singleLine, rightToLeft, tallest, opensAt)
         (self.tints, self.onPick) = (tints, onPick)
         (_text, self.editable, self.font, length) = (text, editable, font, text.wrappedValue.utf8.count)
@@ -96,6 +99,8 @@ struct ExactTextView: NSViewRepresentable {
             // A moment later, because a box without a size has nothing to scroll.
             Task { Self.show(from: opensAt, in: view) }
         }
+        // A box that sends is the one you are about to type in.
+        if onReturn != nil { Task { view.window?.makeFirstResponder(view) } }
         return scroll
     }
 
@@ -292,6 +297,11 @@ struct ExactTextView: NSViewRepresentable {
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
         init(_ parent: ExactTextView) { self.parent = parent }
         func textView(_ view: NSTextView, doCommandBy command: Selector) -> Bool {
+            if let send = parent.onReturn, command == #selector(NSResponder.insertNewline(_:)) {
+                guard NSApp.currentEvent?.modifierFlags.contains(.shift) != true else { return false }
+                send()
+                return true
+            }
             guard parent.singleLine else { return false }
             switch command {
             case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertNewline(_:)): view.window?.selectNextKeyView(view)

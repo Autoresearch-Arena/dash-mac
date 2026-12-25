@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Max, later High)
+// Author: Claude Opus 5.6 (Max, later High and Low)
 // Date: 23-December-2026
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
@@ -37,6 +37,11 @@ extension PastAttempt {
     }
 }
 
+/// What can be picked in the sidebar: a screen, or one of your chats.
+enum SidebarItem: Hashable {
+    case screen(Section), chat(UUID)
+}
+
 /// What every screen that works on text can do.
 @MainActor protocol TextScreen: AnyObject {
     /// Text sent from another screen.
@@ -45,10 +50,13 @@ extension PastAttempt {
     func take(_ past: PastInHand)
     /// True while the box is empty or still holds exactly what was pulled in last, so a newer one may replace it.
     var isUntouched: Bool { get }
+    /// False for a screen that gets a past submission only when you ask for one.
+    var pullsByItself: Bool { get }
 }
 
 extension TextScreen {
     var isUntouched: Bool { false }
+    var pullsByItself: Bool { true }
 }
 
 enum Example {
@@ -58,7 +66,9 @@ enum Example {
 
 @MainActor @Observable
 final class Desk {
-    var screen = Section.arena
+    var screen = Section.arena {
+        didSet { if screen == .chat, oldValue != .chat { matchChat() } }
+    }
     let roles = ModelRoles()
     let arena = ArenaModel()
     let transform = TransformModel()
@@ -76,6 +86,7 @@ final class Desk {
     private(set) var stuck: (reason: String, text: String)?
     private var origins: [Section: Origin] = [:]
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var isAsking = false
     /// Whether the Settings window was ever open, so it opens by itself only for a new person.
     var setupShown: Bool {
         get { UserDefaults.standard.bool(forKey: "setupShown") }
@@ -112,9 +123,65 @@ final class Desk {
     }
 
     /// The sidebar can have nothing selected; the app always shows a screen.
-    var selection: Section? {
-        get { screen }
-        set { if let newValue { screen = newValue } }
+    var selection: SidebarItem? {
+        get {
+            if screen == .chat, let open = chat.current, !open.messages.isEmpty { return .chat(open.id) }
+            return .screen(screen)
+        }
+        set {
+            switch newValue {
+            case .screen(let wanted): screen = wanted
+            case .chat(let id): open(chat: id)
+            case nil: break
+            }
+        }
+    }
+
+    // MARK: Chat and the scenario
+
+    /// What the open chat is about. One without messages goes along with the Arena.
+    var chatScenario: ScenarioTag? {
+        guard let now = chat.current else { return nil }
+        return now.messages.isEmpty ? (chat.isFree ? nil : arena.tag) : now.scenario
+    }
+    /// True when the Arena has the open chat's scenario, so what an assistant sees is about the right one.
+    var chatIsOnScenario: Bool { chatScenario != nil && chatScenario == arena.tag }
+
+    /// Opening Chat goes on with the scenario you were on in the Arena.
+    private func matchChat() {
+        guard let now = chat.current, !now.messages.isEmpty, now.scenario != nil, let open = arena.tag, now.scenario != open else { return }
+        goOn(with: open)
+    }
+
+    private func goOn(with scenario: ScenarioTag) {
+        if let last = chat.listed.first(where: { $0.scenario == scenario && !$0.messages.isEmpty }) { chat.selection = last.id } else { chat.newChat() }
+    }
+
+    /// Picking a scenario in Chat: the page follows, and its newest chat opens, or a new one.
+    func work(on scenario: Challenge.Scenario) {
+        arena.pick(scenario.id)
+        chat.isFree = false
+        if let tag = arena.tag, chat.current?.messages.isEmpty != true, chat.current?.scenario != tag { goOn(with: tag) }
+    }
+
+    /// A chat picked in the sidebar. The page goes along if it has that challenge open.
+    func open(chat id: UUID) {
+        screen = .chat
+        chat.selection = id
+        if let tag = chat.current?.scenario, tag.challenge == arena.challenge?.slug { arena.pick(tag.id) }
+    }
+
+    /// Sends what is in the message box, with what the assistant may see and has not seen yet.
+    func ask() {
+        guard chat.canSend, !isAsking, let id = chat.selection else { return }
+        isAsking = true
+        Task {
+            defer { isAsking = false }
+            if chatIsOnScenario { await arena.readBoxes() }
+            guard chat.selection == id else { return }
+            let seen = chatIsOnScenario ? arena.attachments(for: chat.current?.messages ?? [], seeing: chat.sees) : []
+            chat.send(from: origin(for: .chat), with: seen, on: chatScenario)
+        }
     }
 
     // MARK: Moving text

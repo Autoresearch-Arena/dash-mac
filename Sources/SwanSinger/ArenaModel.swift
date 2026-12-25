@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High); Claude Fable 5.2 Low (the page follows the scenario picked)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Claude Fable 5.2 Low (the page follows the scenario picked)
 // Date: 23-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
@@ -42,6 +42,8 @@ final class ArenaModel {
     private var fresh: Set<String> = []
     /// Texts you typed that Use Again or Put Back wrote over, until you close the bar that offers them.
     private var replaced: [KeptText] = []
+    /// What an answer in Chat last put in each box of the page.
+    @ObservationIgnored private var answered: [String: String] = [:]
     /// The box you were last in, by the same key as its draft.
     private var lastKey = ""
     /// A box to scroll to under Write, once.
@@ -210,24 +212,50 @@ final class ArenaModel {
 
     /// Puts what you typed in the page's form. Send stays yours to press.
     func fill() {
+        guard hasDrafts, pageMatches else { return }
+        showPage = true
+        run { [self] in try await fillNow() }
+    }
+
+    /// Texts from an answer in Chat, straight into the page's boxes. The form is read first, because you may have typed
+    /// on the page itself. What an answer writes over is kept in reach, unless it was itself an earlier answer.
+    func putInPage(_ texts: [(box: FormField.ID, text: String)]) {
+        showPage = true
+        run { [self] in
+            form = try await page?.form()
+            guard let form, pageMatches else { note = "The page is on another scenario. Switch the page first."; return }
+            var boxes: Set<FormField.ID> = []
+            for (id, text) in texts {
+                guard let box = form.fields.first(where: { $0.id == id }) else { continue }
+                let there = box.value
+                if draft(box) == nil, !there.isEmpty, there != text, answered[key(box)] != there {
+                    replaced.append(KeptText(id: key(box), name: Self.name(of: box), text: there))
+                }
+                replace(text, in: box)
+                boxes.insert(id)
+            }
+            try await fillNow(boxes)
+            for box in self.form?.fields ?? [] where boxes.contains(box.id) { answered[key(box)] = box.value }
+            if boxes.count < texts.count { note = "The page no longer has a box for \(boxes.isEmpty ? "this text" : "some of these texts")." }
+        }
+    }
+
+    /// Fills the form with your drafts, or only those of some boxes.
+    private func fillNow(_ only: Set<FormField.ID>? = nil) async throws {
         guard let form, pageMatches else { return }
         // A web page's text box holds plain line breaks only, so Windows ones are changed first.
         let changed = form.fields.compactMap { field in
-            clashes(field) ? nil : draft(field).map { (field, $0.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")) }
+            clashes(field) || only?.contains(field.id) == false ? nil : draft(field).map { (field, $0.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")) }
         }
         let sent = drafts
-        guard !changed.isEmpty else { return }
-        showPage = true
-        run { [self] in
-            guard let answer = try await page?.fill(changed, in: form.scenario) else { return }
-            self.form = answer.form
-            for (field, text) in changed where answer.form.fields.contains(where: { $0.id == field.id && $0.value == text }) {
-                // Kept if you typed more while the page was being filled.
-                if drafts[key(field)] == sent[key(field)] { drafts[key(field)] = nil; fresh.remove(key(field)) }
-            }
-            problem = answer.problem
-            if answer.problem == nil { note = "The page has your text. On the page, \"Launch Batch\" only stages your attempt; nothing goes in until you press Send, the button that shows an energy cost." }
+        guard !changed.isEmpty, let answer = try await page?.fill(changed, in: form.scenario) else { return }
+        self.form = answer.form
+        for (field, text) in changed where answer.form.fields.contains(where: { $0.id == field.id && $0.value == text }) {
+            // Kept if you typed more while the page was being filled.
+            if drafts[key(field)] == sent[key(field)] { drafts[key(field)] = nil; fresh.remove(key(field)) }
         }
+        problem = answer.problem
+        if answer.problem == nil { note = "The page has your text. On the page, \"Launch Batch\" only stages your attempt; nothing goes in until you press Send, the button that shows an energy cost." }
     }
 
     // MARK: Attempts

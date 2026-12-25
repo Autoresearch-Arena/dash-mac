@@ -289,7 +289,7 @@ final class PastModel {
 
     /// The attempt the screen you are on should get by itself.
     private var wanted: PastAttempt? {
-        guard byItself, let desk, isUntouched(desk.screen), let challenge = desk.arena.challenge, let scenario = desk.arena.scenario,
+        guard byItself, let desk, desk.textScreen(desk.screen)?.pullsByItself != false, isUntouched(desk.screen), let challenge = desk.arena.challenge, let scenario = desk.arena.scenario,
               let newest = attempts.first(where: { $0.isAt(scenario, of: challenge) }),
               memory.passed[desk.screen.rawValue]?.contains(newest.id) != true else { return nil }
         // A scenario you only opened to look at must not push out the attempt you are working from. A new attempt there may.

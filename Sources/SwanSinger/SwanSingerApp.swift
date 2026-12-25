@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
 // Date: 23-December-2026
 // PURPOSE: App entry: one window with every screen in the sidebar, the Settings window, and the menu commands.
 // SRP/DRY check: Pass - wiring only; each screen lives in its own file, and what they share is Desk.
@@ -96,8 +96,11 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(Section.allCases, selection: $desk.selection) { item in
-                Label { Text(item.rawValue) } icon: { Text(item.emoji).accessibilityHidden(true) }
+            List(selection: $desk.selection) {
+                ForEach(Section.allCases) { item in
+                    Label { Text(item.rawValue) } icon: { Text(item.emoji).accessibilityHidden(true) }.tag(SidebarItem.screen(item))
+                }
+                ChatRows(chat: desk.chat)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { ModelCard() }
             .navigationSplitViewColumnWidth(min: 124, ideal: 140, max: 220)

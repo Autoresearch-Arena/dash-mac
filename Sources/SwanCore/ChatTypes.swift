@@ -3,6 +3,7 @@
 // PURPOSE: The shapes shared by the chat connections (local servers, OpenCode and subscription tools) and the
 //          small HTTP helper they use.
 // CHANGELOG: 24-December-2026, Claude Fable 5.2 Low - the route through a subscription's own command-line tool.
+//            25-December-2026, Claude Opus 5.6 Low - what of the Arena went along with a question.
 // SRP/DRY check: Pass - no connection-specific code here.
 import Foundation
 
@@ -41,6 +42,17 @@ public struct ModelChoice: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// Something of the Arena that went along with a question, kept apart so the chat can fold it.
+public struct ChatAttachment: Codable, Sendable, Hashable {
+    public enum Kind: String, Codable, Sendable { case brief, boxes, result }
+    public let kind: Kind
+    /// What the chat calls it, such as "3 boxes".
+    public let name: String
+    /// Exactly what the assistant was sent.
+    public let text: String
+    public init(kind: Kind, name: String, text: String) { (self.kind, self.name, self.text) = (kind, name, text) }
+}
+
 public struct ChatMessage: Codable, Sendable, Hashable, Identifiable {
     public enum Role: String, Codable, Sendable { case user, assistant }
     public var id: String
@@ -58,6 +70,10 @@ public struct ChatMessage: Codable, Sendable, Hashable, Identifiable {
     public var passedOver: String?
     /// How fast it came, in tokens a second.
     public var speed: Double?
+    /// What of the Arena went along with your question. Nil in answers and in chats from before.
+    public var seen: [ChatAttachment]?
+    /// The message as an assistant gets it: what went along first, then your words.
+    public var sent: String { ((seen ?? []).map(\.text) + [text]).joined(separator: "\n\n") }
 
     public init(id: String = UUID().uuidString, role: Role, text: String, reasoning: String = "",
                 tools: [String] = [], problem: String? = nil) {
