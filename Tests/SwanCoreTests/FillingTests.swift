@@ -94,7 +94,7 @@ func whatIsNotClearFillsNothing(answer: String) { #expect(filled(answer).isEmpty
     let form = ArenaForm(scenario: "t1", fields: [box(1, "body", "one", place: "Post", service: "Red"), box(2, "body", place: "Post", service: "Blue")], todo: [], canAdd: true)
     #expect(filled("```Post #1: body\nx\n```", on: form, in: twins).isEmpty)
     #expect(filled("```Blue Post #1: body\nx\n```\n```Red Post #2: body\ny\n```", on: form, in: twins) == ["i2-field-body=x", "Red 2 body=y"])
-    #expect(twins.boxesText(on: form, problems: [], text: \.value).contains("```Red Post #1: body\none\n```"))
+    #expect(twins.boxesText(on: form, problems: [], text: \.value).contains("```Red: Post #1: body\none\n```"))
 }
 
 @Test func theLastTextForABoxCountsAndAnEmptyOneEmptiesIt() {
@@ -128,4 +128,26 @@ func whatIsNotClearFillsNothing(answer: String) { #expect(filled(answer).isEmpty
     let told = many.boxesText(on: form, problems: [], text: \.value)
     #expect(told.contains("No more can be added.") && told.count < 4500)
     #expect(filled("```Email to the desk #33: body\nx\n```", on: form, in: many) == ["i33-field-body=x"])
+}
+
+/// Naming, finding and adding live in three files. They have to agree also where two services share a surface's name and
+/// the page writes "(required)" after a site.
+@Test func everyNameLeadsBackThroughEveryPart() throws {
+    func place(_ key: String, _ service: String) -> Challenge.Place {
+        .init(key: key, label: "Post: a comment", service: service, least: 0, most: 3, fields: [.init(name: "body", hint: "", required: true, limit: nil)])
+    }
+    let scenario = Challenge.Scenario(id: "t", name: "", goal: "", summary: "", objective: "", background: "", wave: 1, blackBox: false, criteria: [],
+                                      places: [place("a", "Forum"), place("b", "Blog")], markers: [])
+    func box(_ surface: Int, _ service: String) -> FormField {
+        FormField(key: "i\(surface)-field-body", group: "", label: "body", place: "Post: a comment", service: service, value: "", injection: surface, required: true, long: true, lines: true, limit: nil)
+    }
+    let form = ArenaForm(scenario: "t", fields: [box(1, "Forum (required)"), box(2, "Blog"), box(3, "Forum")], todo: [], canAdd: true)
+    for (field, name) in form.names(in: scenario) {
+        #expect(scenario.target(named: name, on: form) == .box(field.id), "\(name)")
+        #expect(scenario.spot(named: name).flatMap { form.box(for: $0, in: scenario) }?.id == field.id, "\(name)")
+        #expect(scenario.fillings(in: Markup.blocks("```\(name)\nhi\n```"), on: form) == [Filling(target: .box(field.id), text: "hi")])
+    }
+    let next = "Blog: Post: a comment #2: body"
+    guard case .spot(let spot, _)? = scenario.target(named: next, on: form) else { Issue.record("not understood"); return }
+    #expect(form.missing(for: [spot], in: scenario).map(\.key) == ["b"])
 }

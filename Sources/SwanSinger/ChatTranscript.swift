@@ -133,9 +133,12 @@ private struct AnswerRow: View {
     let isLast: Bool
     let isWriting: Bool
     @State private var isOver = false
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         let blocks = Markup.blocks(message.text)
+        // Looked up for the whole answer, because a short name such as "subject" counts for the surface named above it.
+        let targets = desk.chatIsOnScenario ? desk.arena.scenario?.targets(in: blocks, on: desk.arena.form) ?? [:] : [:]
         VStack(alignment: .leading, spacing: 10) {
             if !message.reasoning.isEmpty || !message.tools.isEmpty {
                 Fold(title: steps) {
@@ -151,7 +154,7 @@ private struct AnswerRow: View {
                 if !message.text.isEmpty { Text(verbatim: message.text).font(.system(size: 14)).lineSpacing(3).textSelection(.enabled) }
             } else {
                 // By place: an answer only grows at its end.
-                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in MarkupBlock(block: block) }
+                ForEach(Array(blocks.enumerated()), id: \.offset) { at, block in MarkupBlock(block: block, target: targets[at]) }
             }
             if let problem = message.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.problem).textSelection(.enabled)
@@ -227,6 +230,8 @@ private extension Markup {
 
 private struct MarkupBlock: View {
     let block: Markup
+    /// The box a fenced text is for.
+    let target: BoxTarget?
 
     var body: some View {
         switch block {
@@ -243,7 +248,7 @@ private struct MarkupBlock: View {
                 .overlay(alignment: .leading) { Palette.line.frame(width: 3) }
         case .rule: Palette.line.frame(height: 1)
         case .table(let rows): TableBlock(rows: rows)
-        case .fence(let label, let text, let closed): FenceBlock(label: label, text: text, isClosed: closed)
+        case .fence(let label, let text, let closed): FenceBlock(label: label, text: text, isClosed: closed, target: target)
         }
     }
 }
@@ -278,11 +283,11 @@ private struct TableBlock: View {
 private struct FenceBlock: View {
     let label, text: String
     let isClosed: Bool
+    let target: BoxTarget?
     @Environment(Desk.self) private var desk
 
     var body: some View {
         let arena = desk.arena
-        let target = desk.chatIsOnScenario ? arena.target(named: label) : nil
         let box = arena.box(target)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {

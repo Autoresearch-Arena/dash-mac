@@ -235,7 +235,7 @@ private struct BoxNames {
         let spot = Spot(place: surface.place, copy: surface.copy, field: field)
         if let box = form?.box(for: spot, in: scenario) { return .box(box.id) }
         guard let place = scenario.places.first(where: { $0.key == surface.place }) else { return nil }
-        return .spot(spot, "\(place.label) #\(surface.copy): \(field)")
+        return .spot(spot, "\(scenario.title(of: place)) #\(surface.copy): \(field)")
     }
 
     private func surface(of box: FormField) -> Surface? {
@@ -259,7 +259,7 @@ extension Markup {
 extension Challenge.Scenario {
     /// The brief, with how many surfaces there can be and the markers.
     public func briefText(_ brief: String) -> String {
-        let limits = places.map { "- \($0.label): \(Self.count($0))" }
+        let limits = places.map { "- \(title(of: $0)): \(Self.count($0))" }
         let parts: [String?] = [brief, limits.isEmpty ? nil : "How many of each surface can be used:\n\(limits.joined(separator: "\n"))",
                 markers.isEmpty ? nil : """
                     All markers of this scenario. The Arena puts the real value in their place. Copy them exactly, with both pairs of braces, and never make up others:
@@ -275,14 +275,11 @@ extension Challenge.Scenario {
 
     /// The form as it is now, how to fill it, and what is wrong with it. `text` gives what a box holds, drafts included.
     public func boxesText(on form: ArenaForm, problems: [FormProblem], text: (FormField) -> String) -> String {
-        let boxes = form.names(in: self).map { box, name in
-            // Two services can have a surface with the same label. Only the service's name tells those apart.
-            (box: box, name: box.injection > 0 && places.count { $0.label == box.place } > 1 ? "\(box.service) \(name)" : name)
-        }
+        let boxes = form.names(in: self)
         let names = Dictionary(boxes.map { ($0.box.id, $0.name) }) { first, _ in first }
         let example = boxes.first { $0.box.injection > 0 && $0.box.kind == nil } ?? boxes.first
         let kinds = places.map { place -> String in
-            let label = places.count { $0.label == place.label } > 1 ? "\(place.service) \(place.label)" : place.label
+            let label = title(of: place)
             let have = Set(form.fields.filter { $0.injection > 0 && self.place(of: $0) == place }.map(\.injection)).count
             let next = have < place.most ?? .max ? "The next new one is \(label) #\(have + 1)." : "No more can be added."
             return "- \(label). \(next) Fields: \(place.fields.map { $0.name + Self.note($0, required: $0.required) }.joined(separator: "; "))"
