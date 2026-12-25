@@ -8,6 +8,16 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
 
+- What: in 💬 Chat the assistant fills in the Arena form while you talk. It adds the surfaces it needs, up to the page's limit, and writes in their boxes, tick boxes and menus. The texts go in by themselves; Fills In the Page by Itself, in the menu that starts with Sees, turns that off. Pressing Send on the page stays yours.
+- Why: up to 33 surfaces with several boxes each and more than a hundred markers are too much to fill in by hand, and the page says what is wrong only at the end, in few words.
+- How it helps:
+  - The assistant is given every marker of the scenario, every surface with how often it may be used, and the Arena's rule for each box. Before, the markers were left out.
+  - A list beside the page says, box by box, what the Arena would refuse: an empty box, a wrong marker with the nearest right one, a text that is too long or in the wrong form. It follows what you type on the page. The assistant mends its own mistakes, twice at most and never on a paid model; Ask to Mend sends it the whole list.
+  - The assistant follows the page: which model is under test, and the attempt it shows.
+  - Pick the model under test by its name, above the page or in the brief. No separate screen.
+  - Your attempts open beside the chat, in plain words, with what was sent, the reply and the judge's notes.
+- Fixed: adding a surface did not work on the live page. Its menu writes a second line under each action, and a site with only one action has a menu that cannot be opened. Tick boxes, menus and number boxes in a surface were not read at all.
+- Changed: what the page calls an injection is called a surface here.
 - What: 💬 Chat now looks and works like the Claude Code app. The conversation is on the left with one message box, the live Arena page is on the right, and your chats are in the sidebar. The strip under the message box shows the scenario, what the assistant sees, and who answers.
 - Why: working on a scenario with an assistant meant going back and forth between Chat and the Arena, and copying the brief and the texts by hand.
 - How it helps:

@@ -202,6 +202,7 @@ final class Desk {
         guard chat.fillsPage, chat.conversation(id)?.scenario == arena.tag, arena.tag != nil else { return }
         let fillings = arena.fillings(in: Markup.blocks(answer.text))
         guard !fillings.isEmpty else { return }
+        if screen == .chat { chat.showsPage = true }   // surfaces can only be added to a page that is showing
         Task {
             // Whatever the page is doing has its turn first.
             for _ in 0..<50 where arena.busy { try? await Task.sleep(for: .milliseconds(200)) }
@@ -210,7 +211,8 @@ final class Desk {
                 let wrong = arena.problems.filter { boxes.contains($0.box) || newSurfaces(of: boxes).contains($0.box) }
                 let messages = chat.conversation(id)?.messages ?? []
                 let tries = messages.reversed().filter { $0.role == .user }.prefix { $0.text.hasPrefix(Self.checked) }.count
-                guard !wrong.isEmpty, tries < 2, chat.busy == nil else { return }
+                // Asking again by itself must never cost money. The list beside the page has a button for it.
+                guard !wrong.isEmpty, tries < 2, chat.busy == nil, chat.conversation(id).flatMap(chat.choice)?.costsMoney == false else { return }
                 chat.send(Self.request(for: wrong), in: id, with: arena.attachments(for: messages, seeing: chat.sees))
             }
         }
