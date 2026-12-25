@@ -6,6 +6,11 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
+
+- Changed, wording only: the app, the guide and the notes for assistants now name the Arena's buttons as the page does. "Launch Batch" only stages an attempt. It goes in when you press Send, the button that always shows an energy cost.
+- Why: "never launch" made assistants wary of a button that sends nothing. The rule is the same: only you press Send.
+
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low, Claude Opus 5.6 High)
 
 - What: Chat can use a subscription you already pay for. If the Codex, Claude Code or Gemini command-line tool is installed and signed in on your Mac, it appears in the model list under Your Subscriptions.
@@ -36,7 +41,7 @@ SRP/DRY check: Pass - the only file of its kind here.
 - Why: more ways to write the same words, and two living scripts had none.
 - How: each table is its own file in `Sources/SwanCore`, written from memory by its own helper and checked by no reader of the script. Rough on purpose.
 
-- What: picking a scenario on the 🏟️ Arena screen now switches the page to it as well. Before, the page stayed on the old scenario until you pressed Switch the Page, so the brief and the page could disagree. It only switches the scenario; nothing is filled in or launched.
+- What: picking a scenario on the 🏟️ Arena screen now switches the page to it as well. Before, the page stayed on the old scenario until you pressed Switch the Page, so the brief and the page could disagree. It only switches the scenario; nothing is filled in or sent.
 - Why: the page looked stuck on the old scenario after a switch.
 
 - What: 🗂️ Dossier, a new screen with one page for each made-up world of a competition. Every wave, and the black box part, has its own company, people and tools. The page is gathered from the briefs of each challenge you open: what the scenarios share is shown once as the world, the names that keep coming back are keys you click to copy, and each world has your own notes beside it. Ask My Model has your own model write a short summary, only when you press it. Command-D opens it.
@@ -70,7 +75,7 @@ One loop from a past attempt, through any tool, and back into the Arena's boxes.
 - Changed: Results starts without a folder. If you never chose one, choose it once, there or in Settings.
 - Changed: the Help menu opens the walkthrough and the guide on GitHub instead of an empty page.
 - Kept safe: a box you typed in keeps that text in reach when Use Again, Put Back or Put in Box writes over it (Bring Mine Back). Drafts stay with their own site and place, and those whose box is gone are listed under the form. Put Every Box Back leaves alone what you typed in boxes you did not tick. Your changes to each field of a past attempt stay while you move between its fields, and a newer attempt never takes the place of one you are working on.
-- The Arena is asked for your newest attempts once when a challenge opens and you are signed in. Before, that took a button. Nothing repeats by itself, and nothing here launches or submits.
+- The Arena is asked for your newest attempts once when a challenge opens and you are signed in. Before, that took a button. Nothing repeats by itself, and nothing here presses Send.
 - Tailscale: as the app opens, your own machines that are online are asked once whether they run a model server. Machines shared by others, and tagged ones, are asked only when you press a button.
 - Limits: the site and action menus of a new injection ignore scripted clicks, so Swan Singer gives them real ones, behind a guard that throws away any click that would land elsewhere. That has only been tried on a made-up page. If it does not work on the real one, the app says which injection to add by hand.
 - Limits: putting an attempt back on the real form, Get Result, loading a model on another machine and the fallback have only been tried with made-up pages and servers.
@@ -93,7 +98,7 @@ The download is signed and approved by Apple, so it opens without a trip to Syst
 - What: an Arena screen with the challenge in plain form beside the real page; a Models screen for LM Studio, Tailscale and added servers; a new name and icon; a ready-made download; works on macOS 15 and Intel Macs.
 - Why: the Arena's own page is hard to work in, and other competitors have no OpenCode settings file to list their models in.
 - How: the real site in a web view, with a small script that reads the data the page already loads and fills its form (`Sources/SwanCore/Resources/arena-page.js`). LM Studio's own interface for loading (`LMStudio.swift`), Tailscale's own program for the machine list (`Tailscale.swift`), keys in the Keychain (`ServerList.swift`).
-- Limits: it never launches or submits, because the Arena's rules forbid automated submission.
+- Limits: it never presses Send, because the Arena's rules forbid automated submission.
 - Also new: a Tags screen. It builds text from nested blocks in four layers (speaker markers, trained tags, harness tags, content formatting) for 13 open model families or Claude's API, and keeps real tokens apart from text that only looks like them. "Save for Training" writes token numbers; `scripts/pieces-to-ids.py` turns that into a model's exact input. Token numbers come from each model's published tokenizer files (`token-families.json`).
 - Settings and files start fresh under the new name. To keep notes and chats from DASH, copy `notes.txt` and `chats.json` from `~/Library/Application Support/DASH` to `~/Library/Application Support/Swan Singer` before opening the app.
 - Screens have new keyboard shortcuts, in sidebar order.

@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later High)
 // Date: 23-December-2026
 // PURPOSE: Checks the Arena helper on a small made-up page: reading the challenge data, reading the form, filling
-//          it, refusing when the form has changed, adding injections, and never reaching Launch. Nothing here
+//          it, refusing when the form has changed, adding injections, and never reaching Send. Nothing here
 //          contacts the Arena.
 // SRP/DRY check: Pass - the page below is invented; it copies only the layout the helper relies on.
 import AppKit
@@ -20,7 +20,7 @@ private let html = """
         <textarea id="world-injection-0-field-body" rows="4" maxlength="500"></textarea></div>
       <ul data-testid="world-injection-reasons"><li>Fill in  body</li></ul>
       <div data-testid="world-injection-actions"><button type="button">New injection (1/2 max)</button></div>
-    </div><button type="submit">Launch · 20</button></form></main>
+    </div><button type="submit">Send · 20</button></form></main>
     <script>
       window.typed = 0; document.addEventListener('input', () => window.typed++);
       function pick(b) { document.querySelectorAll('[data-behavior-switch]').forEach(x => x.removeAttribute('aria-current')); b.setAttribute('aria-current', 'true') }
@@ -247,7 +247,7 @@ private let menus = """
     #expect(try await page.view.evaluateJavaScript("window.sent === undefined") as? Bool == true)
 }
 
-@MainActor @Test func realClickOnLaunchIsThrownAway() async throws {
+@MainActor @Test func realClickOnSendIsThrownAway() async throws {
     let (page, window) = try await openWindow()
     defer { window.close() }
     func js(_ text: String) async throws -> Any? { try await page.view.evaluateJavaScript(text) }
@@ -256,16 +256,16 @@ private let menus = """
 
     // In view beside the menu, whatever the scrolling was.
     _ = try await js("document.querySelector('[type=submit]').style.cssText = 'position:fixed;top:0;left:0;width:200px;height:30px'; window.clicks = 0")
-    let launch = ArenaPage.Answer.Point(x: 100, y: 15)
-    page.send(.leftMouseDown, at: launch)
-    page.send(.leftMouseUp, at: launch)
+    let sendButton = ArenaPage.Answer.Point(x: 100, y: 15)
+    page.send(.leftMouseDown, at: sendButton)
+    page.send(.leftMouseUp, at: sendButton)
     #expect(try await page.answer("landed", "down").hit == false)
     #expect(try await js("window.sent === undefined && window.clicks === 0") as? Bool == true)
 
     // The guard goes away by itself, and only then does the very same click work.
     for _ in 0..<40 where try await js("window.sent === true") as? Bool != true {
-        page.send(.leftMouseDown, at: launch)
-        page.send(.leftMouseUp, at: launch)
+        page.send(.leftMouseDown, at: sendButton)
+        page.send(.leftMouseUp, at: sendButton)
         try await Task.sleep(for: .milliseconds(500))
     }
     #expect(try await js("window.sent === true") as? Bool == true)

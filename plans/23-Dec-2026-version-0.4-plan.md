@@ -58,7 +58,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 1. No feature disappears. If a control moves, say where in the changelog.
 2. Emoji are labels only. They never enter an `ExactTextView`, copied text, chat text, saved files or picker ids. Tags output becomes token numbers and Transform output is pasted into forms, so one stray character ruins it.
 3. Emoji name things (screens, groups, speakers, outcomes, machines). The Mac's own symbols stay on buttons that do something, and on errors.
-4. Swan Singer never launches or submits. The Arena's rules forbid automated submission. It reads once when a challenge opens and once per button press, never on a timer. If the Arena says to slow down, stop and say so.
+4. Swan Singer never presses Send, the button that shows an energy cost. ("Launch Batch" only stages an attempt.) The Arena's rules forbid automated submission. It reads once when a challenge opens and once per button press, never on a timer. If the Arena says to slow down, stop and say so.
 5. Nothing personal goes in this public repo: no machine names, addresses, keys, accounts or real submissions. The owner's own servers are already saved in his copy's settings on his Mac. Leave them there, and do not print them.
 6. Quick checks only: `swift test`, one build, one look at the window. Never message a real model, load the live Arena or call Google to test something.
 7. Text must survive exactly. Compare with `utf8.elementsEqual`, because Swift treats differently composed accents as equal.
@@ -188,7 +188,7 @@ Pieces 4 and 9.
 2. Send a box to Transform, Scripts, Tags or Tape. That screen then shows which box it is for and a Put Back button. Put Back checks that the challenge, scenario and box still match, and offers Copy if not.
 3. Get Result (Command-Shift-R): opens Attempts, reads once, picks the newest. A pending one shows as pending.
 4. Use Again on any past attempt puts every field back under Write. A payload's key is the place's `key` in the challenge data; the form shows that place's `label`. The helper script hands over only the label today, so add the key.
-5. When the form has too few injections, add the missing ones. New injection is a plain button. The site and action menus ignore scripted clicks (measured), and their options are only drawn once open. The app holds the page itself, so it can send the web view a real click. The helper script must throw away any such click that does not land on the exact control it was meant for, so Launch can never be pressed this way. If the page still refuses, list what to add by hand.
+5. When the form has too few injections, add the missing ones. New injection is a plain button. The site and action menus ignore scripted clicks (measured), and their options are only drawn once open. The app holds the page itself, so it can send the web view a real click. The helper script must throw away any such click that does not land on the exact control it was meant for, so Send can never be pressed this way. If the page still refuses, list what to add by hand.
 6. The goal stays in view while writing.
 7. The page's view belongs to the model and must not be rebuilt when widths change, or a half-filled form is lost.
 
@@ -260,7 +260,7 @@ Asked for on 23 December, after the owner had tried Mix: the names should look a
 1. The board scrolls in windows under about 1300 by 800.
 2. Respelling is not translation, and nobody who reads those scripts has checked the letter tables.
 3. Small models translate rare scripts badly.
-4. Adding injections has only been worked out on paper. It needs one try on the live form, with nothing launched.
+4. Adding injections has only been worked out on paper. It needs one try on the live form, with nothing sent.
 
 ## After this
 

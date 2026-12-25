@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later Max and High)
 // Date: 23-December-2026
 // PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right. You sign in and
-//          press Launch on the page itself.
+//          press Send on the page itself.
 // SRP/DRY check: Pass - state is ArenaModel; the Brief and Write tabs are ArenaBrief and ArenaWrite; attempts reuse the
 //                Results screen's table and detail view.
 import SwanCore
@@ -230,7 +230,7 @@ struct AttemptsView: View {
     }
 }
 
-/// The Arena menu. Everything here reads or shows; launching is only ever done on the page.
+/// The Arena menu. Everything here reads or shows; sending is only ever done on the page.
 struct ArenaCommands: Commands {
     let desk: Desk
 

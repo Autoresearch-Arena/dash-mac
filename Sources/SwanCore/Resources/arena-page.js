@@ -3,7 +3,7 @@
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks. Runs in a separate script
 //          world, so the page cannot see or change it.
-//          It never submits: there is no code here that presses Launch or sends anything but GET. The Arena's rules
+//          It never submits: there is no code here that presses Send or sends anything but GET. The Arena's rules
 //          forbid submitting by script, so keep it that way. The app sends the page real clicks for two menus only,
 //          and the guard below throws away any that would land elsewhere.
 //          Every function returns JSON text; { problem } is a sentence to show the user.

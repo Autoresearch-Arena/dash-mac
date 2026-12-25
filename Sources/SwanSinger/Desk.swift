@@ -163,7 +163,7 @@ final class Desk {
     /// Where this screen's text came from. Nil when it was typed there.
     func origin(for screen: Section) -> Origin? { origins[screen] }
 
-    /// Returns a text to the box it came from. It waits under Write; you put it in the page and launch.
+    /// Returns a text to the box it came from. It waits under Write; you put it in the page and press Send.
     func putBack(_ text: String, to origin: Origin) { hand([(origin, text)]) }
 
     /// Some fields of a past submission, each with its new text, into boxes that are there already.

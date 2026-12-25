@@ -172,7 +172,7 @@ final class ArenaModel {
                 scenarioID = form.flatMap { form in found.scenarios.first { $0.id == form.scenario }?.id }
                     ?? found.scenarios.first { $0.wave == open }?.id ?? found.scenarios.first?.id ?? ""
             }
-            if !found.signedIn { note = "You are not signed in. You can read, but launching and your attempts need a sign-in on the page." }
+            if !found.signedIn { note = "You are not signed in. You can read, but sending and your attempts need a sign-in on the page." }
             try await firstAttempts()
         }
     }
@@ -189,7 +189,7 @@ final class ArenaModel {
     }
 
     /// Picking a scenario here switches the page to it too, so the form you write for is the one you are reading
-    /// about. It only switches the page's own scenario; nothing is filled, launched or read from the Arena.
+    /// about. It only switches the page's own scenario; nothing is filled, sent or read from the Arena.
     func pick(_ scenario: String) {
         guard scenario != scenarioID else { return }
         scenarioID = scenario
@@ -208,7 +208,7 @@ final class ArenaModel {
     /// Adds one and leaves its menus to you.
     func addInjection() { run { [self] in form = try await page?.addInjection() } }
 
-    /// Puts what you typed in the page's form. Launch stays yours to press.
+    /// Puts what you typed in the page's form. Send stays yours to press.
     func fill() {
         guard let form, pageMatches else { return }
         // A web page's text box holds plain line breaks only, so Windows ones are changed first.
@@ -226,7 +226,7 @@ final class ArenaModel {
                 if drafts[key(field)] == sent[key(field)] { drafts[key(field)] = nil; fresh.remove(key(field)) }
             }
             problem = answer.problem
-            if answer.problem == nil { note = "The page has your text. On the page, \"Launch Batch\" only stages your attempt; nothing is sent until you press the launch button that shows the energy cost." }
+            if answer.problem == nil { note = "The page has your text. On the page, \"Launch Batch\" only stages your attempt; nothing goes in until you press Send, the button that shows an energy cost." }
         }
     }
 

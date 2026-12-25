@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 High
 // Date: 23-December-2026
 // PURPOSE: The Arena's Write tab: the goal, the boxes of the page's form to write in here, and the model drawer. Put in
-//          Page fills the form; launching is only ever done by you, on the page.
+//          Page fills the form; sending is only ever done by you, on the page.
 // SRP/DRY check: Pass - drafts and filling are ArenaModel; the drawer is ArenaDrawer; the strip is PastPicker.
 import SwanCore
 import SwiftUI
@@ -37,7 +37,7 @@ struct WriteView: View {
                     .help("Ask your own model about this scenario (Command-J)")
                 Spacer()
                 Button("Put in Page") { model.fill() }.buttonStyle(.borderedProminent).disabled(!model.hasDrafts || !model.pageMatches || model.busy)
-                    .help("Fills the form; launch it on the page whenever you're ready.")
+                    .help("Fills the form. Press Send on the page whenever you're ready.")
             }
             .padding(8)
         }

@@ -18,7 +18,7 @@ DASH for Mac becomes Swan Singer: one Mac app where a competitor can read the Ar
 ## Decisions
 
 1. The Arena page runs inside the app in Apple's own browser engine, where the user signs in themselves. The app reads the data that page already loads. MrGoose's connection server was the other choice; it needs MrGoose installed and running, so other people would need two apps.
-2. The Arena's rules say "No automated submission." Swan Singer never presses Launch or Submit. It only fills in fields, and only when asked.
+2. The Arena's rules say "No automated submission." Swan Singer never presses Send, the button that shows an energy cost. "Launch Batch" on the page only stages an attempt. It only fills in fields, and only when asked.
 3. One request when a challenge opens, and one for each press of a button. Nothing polls. If the Arena says to slow down, the app stops and says so.
 4. Names, emails and account details in the page's data are dropped inside the page and never reach the app.
 5. LM Studio's own interface is used to list, load and unload. Chats still use the common chat format, so each request holds exactly what is on screen.

@@ -74,7 +74,7 @@ public struct FormField: Decodable, Sendable, Hashable, Identifiable {
 public struct ArenaForm: Decodable, Sendable {
     public let scenario: String
     public let fields: [FormField]
-    /// What the page says is still missing before you can launch.
+    /// What the page says is still missing before you can send.
     public let todo: [String]
     public let canAdd: Bool
 }

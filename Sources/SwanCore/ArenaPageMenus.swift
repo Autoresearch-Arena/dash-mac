@@ -2,7 +2,7 @@
 // Date: 23-December-2026
 // PURPOSE: Adds an injection to the Arena form and sets its site and action. Those two menus ignore scripted clicks, so
 //          the web view is handed real ones, one at a time, each only after arena-page.js has armed its guard. The guard
-//          throws away any click that is not on the menu or option it was meant for, so Launch cannot be reached.
+//          throws away any click that is not on the menu or option it was meant for, so Send cannot be reached.
 // SRP/DRY check: Pass - finding the menus and guarding the clicks is arena-page.js; this only presses where it says.
 import AppKit
 import WebKit

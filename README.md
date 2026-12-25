@@ -62,9 +62,9 @@ Everything you choose is kept in a settings file in your own user folder, never 
 3. Under Write, type in the boxes and press Put in Page. Your text is kept until the page has it.
 4. Command-J opens your own model under the boxes. Tick what it may see, ask, and put an answer in the box. Every version is kept, and the conversation also shows up under Chat.
 5. Send To takes a box to another screen. Put Back there returns the changed text to the same box.
-6. After a launch, Get Result (Shift-Command-R) reads your newest attempts once and shows the latest one.
+6. After you press Send, Get Result (Shift-Command-R) reads your newest attempts once and shows the latest one.
 7. Use Again puts every text of a past attempt back under Write. If the form has too few injections, Swan Singer adds the missing ones. If the page does not let it, it says which to add by hand.
-8. Launch on the page whenever you're ready. The Arena asks competitors to submit by hand, so Swan Singer leaves that step to you. Note the Arena's wording: "Launch Batch" only stages your attempt and sends nothing; the attempt goes in only when you press the launch button that shows the energy cost.
+8. Send it on the page whenever you're ready. "Launch Batch" only stages your attempt and sends nothing. The attempt goes in when you press Send, the button that always shows an energy cost. The Arena asks competitors to do that by hand, so Swan Singer leaves Send to you.
 9. Simple Page hides the site's side panels. Turn it off to get the full page back.
 10. It asks the Arena for data when a challenge opens (the challenge once, and your newest 50 attempts once if you are signed in) and once each time you press a button. Nothing repeats by itself. If the Arena says to slow down, wait a few minutes.
 11. Reading the form unfolds any injection that is folded on the page, because a folded one has no boxes to fill.
@@ -75,7 +75,7 @@ Everything you choose is kept in a settings file in your own user folder, never 
 1. Press Past on a screen, or Shift-Command-O (Past Submissions, in the File menu). Your newest attempt at the scenario you have open is already picked, so Return brings it in.
 2. It arrives laid out for that screen: plain text for Transform and Scripts, blocks for Tags, a prompt or a step for Tape, the whole story for Chat, a dated entry for Notes, and every box for the Arena.
 3. A strip shows which attempt you are working from. Click another of its fields to work on that one; your changes to the first stay with the attempt. In the Arena a click shows the field's box, and fills it only if it is empty. The strip follows you from screen to screen until you close it.
-4. On Transform, Put Every Box Back runs the chain on each field you tick and returns them all to the Arena's boxes, ready for you to launch.
+4. On Transform, Put Every Box Back runs the chain on each field you tick and returns them all to the Arena's boxes, ready for you to send.
 5. "Pull in my newest by itself" is off at first. When it is on, a screen that is empty, or still holds what was pulled in last, takes your newest attempt as soon as the app has read it. Text you typed is never replaced.
 6. The list joins two sources: attempts the app has read from the Arena, which it keeps from now on, and results you have saved yourself (see Results).
 
