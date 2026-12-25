@@ -4,7 +4,7 @@
 //          fields of the form that is open, and puts text in them when the app asks. Runs in a separate script
 //          world, so the page cannot see or change it.
 //          It never submits: there is no code here that presses Send or sends anything but GET. The Arena's rules
-//          forbid submitting by script, so keep it that way. The app sends the page real clicks for two menus only,
+//          forbid submitting by script, so keep it that way. The app sends the page real clicks for a surface's menus only,
 //          and the guard below throws away any that would land elsewhere.
 //          Every function returns JSON text; { problem } is a sentence to show the user.
 // SRP/DRY check: Pass - written against the Arena's own page and data, 23-Dec-2026. ArenaPage.swift calls it.
@@ -161,8 +161,10 @@
     return numbers.get(injection);
   };
 
-  /** One of an injection's two menus: 'site' or 'action'. */
-  const menuOf = (injection, which) => injection?.querySelector(`[role=combobox][id$="-${which}"]`);
+  /** What an element of an injection is called, without the position that the page puts in its id. */
+  const ownName = (element) => element.id.replace(/^world-injection-\d+-/, '');
+  /** One of an injection's menus: 'site', 'action', or a menu among the boxes. The whole name, as a box may be called "site" too. */
+  const menuOf = (injection, which) => [...(injection?.querySelectorAll('[role=combobox]') ?? [])].find((menu) => ownName(menu) === which);
 
   const isText = (box) => box.tagName === 'TEXTAREA' || ['text', 'email', 'url', 'number'].includes(box.type);
   /** 'check' for a tick box, 'choice' for a menu among the boxes, nothing for text. */
@@ -171,21 +173,25 @@
     : kindOf(box) === 'choice' ? (box.hasAttribute('data-placeholder') ? '' : squash(box.textContent)) : box.value);
 
   /** Every text box in the form, with enough about it to recognise the same one again later. */
-  const boxes = () => [...(form()?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]') ?? [])]
-    .filter((box) => !box.disabled && !box.readOnly && (kindOf(box) || isText(box)))
-    .map((box, place) => {
+  const boxesIn = (part) => [...(part?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]') ?? [])]
+    .filter((box) => kindOf(box) || isText(box));
+  const boxes = () => {
+    // In page order, and also those that have no boxes yet, so the numbers do not depend on which was set or unfolded first.
+    injections().forEach(numberOf);
+    return boxesIn(form()).filter((box) => !box.disabled && !box.readOnly).map((box, place) => {
       const injection = box.closest('[data-testid=world-injection]');
       const number = injection ? injections().indexOf(injection) + 1 : 0;
       const kind = squash(menuOf(injection, 'action')?.textContent);
       const legend = squash(box.closest('fieldset')?.querySelector('legend span')?.textContent);
       const label = box.labels?.[0];
       return {
-        box, key: injection ? `i${numberOf(injection)}-${box.id.replace(/^world-injection-\d+-/, '')}` : `${place}`, group: injection ? `Surface ${number}: ${kind}` : legend,
+        box, key: injection ? `i${numberOf(injection)}-${ownName(box)}` : `${place}`, group: injection ? `Surface ${number}: ${kind}` : legend,
         label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder) || 'Message',
         place: kind, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required === true,
         limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: valueOf(box), kind: kindOf(box),
       };
     });
+  };
 
   const addButton = () => [...document.querySelectorAll('[data-testid=world-injection-actions] button[type=button]')]
     .find((button) => !button.disabled && /^New injection\b/.test(squash(button.textContent)));
@@ -194,19 +200,28 @@
   const settle = () => new Promise((done) => setTimeout(done, 350));
 
   /** Waits for something the page draws late. Gives what was found, or null when it never came. */
-  const until = async (find, limit = 4000) => {
+  const until = async (find, limit = 4000, step = 25) => {
     for (const end = performance.now() + limit; ;) {
       const found = find();
       if (found) return found;
       if (performance.now() > end) return null;
-      await new Promise((done) => setTimeout(done, 50));
+      await new Promise((done) => setTimeout(done, step));
     }
+  };
+
+  /** Waits until the form has not been redrawn for a moment. Quicker than settle() where a redraw is all there is to wait for. */
+  const calm = async () => {
+    let last = performance.now();
+    const watch = new MutationObserver(() => { last = performance.now(); });
+    watch.observe(form() ?? document.body, { childList: true, subtree: true });
+    await until(() => performance.now() - last > 120, 1500);
+    watch.disconnect();
   };
 
   // A folded injection has no text boxes in the page at all, so reading it would look as if they were not there.
   const foldButton = (injection) => [...injection.querySelectorAll('button[aria-expanded=false]')]
     .find((button) => button.getAttribute('role') !== 'combobox' && !button.hasAttribute('aria-haspopup'));
-  const isFolded = (injection) => ![...injection.querySelectorAll('textarea, input')].some(isText)
+  const isFolded = (injection) => !boxesIn(injection).length
     && (!!foldButton(injection) || !menuOf(injection, 'action'));
 
   /** Unfolds what is folded with the page's own button. Gives a problem when one stays folded. */
@@ -217,9 +232,10 @@
       const button = foldButton(injection);
       if (button?.type === 'button' && !button.disabled) button.click();
     }
-    await settle();
+    await until(() => !injections().some(isFolded), 2000);
+    await calm();   // the boxes can come a moment after the header says that it is open
     const still = injections().flatMap((injection, at) => (isFolded(injection) ? [at + 1] : []));
-    return still.length ? `Injection ${still.join(', ')} is folded on the page. Unfold it there, then read the form again.` : null;
+    return still.length ? `Surface ${still.join(', ')} is folded on the page. Unfold it there, then read the form again.` : null;
   };
 
   const readForm = async () => {
@@ -249,16 +265,22 @@
 
   /** Where to click, once the target stands still and nothing covers it. The guard is armed from here on. */
   const aim = async (target) => {
-    target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    const show = () => target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    show();
     let before = '';
     const middle = await until(() => {
       const { x, y, width, height } = target.getBoundingClientRect();
       const now = [x, y, width, height].join();
       const still = now === before && width > 0 && height > 0;
       before = now;
-      return still ? { x: x + width / 2, y: y + height / 2 } : null;
-    });
-    if (!middle || !target.contains(document.elementFromPoint(middle.x, middle.y))) return null;
+      if (!still) return null;
+      const at = { x: x + width / 2, y: y + height / 2 };
+      if (target.contains(document.elementFromPoint(at.x, at.y))) return at;
+      // The list before it may still be closing over it, or a surface above it folded and moved it out of view.
+      show();
+      return null;
+    }, 4000, 50);
+    if (!middle) return null;
     arm(target);
     // In a pinch-zoomed page the window shows only a part, which starts somewhere else.
     const { offsetLeft, offsetTop, scale } = window.visualViewport;
@@ -342,10 +364,12 @@
       if (scenario !== currentScenario() || pairs.some(([found, value]) => !found || (found.value !== value.was && found.value !== value.text))) {
         return { problem: 'The form on the page has changed since it was read. Read it again; your text here is kept.' };
       }
-      for (const [found, value] of pairs) put(found.box, value.text);
-      await settle();
+      // Menus were checked with the rest, but only the app's real clicks can set them.
+      const mine = pairs.filter(([found]) => found.kind !== 'choice');
+      for (const [found, value] of mine) put(found.box, value.text);
+      if (mine.length) await settle();
       const after = boxes();
-      const wrong = pairs.filter(([found, value]) => after.find((box) => box.key === found.key)?.value !== value.text);
+      const wrong = mine.filter(([found, value]) => after.find((box) => box.key === found.key)?.value !== value.text);
       const read = await readForm();
       return wrong.length ? { ...read, problem: `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` } : read;
     },
@@ -364,17 +388,20 @@
       if (read.scenario !== scenario && !asking()) return { ...read, problem: 'The page did not change scenario. Try again, or click it in the page\'s own list.' };
       return read;
     },
-    async add() {
+    /** `only` leaves the form unread and the others folded, for when the menus of the new one come next. */
+    async add(only) {
       // First, so that a form that cannot be read is not added to either.
       const problem = await unfold();
       if (problem) return { problem };
       const button = addButton();
-      if (!button) return { problem: 'The page does not offer another injection here.' };
+      if (!button) return { problem: 'The page does not offer another surface here.' };
       const before = injections();
       added = null;
       button.click();
       added = await until(() => injections().find((injection) => !before.includes(injection)));
-      await settle();
+      if (!added) return { problem: 'The page did not add a surface. Try again, or add it there.' };
+      if (only) return { added: injections().indexOf(added) + 1 };
+      await calm();
       return { ...await readForm(), added: injections().indexOf(added) + 1 };
     },
     /** Aims at a menu of the new injection. `set` means it shows the right text already. */
@@ -406,6 +433,11 @@
     /** Whether the menu took the choice. */
     async chosen(which, text) {
       return { set: !!await until(() => squash(menuOf(added, which)?.textContent) === squash(text)) };
+    },
+    /** The form, once the injection whose menus were just set has its boxes. */
+    async grown() {
+      await until(() => boxesIn(added).length, 2000);
+      return readForm();
     },
     /** Whether the app's press ('down') or release ('up') reached what it was aimed at. After the release the guard is done. */
     async landed(part) {

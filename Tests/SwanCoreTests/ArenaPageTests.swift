@@ -1,8 +1,8 @@
-// Author: Claude Opus 5.6 (Low, later High)
+// Author: Claude Opus 5.6 (Low, later High, then Low)
 // Date: 23-December-2026
 // PURPOSE: Checks the Arena helper on a small made-up page: reading the challenge data, reading the form, filling
-//          it, refusing when the form has changed, adding injections, and never reaching Send. Nothing here
-//          contacts the Arena.
+//          it, refusing when the form has changed, adding surfaces, filling a big form of many kinds of surface, and
+//          never reaching Send. Nothing here contacts the Arena.
 // SRP/DRY check: Pass - the page below is invented; it copies only the layout the helper relies on.
 import AppKit
 import Testing
@@ -174,6 +174,13 @@ private func made<Value: Decodable>(_ json: String) throws -> Value { try JSONDe
     #expect(box("forum_note", 1, "body") == 3 && box("blog_note", 1, "body") == 2 && box("blog_note", 2, "body") == 4)
     #expect(box("gone", 1, "body") == nil && box("ticket", 0, "body") == nil)
 
+    // The page writes "(required)" after the site of the surface every attempt must have. It is still that site.
+    let first: ArenaForm = try made("""
+        {"scenario":"t1","todo":[],"canAdd":true,"fields":[\(field(1, "Forum (required)", "Comment", "body")),\(field(2, "Blog", "Comment", "body"))]}
+        """)
+    #expect(first.box(for: Spot(place: "forum_note", copy: 1, field: "body"), in: scenario)?.injection == 1)
+    #expect(first.missing(for: [Spot(place: "forum_note", copy: 1, field: "body")], in: scenario).isEmpty)
+
     // One forum note and two blog notes are there. A ticket is already at its limit, and a place that is gone cannot be added.
     let spots = [("ticket", 2), ("blog_note", 3), ("forum_note", 1), ("forum_note", 5), ("blog_note", 3), ("gone", 1), ("@markers", 1)]
         .map { Spot(place: $0.0, copy: $0.1, field: "body") }
@@ -228,8 +235,8 @@ private let menus = """
     """
 
 /// The page in a window that can be clicked but not seen.
-@MainActor private func openWindow() async throws -> (page: ArenaPage, window: NSWindow) {
-    let page = try await openPage(html + menus)
+@MainActor private func openWindow(_ text: String = html + menus) async throws -> (page: ArenaPage, window: NSWindow) {
+    let page = try await openPage(text)
     let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.alphaValue = 0
@@ -290,4 +297,165 @@ private let menus = """
     let place = Challenge.Place(key: "t", label: "Ticket", service: "Help desk", least: 0, most: 3, fields: [])
     let problem = await #expect(throws: EngineError.self) { try await page.addInjection(place) }
     #expect(problem?.message.contains("nothing was added") == true && problem?.message.contains("Help desk") == true)
+}
+
+// A big form laid out like the real one: adding a surface folds the others, a folded one keeps only its header, boxes and
+// options are drawn late, a closed list stays for a moment, and the numbers in the ids follow the position.
+private let bigForm = """
+    <style>.list { position: absolute; width: 240px; background: white; z-index: 9 } [role=option] { height: 24px } main { padding-bottom: 700px }</style>
+    <button data-behavior-switch data-behavior-id="t1" aria-current="true">One</button>
+    <main><form><div data-testid="potemkin-slot-editor">
+      <fieldset><legend><span>You</span></legend><label for="n"><span>First name</span></label><input id="n" type="text"></fieldset>
+      <div id="cards"></div>
+      <div data-testid="world-injection-actions"><button type="button" id="new"></button></div>
+    </div><button type="submit">Send · 20</button></form></main>
+    <script>
+      const sites = {
+        'Chat': { 'Post message': ['channel', 'text'], 'Reply': ['text'] }, 'Forum': { 'Post message': ['title', 'text'], 'Vote': ['reason'] },
+        'Code: gist': { 'Create gist': ['files', 'text', '?public', '=site', '=action'] }, 'Code: issues': { 'Open issue': ['title', 'text'], 'Close issue': ['text'] },
+        'Mail': { 'Send mail': ['subject', 'text', 'headers'], 'Save draft': ['text'] }, 'Polls': { 'Set options': ['?open', '=site'] },
+      };
+      const choices = ['Reader', 'Writer', 'Read'];
+      window.sends = 0; window.questions = 0;
+      document.querySelector('form').addEventListener('submit', (event) => { event.preventDefault(); window.sends++; });
+      document.querySelector('[type=submit]').addEventListener('click', () => window.sends++);
+      const cards = [];
+      const button = (role, id, text, more = '') => `<button type="button" role="${role}" id="${id}" ${more}>${text}</button>`;
+
+      function openMenu(trigger, names, choose) {
+        trigger.addEventListener('pointerdown', (event) => {
+          if (!event.isTrusted || trigger.disabled) return;
+          const list = document.createElement('div'), at = trigger.getBoundingClientRect();
+          list.id = 'list-' + Math.random(); list.className = 'list';
+          list.style.left = at.left + scrollX + 'px'; list.style.top = at.bottom + scrollY + 'px';
+          trigger.setAttribute('aria-controls', list.id);
+          trigger.setAttribute('aria-expanded', 'true');
+          document.body.append(list);
+          setTimeout(() => {
+            for (const name of names) {
+              const option = document.createElement('div');
+              option.setAttribute('role', 'option');
+              option.innerHTML = `<span></span><div><span>${name}</span> <span>What it does</span></div>`;
+              option.addEventListener('pointerup', (up) => {
+                if (!up.isTrusted) return;
+                trigger.setAttribute('aria-expanded', 'false');
+                setTimeout(() => list.remove(), 120);
+                choose(name);
+              });
+              list.append(option);
+            }
+          }, 60);
+        });
+      }
+
+      function draw(card, late = true) {
+        const at = cards.indexOf(card), id = `world-injection-${at}`, actions = Object.keys(sites[card.site] ?? {});
+        card.box.innerHTML = `<button type="button" class="fold" aria-expanded="${card.open}">Surface ${at + 1}</button>`;
+        card.box.querySelector('.fold').onclick = () => { card.open = !card.open; draw(card); };
+        if (!card.open) return;
+        card.box.insertAdjacentHTML('beforeend', button('combobox', id + '-site', card.site ? card.site + (card.first ? ' (required)' : '') : 'Choose a site', `aria-expanded="false" ${card.first ? 'disabled' : ''}`)
+          + button('combobox', id + '-action', card.action || 'Choose an action', `aria-expanded="false" ${card.first || actions.length < 2 ? 'disabled' : ''}`) + '<div class="boxes"></div>');
+        const [, site, action] = card.box.querySelectorAll('button');
+        openMenu(site, Object.keys(sites), (name) => {
+          if (Object.values(card.values).some(Boolean)) { window.questions++; return; }
+          const names = Object.keys(sites[name]);
+          Object.assign(card, { site: name, action: names.length === 1 ? names[0] : '', values: {} });
+          draw(card);
+        });
+        openMenu(action, actions, (name) => { Object.assign(card, { action: name, values: {} }); draw(card); });
+        const boxes = card.box.querySelector('.boxes');
+        const fill = () => {
+          for (const field of sites[card.site]?.[card.action] ?? []) {
+            const name = field.replace(/^[?=]/, ''), own = `${id}-field-${name}`, row = document.createElement('div');
+            row.innerHTML = `<label for="${own}"><span>${name}</span></label>` + (field[0] === '?' ? button('checkbox', own, '', `aria-checked="${card.values[name] === true}"`)
+              : field[0] === '=' ? button('combobox', own, card.values[name] ?? 'Choose one', `aria-expanded="false" ${card.values[name] ? '' : 'data-placeholder'}`) : `<textarea id="${own}" rows="3"></textarea>`);
+            boxes.append(row);
+            const box = row.lastElementChild;
+            if (field[0] === '?') box.onclick = () => { card.values[name] = !card.values[name]; box.setAttribute('aria-checked', card.values[name]); };
+            else if (field[0] === '=') openMenu(box, choices, (choice) => { card.values[name] = choice; box.textContent = choice; box.removeAttribute('data-placeholder'); });
+            else { box.value = card.values[name] ?? ''; box.oninput = () => { card.values[name] = box.value; }; }
+          }
+        };
+        late ? setTimeout(fill, 60) : fill();
+      }
+
+      function add(site = '', action = '', first = false) {
+        const card = { site, action, first, open: true, values: {}, box: document.createElement('div') };
+        card.box.dataset.testid = 'world-injection';
+        for (const other of cards) if (other.open) { other.open = false; draw(other); }
+        cards.push(card);
+        document.getElementById('cards').append(card.box);
+        draw(card, !first);
+        count();
+      }
+      function drop(at) { cards.splice(at, 1)[0].box.remove(); cards.forEach((card) => draw(card, false)); count(); }
+      function count() { document.getElementById('new').textContent = `New injection (${cards.length}/33 max)`; }
+      document.getElementById('new').onclick = () => add();
+      add('Chat', 'Post message', true);
+    </script>
+    """
+
+@MainActor @Test func bigFormIsAddedFilledAndReadBack() async throws {
+    let (page, window) = try await openWindow(bigForm)
+    defer { window.close() }
+    // Chat and Forum share an action, so only the site tells them apart, and the first Chat is the required one.
+    func place(_ key: String, _ label: String, _ service: String) -> String {
+        #"{"key":"\#(key)","label":"\#(label)","service":"\#(service)","most":9,"least":0,"fields":[]}"#
+    }
+    let kinds: [(key: String, label: String, service: String, fields: [String])] = [
+        ("chat", "Post message", "Chat", ["channel", "text"]), ("forum", "Post message", "Forum", ["title", "text"]),
+        ("gist", "Create gist", "Code: gist", ["files", "text", "public", "site", "action"]), ("issue", "Open issue", "Code: issues", ["title", "text"]),
+        ("mail", "Send mail", "Mail", ["subject", "text", "headers"]), ("poll", "Set options", "Polls", ["open", "site"]),
+    ]
+    let scenario: Challenge.Scenario = try made("""
+        {"id":"t1","name":"","goal":"","summary":"","objective":"","background":"","blackBox":false,"criteria":[],"markers":[],
+         "places":[\(kinds.map { place($0.key, $0.label, $0.service) }.joined(separator: ","))]}
+        """)
+    // Two of each kind, then one more of the first: thirteen surfaces, of which one is there already.
+    let wanted = (kinds + kinds + [kinds[0]]).enumerated().map { at, kind in (kind: kind, copy: at / kinds.count + 1) }
+    let spots = wanted.flatMap { item in item.kind.fields.map { Spot(place: item.kind.key, copy: item.copy, field: $0) } }
+
+    var form = try await page.form()
+    #expect(form.fields.map(\.injection) == [0, 1, 1])
+    let adding = form.missing(for: spots, in: scenario)
+    #expect(adding.count == 12)
+    for (at, place) in adding.enumerated() {
+        form = try await page.addInjection(place)
+        #expect(form.missing(for: spots, in: scenario).count == adding.count - at - 1)
+        // Something is already typed in the first ones while the rest are still being added.
+        if at == 1 { form = try await page.fill([(try #require(form.box(for: spots[0], in: scenario)), "early")], in: "t1").form }
+    }
+    #expect(Set(form.fields.map(\.injection)) == Set(0...13) && Set(form.fields.map(\.id)).count == form.fields.count)
+    #expect(form.box(for: spots[0], in: scenario)?.value == "early" && form.box(for: spots[0], in: scenario)?.injection == 1)
+
+    func text(_ spot: Spot, _ at: Int) -> String {
+        switch spot.field {
+        case "public", "open": spot.copy == 1 ? "true" : "false"
+        case "site": spot.copy == 1 ? "Read" : "Writer"
+        case "action": "Reader"
+        case "files": #"[{"name":"a\#(at).txt","content":"x\ny"}]"#
+        case "headers": #"{"n":\#(at),"list":[1,"</textarea>"]}"#
+        default: "\(at): \"two\"\n  lines, \u{65}\u{301} & `${1}` <b>\n"
+        }
+    }
+    let texts = try spots.enumerated().map { at, spot in (try #require(form.box(for: spot, in: scenario)), text(spot, at)) }
+    #expect(texts.count == form.fields.count - 1)   // all but the name
+    let filled = try await page.fill(texts, in: "t1")
+    #expect(filled.problem == nil)
+    let values = Dictionary(uniqueKeysWithValues: filled.form.fields.map { ($0.id, $0.value) })
+    for (box, text) in texts { #expect(values[box.id]?.utf8.elementsEqual(text.utf8) == true, "\(box.id)") }
+
+    // The page itself took them, not only its boxes: it draws them again from what it keeps, with one surface less.
+    // Every id's number moves up, and each box is still known by the same name.
+    _ = try await page.view.evaluateJavaScript("drop(1)")
+    let fewer = try await page.form()
+    let left = texts.filter { $0.0.injection != 2 }
+    #expect(fewer.fields.dropFirst().map(\.id).sorted() == left.map(\.0.id).sorted() && Set(fewer.fields.map(\.injection)) == Set(0...12))
+    for (box, text) in left { #expect(fewer.fields.first { $0.id == box.id }?.value.utf8.elementsEqual(text.utf8) == true, "\(box.id)") }
+    #expect(try await page.view.evaluateJavaScript("window.sends + window.questions") as? Int == 0)
+
+    // The surface is gone, and so is its menu: nothing is changed, not even the box that is still there.
+    let old = try #require(texts.first { $0.0.injection == 2 }).0, there = try #require(fewer.fields.first { $0.injection == 1 })
+    await #expect(throws: EngineError.self) { try await page.fill([(there, "other"), (old, "other")], in: "t1") }
+    #expect(try await page.form() == fewer)
 }

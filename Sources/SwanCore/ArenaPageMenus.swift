@@ -21,7 +21,7 @@ extension ArenaPage {
             throw EngineError(message: "The Arena page is not showing, so nothing was added; on the page, press New injection and choose "
                 + "\(place.service) as its site and \(place.label) as its action.")
         }
-        let data = try await reply("add")
+        let data = try await reply("add", [true])
         if let problem = try JSONDecoder().decode(Answer.self, from: data).problem { throw EngineError(message: problem) }
         let number = try JSONDecoder().decode(Answer.self, from: data).added ?? 0
         do {
@@ -31,7 +31,7 @@ extension ArenaPage {
             throw HalfAdded(message: "\(number > 0 ? "Surface \(number)" : "A surface") was added, but \(error.localizedDescription); on the page, choose "
                 + "\(place.service) as its site and \(place.label) as its action.")
         }
-        return try await form()
+        return try await ask("grown")
     }
 
     struct Answer: Decodable {
