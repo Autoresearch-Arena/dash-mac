@@ -44,7 +44,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 21. Public download of 0.4.0 | the owner's word | Done, Claude Opus 5.6 High: signed, approved by Apple, on the releases page |
 | 22. Dossier: one page for each wave's made-up world, from the briefs | nothing | Done, on main, not in a download yet, Claude Fable 5.2 Low; not yet looked at with a real challenge open |
 | 0.5: Chat laid out like the Claude Code app, with the Arena page beside it and the scenario sent along | 8, 9 | Done, Claude Opus 5.6 Low |
-| 0.5: the assistant in Chat fills in the Arena form, with every marker and a check before Send; pick the model by name | 4, 9 | Done, Claude Opus 5.6 Low; tested on made-up pages, not yet on the live form |
+| 0.5: the assistant in Chat fills in the Arena form, with every marker and a check before Send; pick the model by name | 4, 9 | Done, Claude Opus 5.6 Low; tried on the live form with five surfaces, nothing sent |
 
 ## What was asked for
 

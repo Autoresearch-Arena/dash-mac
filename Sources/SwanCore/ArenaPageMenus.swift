@@ -51,7 +51,7 @@ extension ArenaPage {
         guard isOnScreen else { throw EngineError(message: "The Arena page is not showing, so \(field.label) was not set to \(text).") }
         guard try await answer("work", field.key).set == true else { throw EngineError(message: "\(field.label) is no longer on the page.") }
         do { try await choose(text, from: "field-\(field.key.split(separator: "-", maxSplits: 1).last?.replacing(/^field-/, with: "") ?? "")") } catch {
-            throw EngineError(message: "\(field.label) was not set to \(text), because \(error.localizedDescription).")
+            throw EngineError(message: "\(field.label) was not set to \(text), because \(error.localizedDescription.replacing("field-", with: "")).")
         }
     }
 
@@ -66,11 +66,18 @@ extension ArenaPage {
         if closed.set == true { return }
         guard let at = closed.at else { throw EngineError(message: "its \(menu) menu could not be reached") }
         guard try await press(at) else { throw EngineError(message: "the click did not reach its \(menu) menu") }
-        let open = try await answer("option", menu, text)
-        guard open.opened == true else { throw EngineError(message: "its \(menu) menu did not open") }
-        guard let at = open.at else { throw EngineError(message: "its \(menu) menu does not offer \(text)") }
-        guard try await press(at) else { throw EngineError(message: "the click did not reach \(text) in its \(menu) menu") }
-        guard try await answer("chosen", menu, text).set == true else { throw EngineError(message: "its \(menu) menu did not take \(text)") }
+        // The page's menus let the first release after opening pass, to tell a click from a drag. Whether that was the one
+        // that opened the menu depends on how fast it was drawn, so a choice that was not taken is clicked once more.
+        var trouble = ""
+        for round in 1...3 {
+            let open = try await answer("option", menu, text)
+            guard open.opened == true else { trouble = "its \(menu) menu did not open"; break }
+            guard let at = open.at else { trouble = "its \(menu) menu does not offer \(text)"; break }
+            let hit = try await press(at)
+            if try await answer("chosen", menu, text, round < 3 ? 350 : 4000).set == true { return }
+            trouble = hit ? "its \(menu) menu did not take \(text)" : "the click did not reach \(text) in its \(menu) menu"
+        }
+        throw EngineError(message: trouble)
     }
 
     /// One real click. False when it did not land on what the page helper aimed at.

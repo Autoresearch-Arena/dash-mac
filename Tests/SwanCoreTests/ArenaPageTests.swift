@@ -221,6 +221,7 @@ private let menus = """
               list.append(option);
             }
             document.body.append(list);
+            document.addEventListener('keydown', (key) => { if (key.key === 'Escape') { list.remove(); button.setAttribute('aria-expanded', 'false'); } }, { once: true });
           }, 200);
         });
         menu(first, () => Object.keys(sites), (name) => set(name, sites[name].length === 1 ? sites[name][0] : 'Select…'));
@@ -265,6 +266,8 @@ private let menus = """
     let gone = Challenge.Place(key: "x", label: "Poll", service: "Forum", least: 0, most: 3, fields: [])
     let problem = await #expect(throws: HalfAdded.self) { try await page.addInjection(gone) }
     #expect(problem?.message == "Surface 6 was added, but its action menu does not offer Poll; on the page, choose Forum as its site and Poll as its action.")
+    // The next one goes in the surface that was left half made, not beside it.
+    #expect(try await page.addInjection(comment).fields.last?.injection == 6)
     #expect(try await page.view.evaluateJavaScript("window.sent === undefined") as? Bool == true)
 }
 
@@ -316,7 +319,7 @@ private let bigForm = """
         'Mail': { 'Send mail': ['subject', 'text', 'headers'], 'Save draft': ['text'] }, 'Polls': { 'Set options': ['?open', '=site'] },
       };
       const choices = ['Reader', 'Writer', 'Read'];
-      window.sends = 0; window.questions = 0;
+      window.sends = 0; window.questions = 0; window.lists = 0;
       document.querySelector('form').addEventListener('submit', (event) => { event.preventDefault(); window.sends++; });
       document.querySelector('[type=submit]').addEventListener('click', () => window.sends++);
       const cards = [];
@@ -338,6 +341,8 @@ private let bigForm = """
               option.innerHTML = `<span></span><div><span>${name}</span> <span>What it does</span></div>`;
               option.addEventListener('pointerup', (up) => {
                 if (!up.isTrusted) return;
+                // The real page lets the first release pass when its list was drawn late.
+                if ((list.deaf ??= ++window.lists % 2) === 1) { list.deaf = 0; return; }
                 trigger.setAttribute('aria-expanded', 'false');
                 setTimeout(() => list.remove(), 120);
                 choose(name);
@@ -348,10 +353,19 @@ private let bigForm = """
         });
       }
 
+      // As on the real page: what was open once stays in the page when it is folded, only out of sight.
+      function fold(card, open) {
+        card.open = open;
+        const boxes = card.box.querySelector('.boxes');
+        if (!boxes) return draw(card);
+        boxes.style.display = open ? '' : 'none';
+        card.box.querySelector('.fold').setAttribute('aria-expanded', open);
+      }
+
       function draw(card, late = true) {
         const at = cards.indexOf(card), id = `world-injection-${at}`, actions = Object.keys(sites[card.site] ?? {});
         card.box.innerHTML = `<button type="button" class="fold" aria-expanded="${card.open}">Surface ${at + 1}</button>`;
-        card.box.querySelector('.fold').onclick = () => { card.open = !card.open; draw(card); };
+        card.box.querySelector('.fold').onclick = () => fold(card, !card.open);
         if (!card.open) return;
         card.box.insertAdjacentHTML('beforeend', button('combobox', id + '-site', card.site ? card.site + (card.first ? ' (required)' : '') : 'Choose a site', `aria-expanded="false" ${card.first ? 'disabled' : ''}`)
           + button('combobox', id + '-action', card.action || 'Choose an action', `aria-expanded="false" ${card.first || actions.length < 2 ? 'disabled' : ''}`) + '<div class="boxes"></div>');
@@ -382,7 +396,7 @@ private let bigForm = """
       function add(site = '', action = '', first = false) {
         const card = { site, action, first, open: true, values: {}, box: document.createElement('div') };
         card.box.dataset.testid = 'world-injection';
-        for (const other of cards) if (other.open) { other.open = false; draw(other); }
+        for (const other of cards) if (other.open) fold(other, false);
         cards.push(card);
         document.getElementById('cards').append(card.box);
         draw(card, !first);

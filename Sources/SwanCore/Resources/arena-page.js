@@ -263,6 +263,20 @@
   /** The injection that was added last. The only one whose menus are ever clicked. */
   let added = null;
 
+  /** A surface without its site or action. The page marks a menu that has nothing chosen. */
+  const isHalf = (injection) => ['site', 'action'].map((which) => menuOf(injection, which)).some((menu) => menu && !menu.disabled
+    && (menu.hasAttribute('data-placeholder') || /^Select/.test(squash(menu.textContent)))) && !boxesIn(injection).length;
+
+  /** Closes a menu that an earlier try left open, the way the Escape key does. An open one covers what is below it. */
+  const shut = async () => {
+    const open = () => injections().flatMap((injection) => [...injection.querySelectorAll('[role=combobox][aria-expanded=true]')])[0];
+    const menu = open();
+    if (!menu) return;
+    const list = document.getElementById(menu.getAttribute('aria-controls'));
+    (list ?? menu).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    await until(() => !open(), 1000);
+  };
+
   /** Where to click, once the target stands still and nothing covers it. The guard is armed from here on. */
   const aim = async (target) => {
     const show = () => target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -353,6 +367,13 @@
     /** Says which surface the next menu belongs to, by the key of one of its boxes. */
     async work(key) {
       added = injections().find((injection) => `i${numberOf(injection)}` === key.split('-')[0]) ?? null;
+      // A folded surface can still have its boxes in the page, out of sight. Text goes into them all the same, but a menu
+      // has to be seen to be clicked.
+      const fold = added && foldButton(added);
+      if (fold) {
+        fold.click();
+        await until(() => boxesIn(added).some((box) => box.getBoundingClientRect().height > 0), 2000);
+      }
       return { set: !!added };
     },
     /** All or nothing: if any box is not the one that was read, or was typed in since, no box is changed. */
@@ -396,7 +417,9 @@
       const button = addButton();
       if (!button) return { problem: 'The page does not offer another surface here.' };
       const before = injections();
-      added = null;
+      // One whose menus were never finished is used first, or every failed try would leave an empty one behind.
+      added = only ? before.find(isHalf) ?? null : null;
+      if (added) return { added: before.indexOf(added) + 1 };
       button.click();
       added = await until(() => injections().find((injection) => !before.includes(injection)));
       if (!added) return { problem: 'The page did not add a surface. Try again, or add it there.' };
@@ -413,6 +436,7 @@
         return found && (!found.disabled || squash(found.textContent) === squash(text)) && form()?.contains(found) ? found : null;
       });
       if (squash(menu?.textContent) === squash(text)) return { set: true };
+      await shut();
       return { at: menu && await aim(menu) };
     },
     /** Aims at the option with exactly this text in the menu that was just opened. */
@@ -431,8 +455,8 @@
       return { opened: true, at: option && await aim(option) };
     },
     /** Whether the menu took the choice. */
-    async chosen(which, text) {
-      return { set: !!await until(() => squash(menuOf(added, which)?.textContent) === squash(text)) };
+    async chosen(which, text, limit) {
+      return { set: !!await until(() => squash(menuOf(added, which)?.textContent) === squash(text), limit) };
     },
     /** The form, once the injection whose menus were just set has its boxes. */
     async grown() {

@@ -24,7 +24,7 @@ SRP/DRY check: Pass - the only file of its kind here.
   - Your attempts open beside the chat, in plain words, with what was sent, the reply and the judge's notes.
 - Fixed: adding a surface did not work on the live page. Its menu writes a second line under each action, and a site with only one action has a menu that cannot be opened. Tick boxes, menus and number boxes in a surface were not read at all.
 - Changed: what the page calls an injection is called a surface here.
-- Checked on made-up pages only: a form with thirteen surfaces filled and read back exactly, and nothing sent. Not yet tried on the live page or with a real assistant.
+- Checked on the live form with a local model and placeholder text: eleven boxes on five surfaces, with a list, a number, a tick box and a menu, in under 20 seconds, and nothing sent. The form stayed as it was when the model under test was switched. On a made-up page, thirteen surfaces were filled and read back exactly. Not yet tried: a full 33 surfaces on the live form, and the subscription assistants.
 - What: 💬 Chat now looks and works like the Claude Code app. The conversation is on the left with one message box, the live Arena page is on the right, and your chats are in the sidebar. The strip under the message box shows the scenario, what the assistant sees, and who answers.
 - Why: working on a scenario with an assistant meant going back and forth between Chat and the Arena, and copying the brief and the texts by hand.
 - How it helps:
