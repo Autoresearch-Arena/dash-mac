@@ -86,6 +86,10 @@ private struct ChatColumn: View {
             .frame(maxWidth: Transcript.widest)
             .padding(.horizontal, 14).padding(.bottom, 8)
         }
+        .dropDestination(for: DroppedPicture.self) { dropped, _ in
+            model.attach { dropped.map(\.picture) }
+            return !dropped.isEmpty
+        }
     }
 
     /// What the last line says while an answer is on its way.

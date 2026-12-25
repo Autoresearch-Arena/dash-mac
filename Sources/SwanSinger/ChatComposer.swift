@@ -40,7 +40,10 @@ struct Composer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if model.holdsPast || desk.past.problem != nil { PastStrip(screen: .chat) }
-            MessageBox(text: $model.draft, prompt: desk.chatScenario.map { "Work on \($0.name)" } ?? "Ask anything", send: desk.ask)
+            if !model.pictures.isEmpty { WaitingPictures(model: model) }
+            MessageBox(text: $model.draft, prompt: desk.chatScenario.map { "Work on \($0.name)" } ?? "Ask anything", send: desk.ask) { board in
+                model.attach { try PictureBoard.read(board) }
+            }
             HStack(spacing: 10) {
                 Button("Bring In a Past Submission", systemImage: "plus") { showsPast = true }
                     .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 15)).help("Bring in something you sent before (Shift-Command-O)")
@@ -50,6 +53,7 @@ struct Composer: View {
                         desk.past.asked = nil
                         showsPast = true
                     }
+                AttachButton(model: model)
                 Spacer(minLength: 0)
                 if model.busy != nil {
                     // One chat is answered at a time, so this also stops one you are not looking at.
@@ -85,6 +89,7 @@ private struct MessageBox: View {
     @Binding var text: String
     let prompt: String
     let send: () -> Void
+    let onPictures: (NSPasteboard) -> Void
 
     var body: some View {
         // The same words, unseen, give the box its height. The beginning is enough: that much already fills it.
@@ -96,7 +101,7 @@ private struct MessageBox: View {
             .overlay(alignment: .topLeading) {
                 if text.isEmpty { Text(prompt).font(.system(size: 14)).foregroundStyle(Palette.quiet).lineLimit(1).padding(.leading, 13).padding(.top, 10).accessibilityHidden(true) }
             }
-            .overlay { ExactTextView(text: $text, font: .systemFont(ofSize: 14), onReturn: send).padding(.horizontal, 2).padding(.top, 2) }
+            .overlay { ExactTextView(text: $text, font: .systemFont(ofSize: 14), onReturn: send, onPictures: onPictures).padding(.horizontal, 2).padding(.top, 2) }
     }
 }
 

@@ -21,6 +21,10 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low, Claude Opus 5.6 High)
 
+- What: Chat takes pictures. Press the paperclip, paste, or drop them on the chat, up to eight with a message. They show small under your message, and a click opens one.
+- Why: many models can look at a screenshot or a web page now, and Chat could only send words.
+- How: `ChatPicture.swift` reads them and keeps them in a folder beside the saved chats. Your own servers get them in the usual OpenAI-style form, OpenCode as attached files. Models under Your Subscriptions still get text only, and the app says so before it sends anything. (Claude Opus 5.6 Low, 25-December-2026)
+
 - What: Chat can use a subscription you already pay for. If the Codex, Claude Code or Gemini command-line tool is installed and signed in on your Mac, it appears in the model list under Your Subscriptions.
 - Why: not everyone wants to chat with a model on their own machine, and OpenCode should not be the only way to a paid one.
 - How: the app asks the maker's own tool and never sees the sign-in. Each question is one run in an empty folder, told to look only: Claude gets no tools, Codex runs read-only, Gemini runs in plan mode. The answer comes whole, not word by word, and the whole chat is sent each time. Tested only with stand-in programs, never a real account.

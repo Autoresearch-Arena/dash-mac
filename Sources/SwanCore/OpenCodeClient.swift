@@ -69,9 +69,17 @@ public struct OpenCodeClient: Sendable {
         try await post("/api/session/\(session)/agent", ["agent": agent])
     }
 
-    public func prompt(_ text: String, in session: String) async throws -> String {
+    public func prompt(_ text: String, pictures: [ChatPicture] = [], in session: String) async throws -> String {
         struct Queued: Decodable { let id: String }
-        let reply: Envelope<Queued> = try await send("POST", "/api/session/\(session)/prompt", ["text": text])
+        var body: [String: Any] = ["text": text]
+        if !pictures.isEmpty {
+            // As data and not as a file address, so OpenCode never has to ask to read the app's own folder.
+            body["files"] = try pictures.map { picture in
+                guard let address = picture.address() else { throw EngineError(message: "\(picture.name) is no longer on this Mac.") }
+                return ["uri": address, "name": picture.name]
+            }
+        }
+        let reply: Envelope<Queued> = try await send("POST", "/api/session/\(session)/prompt", body)
         return reply.data.id
     }
 

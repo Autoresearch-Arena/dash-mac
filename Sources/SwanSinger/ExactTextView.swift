@@ -32,13 +32,16 @@ struct ExactTextView: NSViewRepresentable {
     var onPick: (([NSRange]) -> Void)?
     /// Return calls this instead of being typed. Shift-Return and Option-Return still begin a new line.
     var onReturn: (() -> Void)?
+    /// Called when pictures are pasted or dropped here. Nil where only text belongs.
+    var onPictures: ((NSPasteboard) -> Void)?
     /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
     /// those. A different length tells it to look.
     private let length: Int
 
     init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false,
-         rightToLeft: Bool = false, tallest: CGFloat? = nil, opensAt: Int? = nil, tints: [Tint] = [], onPick: (([NSRange]) -> Void)? = nil, onReturn: (() -> Void)? = nil) {
-        self.onReturn = onReturn
+         rightToLeft: Bool = false, tallest: CGFloat? = nil, opensAt: Int? = nil, tints: [Tint] = [], onPick: (([NSRange]) -> Void)? = nil, onReturn: (() -> Void)? = nil,
+         onPictures: ((NSPasteboard) -> Void)? = nil) {
+        (self.onReturn, self.onPictures) = (onReturn, onPictures)
         (self.singleLine, self.rightToLeft, self.tallest, self.opensAt) = (singleLine, rightToLeft, tallest, opensAt)
         (self.tints, self.onPick) = (tints, onPick)
         (_text, self.editable, self.font, length) = (text, editable, font, text.wrappedValue.utf8.count)
@@ -49,7 +52,11 @@ struct ExactTextView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         // The older text engine, on purpose: with the newer one, Undo and Redo change the box without telling
         // its delegate, so the app would keep working on text that is no longer on screen.
-        let view = onPick == nil ? NSTextView(usingTextLayoutManager: false) : PickingTextView(usingTextLayoutManager: false)
+        let view = onPictures != nil ? PictureTextView(usingTextLayoutManager: false)
+            : onPick == nil ? NSTextView(usingTextLayoutManager: false) : PickingTextView(usingTextLayoutManager: false)
+        if let view = view as? PictureTextView {
+            view.onPictures = { [weak coordinator = context.coordinator] in coordinator?.parent.onPictures?($0) }
+        }
         if let view = view as? PickingTextView {
             view.onClick = { [weak coordinator = context.coordinator] in coordinator?.pick($0) }
             // What you select here is what is lit, so it has that colour, also after a click elsewhere on the screen.
@@ -260,6 +267,31 @@ struct ExactTextView: NSViewRepresentable {
                     0x2596: [bottomLeft], 0x2597: [bottomRight], 0x2598: [topLeft], 0x2599: [left, bottomRight], 0x259A: [topLeft, bottomRight],
                     0x259B: [top, bottomLeft], 0x259C: [top, bottomRight], 0x259D: [topRight], 0x259E: [topRight, bottomLeft], 0x259F: [bottom, topRight]]
         }()
+    }
+
+    /// Hands pictures over instead of ignoring them or typing their file names. Text is pasted and dropped as in any box.
+    private final class PictureTextView: NSTextView {
+        var onPictures: ((NSPasteboard) -> Void)?
+
+        override func paste(_ sender: Any?) {
+            if PictureBoard.has(.general) { onPictures?(.general) } else { super.paste(sender) }
+        }
+        /// Otherwise Paste is grey while only a picture is on the clipboard.
+        override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+            item.action == #selector(paste(_:)) && PictureBoard.has(.general) || super.validateUserInterfaceItem(item)
+        }
+        override var acceptableDragTypes: [NSPasteboard.PasteboardType] { super.acceptableDragTypes + [.fileURL, .png, .tiff] }
+        override func draggingEntered(_ drag: any NSDraggingInfo) -> NSDragOperation {
+            PictureBoard.has(drag.draggingPasteboard) ? .copy : super.draggingEntered(drag)
+        }
+        override func draggingUpdated(_ drag: any NSDraggingInfo) -> NSDragOperation {
+            PictureBoard.has(drag.draggingPasteboard) ? .copy : super.draggingUpdated(drag)
+        }
+        override func performDragOperation(_ drag: any NSDraggingInfo) -> Bool {
+            guard PictureBoard.has(drag.draggingPasteboard) else { return super.performDragOperation(drag) }
+            onPictures?(drag.draggingPasteboard)
+            return true
+        }
     }
 
     /// Tells a click from the insertion point moving for any other reason.

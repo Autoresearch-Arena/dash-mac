@@ -3,7 +3,7 @@
 // PURPOSE: The shapes shared by the chat connections (local servers, OpenCode and subscription tools) and the
 //          small HTTP helper they use.
 // CHANGELOG: 24-December-2026, Claude Fable 5.2 Low - the route through a subscription's own command-line tool.
-//            25-December-2026, Claude Opus 5.6 Low - what of the Arena went along with a question.
+//            25-December-2026, Claude Opus 5.6 Low - what of the Arena, and which pictures, went along with a question.
 // SRP/DRY check: Pass - no connection-specific code here.
 import Foundation
 
@@ -73,7 +73,11 @@ public struct ChatMessage: Codable, Sendable, Hashable, Identifiable {
     /// What of the Arena went along with your question. Nil in answers and in chats from before.
     public var seen: [ChatAttachment]?
     /// The message as an assistant gets it: what went along first, then your words.
-    public var sent: String { ((seen ?? []).map(\.text) + [text]).joined(separator: "\n\n") }
+    public var sent: String { ((seen ?? []).map(\.text) + [text].filter { !$0.isEmpty }).joined(separator: "\n\n") }
+    /// Pictures you sent with it. Nil in answers and in chats from before.
+    public var pictures: [ChatPicture]?
+    /// Nothing of its own to send: no words and no pictures.
+    var isBlank: Bool { text.isEmpty && (pictures ?? []).isEmpty }
 
     public init(id: String = UUID().uuidString, role: Role, text: String, reasoning: String = "",
                 tools: [String] = [], problem: String? = nil) {

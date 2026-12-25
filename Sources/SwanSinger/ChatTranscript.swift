@@ -22,7 +22,7 @@ struct Transcript: View {
             LazyVStack(alignment: .leading, spacing: 14) {
                 ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
                     if message.role == .user {
-                        QuestionRow(text: message.text, seen: message.seen ?? [])
+                        QuestionRow(text: message.text, seen: message.seen ?? [], pictures: message.pictures ?? [])
                     } else {
                         let isLast = index == messages.count - 1
                         AnswerRow(message: message, origin: brought.last { $0.from <= index }?.origin, asWritten: asWritten,
@@ -86,6 +86,7 @@ private struct Fold<Content: View>: View {
 private struct QuestionRow: View {
     let text: String
     let seen: [ChatAttachment]
+    let pictures: [ChatPicture]
     @State private var isWhole = false
     @State private var isOver = false
     @Environment(Desk.self) private var desk
@@ -94,12 +95,15 @@ private struct QuestionRow: View {
         // Long pasted texts are cut short, so the answers stay in view.
         let isLong = text.utf8.count > 900 || text.count { $0.isNewline } > 11
         VStack(alignment: .trailing, spacing: 5) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: text).font(.system(size: 14)).lineSpacing(2).textSelection(.enabled).lineLimit(isLong && !isWhole ? 10 : nil)
-                if isLong { Button(isWhole ? "Show Less" : "Show More") { isWhole.toggle() }.buttonStyle(.plain).font(.callout).foregroundStyle(Palette.quiet) }
+            if !pictures.isEmpty { SentPictures(pictures: pictures) }
+            if !text.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: text).font(.system(size: 14)).lineSpacing(2).textSelection(.enabled).lineLimit(isLong && !isWhole ? 10 : nil)
+                    if isLong { Button(isWhole ? "Show Less" : "Show More") { isWhole.toggle() }.buttonStyle(.plain).font(.callout).foregroundStyle(Palette.quiet) }
+                }
+                .padding(.horizontal, 13).padding(.vertical, 9)
+                .background(Palette.chip, in: .rect(cornerRadius: 11))
             }
-            .padding(.horizontal, 13).padding(.vertical, 9)
-            .background(Palette.chip, in: .rect(cornerRadius: 11))
             if !seen.isEmpty {
                 Fold(title: "Saw \(seen.map(\.name).formatted(.list(type: .and)))") {
                     ForEach(seen, id: \.kind) { part in
@@ -107,11 +111,13 @@ private struct QuestionRow: View {
                     }
                 }
             }
-            HStack(spacing: 10) {
-                Button("Copy", systemImage: "square.on.square") { Clipboard.copy(text) }.help("Copy")
-                Button("Use Again", systemImage: "arrow.uturn.down") { desk.chat.addToDraft(text) }.help("Put this in the message box again")
+            if !text.isEmpty {
+                HStack(spacing: 10) {
+                    Button("Copy", systemImage: "square.on.square") { Clipboard.copy(text) }.help("Copy")
+                    Button("Use Again", systemImage: "arrow.uturn.down") { desk.chat.addToDraft(text) }.help("Put this in the message box again")
+                }
+                .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Palette.quiet).opacity(isOver ? 1 : 0)
             }
-            .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Palette.quiet).opacity(isOver ? 1 : 0)
         }
         .padding(.leading, 50)
         .frame(maxWidth: .infinity, alignment: .trailing)

@@ -118,6 +118,7 @@ The four steps above are enough to start. This is the detail.
 9. Servers in OpenCode's settings file, `~/.config/opencode/opencode.jsonc`, are listed too, with the models that file names for them. A key there has to be typed in full; placeholders such as `{env:NAME}` are not filled in.
 10. OpenCode's own models appear when its background service is running. The agent starts on Plan, which is meant to look without changing files. Every permission it asks for is shown to you to allow once or refuse. It works in the folder you chose under Results, or in an empty folder of Swan Singer's own, and carries on if you quit in the middle of an answer.
 11. Your Subscriptions lists the Codex, Claude Code and Gemini command-line tools found on this Mac. Sign in to each one in Terminal first; the app never sees the sign-in. What you type goes to that company, as it would from the tool itself. Each question is one run in an empty folder with the tool told to look only (Claude has no tools, Codex is read-only and can still read files, Gemini is in plan mode), and the answer arrives all at once.
+12. Pictures: press the paperclip in Chat, paste, or drop them on the chat, up to eight with a message. The model has to be one that can see; most servers say so if it cannot. PNG and JPEG go as they are, hidden details such as a photo's location included, unless they are over 5 MB. Your Subscriptions gets text only. Sent pictures are kept in the app's own folder and go away when you delete the chat.
 
 ## Scripts
 

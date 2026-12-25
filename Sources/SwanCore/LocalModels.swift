@@ -373,18 +373,44 @@ public struct LocalModels: Sendable {
 
     /// The conversation as alternating turns. Some models refuse two messages in a row from the same side, which
     /// is what a stopped or failed reply leaves behind.
-    static func turns(_ messages: [ChatMessage]) -> [Ask.Message] {
-        messages.filter { !$0.text.isEmpty }.reduce(into: []) { turns, message in
+    static func turns(_ messages: [ChatMessage], pictures folder: URL = ChatPicture.folder) -> [Ask.Message] {
+        messages.filter { !$0.isBlank }.reduce(into: []) { turns, message in
+            var (words, addresses) = ([message.sent].filter { !$0.isEmpty }, [String]())
+            for picture in message.pictures ?? [] {
+                if let address = picture.address(in: folder) { addresses.append(address) } else { words.append(picture.standIn) }
+            }
             if let last = turns.last, last.role == message.role.rawValue {
-                turns[turns.count - 1] = .init(role: last.role, content: last.content + "\n\n" + message.sent)
+                turns[turns.count - 1] = .init(role: last.role, content: ([last.content].filter { !$0.isEmpty } + words).joined(separator: "\n\n"),
+                                               pictures: last.pictures + addresses)
             } else {
-                turns.append(.init(role: message.role.rawValue, content: message.sent))
+                turns.append(.init(role: message.role.rawValue, content: words.joined(separator: "\n\n"), pictures: addresses))
             }
         }
     }
 
     struct Ask: Encodable {
-        struct Message: Encodable, Equatable { let role: String; let content: String }
+        struct Message: Encodable, Equatable {
+            let role: String
+            let content: String
+            /// Each as a data address.
+            var pictures: [String] = []
+
+            private enum Key: CodingKey { case role, content }
+            private struct Part: Encodable {
+                struct Address: Encodable { let url: String }
+                let type: String
+                var text: String?
+                var image_url: Address?
+            }
+            /// Plain text stays plain text, because some servers take nothing else. Only pictures need the list of parts.
+            func encode(to encoder: Encoder) throws {
+                var box = encoder.container(keyedBy: Key.self)
+                try box.encode(role, forKey: .role)
+                guard !pictures.isEmpty else { return try box.encode(content, forKey: .content) }
+                try box.encode((content.isEmpty ? [] : [Part(type: "text", text: content)])
+                    + pictures.map { Part(type: "image_url", image_url: .init(url: $0)) }, forKey: .content)
+            }
+        }
         let model: String
         let messages: [Message]
         /// The one field LM Studio, llama.cpp, vLLM and Ollama all document. Left out of the request when nil.
