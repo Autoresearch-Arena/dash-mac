@@ -182,7 +182,7 @@
       return {
         box, key: injection ? `i${numberOf(injection)}-${box.id.replace(/^world-injection-\d+-/, '')}` : `${place}`, group: injection ? `Surface ${number}: ${kind}` : legend,
         label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder) || 'Message',
-        place: kind, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required,
+        place: kind, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required === true,
         limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: valueOf(box), kind: kindOf(box),
       };
     });
