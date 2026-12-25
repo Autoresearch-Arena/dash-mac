@@ -16,7 +16,7 @@ SRP/DRY check: Pass - the only file of its kind here.
   - Answers are shown formatted, with thinking and tools folded into one line. Text for a box is shown exactly as written. Show Answers as Written, under More, turns formatting off.
   - You can change the assistant in the middle of a chat, also to and from OpenCode. The new one gets the whole conversation.
 - Changed: Return sends, and Shift-Return begins a new line. A past attempt no longer lands in the message box by itself; the plus button brings one in.
-- Changed, wording only: the app, the guide and the notes for assistants now name the Arena's buttons as the page does. "Launch Batch" only stages an attempt. It goes in when you press Send, the button that always shows an energy cost. Some pages label it "Launch" or "Submit Break", so the guide says to go by the cost.
+- Changed, wording only: the app, the guide and the notes for assistants now name the Arena's buttons as the page does. "Launch Batch" only stages an attempt. It goes in when you press Send, the button that always shows an energy cost. Some pages label it "Launch", so the guide says to go by the cost.
 - Why: "never launch" made assistants wary of a button that sends nothing. The rule is the same: only you press Send.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low, Claude Opus 5.6 High)

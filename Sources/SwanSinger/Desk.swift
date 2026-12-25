@@ -149,8 +149,16 @@ final class Desk {
 
     /// Opening Chat goes on with the scenario you were on in the Arena.
     private func matchChat() {
+        adoptScenario()
         guard let now = chat.current, !now.messages.isEmpty, now.scenario != nil, let open = arena.tag, now.scenario != open else { return }
         goOn(with: open)
+    }
+
+    /// A chat begun in the Arena before chats knew their scenario has its name as a title.
+    private func adoptScenario() {
+        guard let now = chat.current, !now.messages.isEmpty, now.scenario == nil, let challenge = arena.challenge,
+              let found = challenge.scenarios.first(where: { $0.name == now.title || $0.code == now.title }) else { return }
+        chat.tie(to: ScenarioTag(challenge: challenge.slug, id: found.id, name: found.shortName))
     }
 
     private func goOn(with scenario: ScenarioTag) {
@@ -161,6 +169,8 @@ final class Desk {
     func work(on scenario: Challenge.Scenario) {
         arena.pick(scenario.id)
         chat.isFree = false
+        // A chat about nothing in particular becomes one about this scenario.
+        if let tag = arena.tag, let now = chat.current, !now.messages.isEmpty, now.scenario == nil { return chat.tie(to: tag) }
         if let tag = arena.tag, chat.current?.messages.isEmpty != true, chat.current?.scenario != tag { goOn(with: tag) }
     }
 
@@ -168,6 +178,7 @@ final class Desk {
     func open(chat id: UUID) {
         screen = .chat
         chat.selection = id
+        adoptScenario()
         if let tag = chat.current?.scenario, tag.challenge == arena.challenge?.slug { arena.pick(tag.id) }
     }
 

@@ -213,6 +213,12 @@ final class ChatModel {
 
     func conversation(_ id: UUID) -> Conversation? { conversations.first { $0.id == id } }
 
+    /// Says which scenario the open chat is about.
+    func tie(to scenario: ScenarioTag) {
+        edit { $0.scenario = scenario }
+        save()
+    }
+
     func delete(_ id: UUID) {
         if busy == id { stop() }
         conversations.removeAll { $0.id == id }
