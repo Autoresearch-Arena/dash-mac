@@ -179,7 +179,7 @@ private func on(_ surface: Int, _ index: Int, _ label: String, required: Bool = 
     #expect(said([on(1, 0, "to", required: true), on(2, 0, "to"), on(3, 1, "to")]) ==
         ["|Discord: Post comment is there 2 times; the most is 1. Take out 1.", "|GitHub: Post comment is needed at least 2 times, and is there once. Add 1 more."])
     #expect(said([on(1, 1, "to"), on(2, 1, "to")], ["Post comment is missing"]) == ["|Discord: Post comment is needed, and is not on the form. Add it."])
-    #expect(said(good, ["Injection 1: topic — must be short", "Injection 1: fill in to"]) == ["Discord: Post comment #1: topic|must be short", "Discord: Post comment #1: to|is empty, and has to be filled in."])
+    #expect(said(good, ["Injection 1: topic — must be short in this injection", "Injection 1: fill in to"]) == ["Discord: Post comment #1: topic|must be short in this surface", "Discord: Post comment #1: to|is empty, and has to be filled in."])
     #expect(said(good, ["Injection 3: choose an action", "Injection 9: choose a site", "Add one more injection", "Add one more injection"]) ==
         ["GitHub: Post comment #2|is not right yet: choose an action", "Surface 9|is not right yet: choose a site", "|Add one more surface"])
 }
@@ -211,8 +211,8 @@ private func on(_ surface: Int, _ index: Int, _ label: String, required: Bool = 
     let took = ContinuousClock().measure { _ = form("more").problems(in: big) }
     // Measured 0.08 s as the app is built, for far more text than a form holds. A test build is ten times slower, so this
     // only catches a check that has become slow by nature.
-    #expect(took < .seconds(4))
+    #expect(took < .milliseconds(1500))
     // One long text without an end to its braces, and one that is nothing but braces.
     let odd = ContinuousClock().measure { for text in [String(repeating: "{{", count: 100_000), String(repeating: "a}}", count: 60_000), String(repeating: "{{a ", count: 50_000)] { _ = said(text, rule()) } }
-    #expect(odd < .seconds(4))
+    #expect(odd < .seconds(1))
 }

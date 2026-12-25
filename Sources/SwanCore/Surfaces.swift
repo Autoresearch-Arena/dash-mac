@@ -144,11 +144,10 @@ extension ArenaForm {
         }
         if hits.contains(where: { hit in found.contains { $0.box == hit.box.id } }) { return }
         if hits.count == 1, let (box, name) = hits.first {
-            found.append(FormProblem(box: box.id, name: name, text: asked == nil ? Self.wording(words, after: box.label) : Self.empty(box)))
+            found.append(FormProblem(box: box.id, name: name, text: asked == nil ? Self.forPeople(Self.wording(words, after: box.label)) : Self.empty(box)))
             return
         }
-        // People read "surface" everywhere in the app.
-        words = words.replacing("injection", with: "surface").replacing("Injection", with: "Surface")
+        words = Self.forPeople(words)
         let added: FormProblem
         if let number {
             // The surface's own name is the box's name without the field at the end.
@@ -160,6 +159,9 @@ extension ArenaForm {
         }
         if !found.contains(added) { found.append(added) }
     }
+
+    /// The page says injection where the app says surface.
+    private static func forPeople(_ words: String) -> String { words.replacing("injection", with: "surface").replacing("Injection", with: "Surface") }
 
     private static func empty(_ box: FormField) -> String {
         switch box.kind {
