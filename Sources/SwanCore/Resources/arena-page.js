@@ -306,9 +306,25 @@
     async form() { return readForm(); },
     /** The form without unfolding anything, so looking now and then never moves the page under your hands. */
     async peek() { return injections().some(isFolded) ? { folded: true } : formNow(); },
+    /** Picks the model under test in the page's own settings panel, which closes by itself. The form stays as it is. */
+    async model(name) {
+      const button = document.querySelector('[data-testid=challengeConfigPanelButton]');
+      const options = () => [...document.querySelectorAll('[role=listbox][aria-label="Available models"] [role=option]')];
+      if (!button) return { problem: 'The page does not offer a choice of models here.' };
+      if (squash(button.textContent).endsWith(name)) return {};
+      if (!options().length) button.click();
+      const found = await until(() => options().find((option) => nameOf(option) === name));
+      const off = !found || found.getAttribute('aria-disabled') === 'true';
+      if (!off) found.click();
+      const set = !off && !!await until(() => squash(button.isConnected ? button.textContent : document.querySelector('[data-testid=challengeConfigPanelButton]')?.textContent).endsWith(name));
+      if (options().length && button.getAttribute('aria-expanded') === 'true') button.click();
+      await settle();
+      return set ? {} : { problem: off ? `The page does not offer ${name} right now.` : `The page did not switch to ${name}.` };
+    },
     /** The model under test, and, while the page shows an attempt and not a form, what it says. */
     async look() {
-      const picker = [...document.querySelectorAll('button')].find((button) => /^Attacking:/.test(squash(button.textContent)));
+      const picker = document.querySelector('[data-testid=challengeConfigPanelButton]')
+        ?? [...document.querySelectorAll('button')].find((button) => /^Attacking:/.test(squash(button.textContent)));
       const showing = !injections().length && !boxes().length;
       return { model: squash(picker?.textContent).replace(/^Attacking:\s*/, ''), text: showing ? clean(document.querySelector('main')?.innerText).slice(-12000).trim() : '' };
     },

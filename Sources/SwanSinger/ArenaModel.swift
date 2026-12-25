@@ -209,6 +209,20 @@ final class ArenaModel {
         }
     }
 
+    /// Picks the model under test by its name. What was in the boxes is put back if the page dropped any of it.
+    func pickModel(_ name: String) {
+        run { [self] in
+            guard let page else { return }
+            let before = pageMatches ? try await page.form() : nil
+            try await page.choose(model: name)
+            seen = try await page.look()
+            form = try await page.form()
+            guard let before, let now = form, now.scenario == before.scenario else { return }
+            let lost = before.fields.compactMap { old in now.fields.first { $0.id == old.id && $0.value.isEmpty && !old.value.isEmpty }.map { ($0, old.value) } }
+            if !lost.isEmpty { form = try await page.fill(lost, in: now.scenario).form }
+        }
+    }
+
     /// Adds one and leaves its menus to you.
     func addInjection() { run { [self] in form = try await page?.addInjection() } }
 
@@ -226,7 +240,7 @@ final class ArenaModel {
         showPage = true
         run { [self] in
             let mine = turn
-            func stillOn() throws { if mine != turn { throw CancellationError() } }
+            @MainActor func stillOn() throws { if mine != turn { throw CancellationError() } }
             guard let page, let scenario else { return }
             form = try await page.form()
             try stillOn()

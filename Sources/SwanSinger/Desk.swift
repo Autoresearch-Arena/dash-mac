@@ -206,8 +206,7 @@ final class Desk {
             // Whatever the page is doing has its turn first.
             for _ in 0..<50 where arena.busy { try? await Task.sleep(for: .milliseconds(200)) }
             guard !arena.busy, chat.conversation(id)?.scenario == arena.tag else { return }
-            arena.putInPage(fillings) { [weak self] boxes in
-                guard let self else { return }
+            arena.putInPage(fillings) { [self] boxes in
                 let wrong = arena.problems.filter { boxes.contains($0.box) || newSurfaces(of: boxes).contains($0.box) }
                 let messages = chat.conversation(id)?.messages ?? []
                 let tries = messages.reversed().filter { $0.role == .user }.prefix { $0.text.hasPrefix(Self.checked) }.count

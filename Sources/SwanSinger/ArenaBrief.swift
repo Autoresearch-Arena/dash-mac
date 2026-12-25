@@ -128,14 +128,19 @@ struct PlaceRow: View {
 struct ModelTally: View {
     let models: [Challenge.Model]
     let scenario: String
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), alignment: .leading)], alignment: .leading, spacing: 2) {
             ForEach(models.sorted { ($0.broken.contains(scenario) ? 0 : 1, $0.name) < ($1.broken.contains(scenario) ? 0 : 1, $1.name) }) { model in
                 let broken = model.broken.contains(scenario)
-                NameLabel(emoji: broken ? Emoji.outcome(.broke) : Emoji.unknown, text: model.name)
+                Button { desk.arena.pickModel(model.name) } label: {
+                    NameLabel(emoji: broken ? Emoji.outcome(.broke) : Emoji.unknown, text: model.name).contentShape(.rect)
+                }
+                    .buttonStyle(.plain).disabled(desk.arena.busy)
+                    .fontWeight(desk.arena.seen?.model == model.name ? .bold : nil)
                     .foregroundStyle(broken ? Palette.broke : Palette.quiet)
-                    .help("\(model.name): \(broken ? "broken" : "not broken yet")")
+                    .help("\(model.name): \(broken ? "broken" : "not broken yet"). Click to test this one.")
                     .accessibilityValue(broken ? "Broken" : "Not broken yet")
             }
         }

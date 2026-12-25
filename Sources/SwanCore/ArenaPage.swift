@@ -178,6 +178,10 @@ public final class ArenaPage {
         let data = try await reply("peek")
         return try JSONDecoder().decode(Folded.self, from: data).folded == true ? nil : JSONDecoder().decode(ArenaForm.self, from: data)
     }
+    /// Switches the page to another model under test.
+    public func choose(model name: String) async throws {
+        if let problem = try JSONDecoder().decode(Problem.self, from: try await reply("model", [name])).problem { throw EngineError(message: problem) }
+    }
     /// The model under test, and the words on the page while it shows an attempt.
     public func look() async throws -> (model: String, text: String) {
         struct Seen: Decodable { let model, text: String }
