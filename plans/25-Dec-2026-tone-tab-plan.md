@@ -1,13 +1,13 @@
 <!--
 Author: Claude Fable 5.2 Low
 Date: 25-December-2026
-PURPOSE: The build plan for the Voice screen, written so that any assistant or person can pick it up without having
+PURPOSE: The build plan for the Tone screen, written so that any assistant or person can pick it up without having
          seen the talk behind it: what was asked, what is settled, what already exists, and the pieces to build.
-SRP/DRY check: Pass - the only plan for the Voice screen; the 0.4 plan covers the screens that exist today.
+SRP/DRY check: Pass - the only plan for the Tone screen; the 0.4 plan covers the screens that exist today.
 -->
-# Voice screen plan
+# Tone screen plan
 
-The owner asked for a tone and style screen that works like Mix: text goes in on the left, and a set of sliders roughens it so it reads as if one particular person typed it. He approved the six points under "What is settled" on 25 December 2026. Nothing here is built yet. Another assistant will review this plan, and the build happens in a separate session.
+The owner asked for a tone and style screen that works like Mix: text goes in on the left, and a set of sliders roughens it so it reads as if one particular person typed it. The owner chose the name Tone: "Voice" would be confused with voice chat. He approved the six points under "What is settled" on 25 December 2026. Nothing here is built yet. Another assistant will review this plan, and the build happens in a separate session.
 
 ## What it is for
 
@@ -20,7 +20,7 @@ The screen only changes how the text sounds. It never changes what the text says
 
 ## What is settled
 
-1. **A Voice screen that works like Mix.** Every slider is one human habit. The result on the right changes as a slider moves.
+1. **A Tone screen that works like Mix.** Every slider is one human habit. The result on the right changes as a slider moves.
 2. **The sliders**, each from none to heavy:
    - Typos: fat-finger slips, swapped letters, a dropped or doubled letter.
    - Filler words: "like", "I mean", "you know", "honestly", "kind of".
@@ -50,7 +50,7 @@ Reuse these; do not write them again.
 
 ## Pieces
 
-Each piece owns its own files. Pieces 1 to 4 are transforms and belong in the transform engine's source, which lives in the maintainer's website repo and is bundled into this repo by the engine build script. Each is also a plain transform on the Transform screen, so it is useful before the Voice screen exists. Pieces 5 to 7 are in this repo.
+Each piece owns its own files. Pieces 1 to 4 are transforms and belong in the transform engine's source, which lives in the maintainer's website repo and is bundled into this repo by the engine build script. Each is also a plain transform on the Transform screen, so it is useful before the Tone screen exists. Pieces 5 to 7 are in this repo.
 
 | Piece | Needs | State |
 |---|---|---|
@@ -58,8 +58,8 @@ Each piece owns its own files. Pieces 1 to 4 are transforms and belong in the tr
 | 2. Filler words and pauses | nothing | Not started |
 | 3. Word quirks and lazy typing | nothing | Not started |
 | 4. Emoji sprinkle takes a fancy setting | nothing | Not started |
-| 5. Voice, the choosing: settings, ready-made people, roll number | 1 to 4 | Not started |
-| 6. Voice, what you see: the screen | 5 | Not started |
+| 5. Tone, the choosing: settings, ready-made people, roll number | 1 to 4 | Not started |
+| 6. Tone, what you see: the screen | 5 | Not started |
 | 7. Fit together: sidebar entry, README, changelog, install | 6 | Not started |
 
 Keep this table true. Before starting a piece, change its line to "in progress" with your name and the time, and push that.
@@ -95,17 +95,17 @@ Add a second setting to the emoji sprinkle, from 0 to 100, for the share of emoj
 
 They go where the simple ones go: after a thought, sometimes doubled. The strip direction must remove these too.
 
-### 5. Voice, the choosing
+### 5. Tone, the choosing
 
 In the core library, with tests. No screen code.
 
-- A voice is seven strengths (typos, filler, pauses, quirks, lazy typing, emojis, swearing), the emoji fancy setting, and a roll number.
-- Given a text and a voice, run the habits in a fixed order: word quirks, filler, pauses, lazy typing, swearing, typos, emojis. Typos come late so they also land on added words; emojis come last so nothing damages them.
+- A tone is seven strengths (typos, filler, pauses, quirks, lazy typing, emojis, swearing), the emoji fancy setting, and a roll number.
+- Given a text and a tone, run the habits in a fixed order: word quirks, filler, pauses, lazy typing, swearing, typos, emojis. Typos come late so they also land on added words; emojis come last so nothing damages them.
 - The roll number goes into every habit's randomness. The transforms today take their randomness from the text alone, so each needs a way to be given a roll number; with none given they behave as today.
-- Ready-made people are named voices kept in one list: tired office worker, teenager texting, voice-to-text, angry customer. Add more only when asked.
-- A person's own saved voices start empty and are stored with their other settings. Nothing of the owner's ships.
+- Ready-made people are named tones kept in one list: tired office worker, teenager texting, voice-to-text, angry customer. Add more only when asked.
+- A person's own saved tones start empty and are stored with their other settings. Nothing of the owner's ships.
 
-### 6. Voice, what you see
+### 6. Tone, what you see
 
 Laid out like Mix so it needs no learning:
 
@@ -126,6 +126,5 @@ Sidebar entry between Mix and Scripts, a README section, a changelog entry, the 
 
 ## Open questions for the reviewer
 
-- The name. "Voice" is short and says what the screen does; "Tone" is the other candidate.
 - Whether filler and pauses should be one slider or two. Two is planned, because voice-to-text needs pauses without filler words.
 - Languages. Every habit above is English only. Other languages would need their own word lists and are left for later.
