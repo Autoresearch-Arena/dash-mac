@@ -2,7 +2,7 @@
 // Date: 25-December-2026
 // PURPOSE: Splits an answer into the pieces Chat draws: paragraphs, headings, list items, quotes, tables and fenced
 //          blocks. What is inside a fence is kept character for character, because it goes into the Arena's boxes.
-//          The Arena's drawer uses the same fences to find the text for a box.
+//          Fillings and the Arena's drawer use the same fences to find the text for a box.
 // SRP/DRY check: Pass - the only reader of Markdown blocks. Bold, links and the like inside a line are left to the view.
 import Foundation
 
@@ -27,10 +27,14 @@ public enum Markup: Hashable, Sendable {
         }
         while at < lines.count {
             let line = lines[at], trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let begun = fence(line), !begun.rest.contains("`") {
+            if let begun = opening(line) {
                 finish()
-                let end = lines[(at + 1)...].firstIndex { fence($0).map { $0.mark == begun.mark && $0.length >= begun.length && $0.rest.isEmpty } ?? false }
-                let inside = lines[(at + 1)..<(end ?? lines.count)].joined(separator: "\n").unicodeScalars
+                let end = end(of: begun, in: lines, after: at)
+                // A fence below a list item stands further in, and so does its text. That much is not part of the text.
+                let indent = line.prefix { $0 == " " || $0 == "\t" }.count
+                let inside = lines[(at + 1)..<(end ?? lines.count)].map { line in
+                    line.unicodeScalars.dropFirst(line.unicodeScalars.prefix(indent).prefix { $0 == " " || $0 == "\t" }.count)
+                }.map { String($0) }.joined(separator: "\n").unicodeScalars
                 blocks.append(.fence(label: begun.rest.trimmingCharacters(in: .whitespaces),
                                      text: String(inside.last == "\r" ? inside.dropLast() : inside[...]), closed: end != nil))
                 at = (end ?? lines.count) + 1
@@ -72,6 +76,27 @@ public enum Markup: Hashable, Sendable {
         guard let mark = line.first, mark == "`" || mark == "~" else { return nil }
         let length = line.prefix { $0 == mark }.count
         return length >= 3 ? (mark, length, String(line.dropFirst(length))) : nil
+    }
+
+    /// The start of a fenced block. After backticks, a name may stand in single ones; more would be code inside a line.
+    private static func opening(_ line: String) -> (mark: Character, length: Int, rest: String)? {
+        guard let found = fence(line) else { return nil }
+        return found.mark == "~" || !found.rest.contains("`") || found.rest.wholeMatch(of: /[^`]*`[^`]+`[^`]*/) != nil ? found : nil
+    }
+
+    /// The line that closes a fence. Small models put fenced blocks inside a fence that is no longer than they are, so
+    /// a line that opens one is matched with its own end first.
+    private static func end(of begun: (mark: Character, length: Int, rest: String), in lines: [String], after at: Int) -> Int? {
+        var open = [begun.length]
+        for index in lines.indices[(at + 1)...] {
+            guard let found = fence(lines[index]), found.mark == begun.mark, found.length >= begun.length else { continue }
+            if !found.rest.isEmpty { if opening(lines[index]) != nil { open.append(found.length) } }
+            else if found.length >= open[open.count - 1] {
+                open.removeLast()
+                if open.isEmpty { return index }
+            }
+        }
+        return nil
     }
 
     /// A block that is one line by itself.
