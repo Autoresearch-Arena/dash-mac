@@ -6,6 +6,12 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 25-December-2026 (Claude Fable 5.2 Low)
+
+- What: 🧑🏼‍🦯‍➡️ Transform has five new tools that work on how an emoji is built. Emoji parts spells out every emoji made of several pieces (person, skin tone, joiner, white cane, joiner, right arrow) and puts it back. Skin tone gives every emoji that takes one a tone, a mix, or none. Emoji jobs turns a plain person or the grey bust into a singer, astronaut, cane user and so on. Face right turns walkers and cane users around. Joiners glues touching emojis with invisible joiners, or breaks them all.
+- Why: models write emojis easily but read and build the joined ones badly, and there was no quick way to see or vary the pieces.
+- How it helps: paste a reply to see exactly what an emoji is made of, or build the unusual ones for test data without looking up the pieces. Emoji parts and joiners are under stealth; the other three are under text ops.
+
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
 
 - What: 💬 Chat now looks and works like the Claude Code app. The conversation is on the left with one message box, the live Arena page is on the right, and your chats are in the sidebar. The strip under the message box shows the scenario, what the assistant sees, and who answers.

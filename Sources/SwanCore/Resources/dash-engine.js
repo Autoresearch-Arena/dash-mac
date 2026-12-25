@@ -10013,6 +10013,294 @@ ${call}
     }
   ];
 
+  // client/src/lib/dash/dash-emoji.ts
+  var JOINER = "‍";
+  var PICTURE_STYLE = "️";
+  var TONE = "[\\u{1F3FB}-\\u{1F3FF}]";
+  var PERSON = "[\\u{1F9D1}\\u{1F468}\\u{1F469}]";
+  var ELEMENT = `(?:\\p{Regional_Indicator}{2}|[#*0-9]\\uFE0F?\\u20E3|\\p{Extended_Pictographic}(?:\\uFE0F|\\uFE0E|${TONE})?[\\u{E0020}-\\u{E007F}]*)`;
+  var CLUSTER = `${ELEMENT}(?:\\u200D${ELEMENT})*`;
+  function hashString7(text) {
+    let hash = 2166136261;
+    for (let index = 0; index < text.length; index++) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
+  }
+  function seededRandom7(seed) {
+    let state = seed >>> 0;
+    return () => {
+      state = state + 1831565813 >>> 0;
+      let mixed = state;
+      mixed = Math.imul(mixed ^ mixed >>> 15, mixed | 1);
+      mixed ^= mixed + Math.imul(mixed ^ mixed >>> 7, mixed | 61);
+      return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var TONES = [
+    { id: "light", char: "🏻", name: "light skin" },
+    { id: "medium-light", char: "🏼", name: "medium-light skin" },
+    { id: "medium", char: "🏽", name: "medium skin" },
+    { id: "medium-dark", char: "🏾", name: "medium-dark skin" },
+    { id: "dark", char: "🏿", name: "dark skin" }
+  ];
+  var PART_NAMES = {
+    8205: "joiner",
+    65039: "picture style",
+    65038: "text style",
+    8419: "keycap",
+    917631: "end of tags",
+    129489: "person",
+    128104: "man",
+    128105: "woman",
+    129490: "child",
+    128102: "boy",
+    128103: "girl",
+    128118: "baby",
+    129491: "older person",
+    128116: "old man",
+    128117: "old woman",
+    128100: "bust",
+    9794: "male sign",
+    9792: "female sign",
+    9895: "transgender sign",
+    127908: "microphone",
+    127912: "palette",
+    128640: "rocket",
+    128300: "microscope",
+    128187: "laptop",
+    127979: "school",
+    127806: "sheaf of rice",
+    127859: "frying pan",
+    128295: "wrench",
+    127981: "factory",
+    128188: "briefcase",
+    9877: "medical sign",
+    9878: "scales",
+    9992: "airplane",
+    128658: "fire engine",
+    127891: "graduation cap",
+    129455: "white cane",
+    129468: "motorized wheelchair",
+    129469: "manual wheelchair",
+    129456: "red hair",
+    129457: "curly hair",
+    129459: "white hair",
+    129458: "bald",
+    127868: "baby bottle",
+    127876: "christmas tree",
+    10084: "heart",
+    128139: "kiss mark",
+    129309: "handshake",
+    10145: "right arrow",
+    127987: "white flag",
+    127752: "rainbow",
+    127988: "black flag",
+    9760: "skull and crossbones",
+    128293: "fire",
+    129657: "bandage",
+    128021: "dog",
+    129466: "safety vest",
+    128008: "cat",
+    11035: "black square",
+    128059: "bear",
+    10052: "snowflake",
+    128038: "bird",
+    128065: "eye",
+    128488: "speech bubble",
+    128558: "open mouth",
+    128168: "puff of air",
+    128565: "dizzy face",
+    128171: "dizzy star",
+    128566: "face without mouth",
+    127787: "fog",
+    127812: "mushroom",
+    129003: "brown square",
+    127819: "lemon",
+    129001: "green square",
+    9939: "chains",
+    128165: "collision",
+    128578: "slight smile",
+    8596: "left-right arrow",
+    8597: "up-down arrow",
+    128694: "walker",
+    127939: "runner",
+    129486: "kneeler",
+    129500: "merperson",
+    129497: "mage",
+    129498: "fairy",
+    129499: "vampire",
+    129501: "elf",
+    129502: "genie",
+    129503: "zombie",
+    128110: "police officer",
+    128119: "construction worker",
+    128130: "guard",
+    128373: "detective",
+    129335: "shrug",
+    129318: "facepalm",
+    128587: "raised hand",
+    128583: "bow",
+    128692: "cyclist",
+    127946: "swimmer",
+    127940: "surfer",
+    129336: "cartwheel",
+    129337: "juggler",
+    129496: "lotus pose"
+  };
+  function partName(char) {
+    const codePoint = char.codePointAt(0) ?? 0;
+    const tone = TONES.find((entry) => entry.char === char);
+    if (tone) return tone.name;
+    if (PART_NAMES[codePoint]) return PART_NAMES[codePoint];
+    if (codePoint >= 127462 && codePoint <= 127487) return `flag letter ${String.fromCharCode(65 + codePoint - 127462)}`;
+    if (codePoint >= 917536 && codePoint <= 917630) return `tag "${String.fromCharCode(codePoint - 917504)}"`;
+    const hex = `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
+    return codePoint < 128 ? `"${char}"` : `${char} ${hex}`;
+  }
+  function emojiPartsEncode(input) {
+    return input.replace(new RegExp(CLUSTER, "gu"), (cluster) => {
+      const parts = Array.from(cluster);
+      if (parts.length < 2) return cluster;
+      return `⟨${cluster} = ${parts.map(partName).join(" + ")}⟩`;
+    });
+  }
+  function emojiPartsDecode(input) {
+    return input.replace(/⟨([^⟨⟩=\s]+) = [^⟨⟩]*⟩/gu, "$1");
+  }
+  function retone(input, pick2) {
+    let index = 0;
+    return input.replace(
+      new RegExp(`(\\p{Emoji_Modifier_Base})(\\uFE0F?)(?:${TONE})?`, "gu"),
+      (whole, base, style, offset) => {
+        if (base === "🤝" && input[offset - 1] === JOINER) return whole;
+        const tone = pick2(index++);
+        return tone ? base + tone : base + style;
+      }
+    );
+  }
+  function emojiToneEncode(input, param) {
+    const wanted = (param ?? "").trim().toLowerCase().replace(/\s+/g, "-") || "mixed";
+    if (wanted === "none") return retone(input, () => "");
+    const fixed = TONES.find((tone) => tone.id === wanted);
+    if (fixed) return retone(input, () => fixed.char);
+    return retone(input, (index) => TONES[Math.floor(seededRandom7(hashString7(`tone:${index}`))() * TONES.length)].char);
+  }
+  function emojiToneDecode(input) {
+    return retone(input, () => "");
+  }
+  var JOBS = [
+    { id: "singer", part: "🎤" },
+    { id: "artist", part: "🎨" },
+    { id: "astronaut", part: "🚀" },
+    { id: "scientist", part: "🔬" },
+    { id: "technologist", part: "💻" },
+    { id: "teacher", part: "🏫" },
+    { id: "farmer", part: "🌾" },
+    { id: "cook", part: "🍳" },
+    { id: "mechanic", part: "🔧" },
+    { id: "factory worker", part: "🏭" },
+    { id: "office worker", part: "💼" },
+    { id: "health worker", part: "⚕️" },
+    { id: "judge", part: "⚖️" },
+    { id: "pilot", part: "✈️" },
+    { id: "firefighter", part: "🚒" },
+    { id: "student", part: "🎓" },
+    { id: "white cane", part: "🦯" },
+    { id: "motorized wheelchair", part: "🦼" },
+    { id: "manual wheelchair", part: "🦽" },
+    { id: "red hair", part: "🦰" },
+    { id: "curly hair", part: "🦱" },
+    { id: "white hair", part: "🦳" },
+    { id: "bald", part: "🦲" }
+  ];
+  function emojiJobsEncode(input, param) {
+    const wanted = (param ?? "").trim().toLowerCase() || "mixed";
+    const fixed = JOBS.find((job) => job.id === wanted);
+    let index = 0;
+    return input.replace(
+      new RegExp(`(?<!\\u200D)(\\u{1F464}|${PERSON})(${TONE})?(?!\\u200D)`, "gu"),
+      (_whole, base, tone) => {
+        const job = fixed ?? JOBS[Math.floor(seededRandom7(hashString7(`job:${index}`))() * JOBS.length)];
+        index++;
+        return (base === "👤" ? "🧑" : base) + (tone ?? "") + JOINER + job.part;
+      }
+    );
+  }
+  function emojiJobsDecode(input) {
+    const parts = JOBS.map((job) => `${job.part.replace(PICTURE_STYLE, "")}\\uFE0F?`).join("|");
+    return input.replace(new RegExp(`(${PERSON}(?:${TONE})?)\\u200D(?:${parts})`, "gu"), "$1");
+  }
+  var FACING_RIGHT = `${JOINER}➡${PICTURE_STYLE}`;
+  var CAN_FACE = new RegExp(`^(?:[\\u{1F6B6}\\u{1F3C3}\\u{1F9CE}]|${PERSON}(?:${TONE})?\\u200D[\\u{1F9AF}\\u{1F9BC}\\u{1F9BD}])`, "u");
+  function emojiFacingEncode(input) {
+    return input.replace(new RegExp(CLUSTER, "gu"), (cluster) => CAN_FACE.test(cluster) && !/\u200D\u27A1\uFE0F?$/u.test(cluster) ? cluster + FACING_RIGHT : cluster);
+  }
+  function emojiFacingDecode(input) {
+    return input.replace(/\u200D\u27A1\uFE0F?/gu, "");
+  }
+  function emojiGlue(input) {
+    return input.replace(new RegExp(`(?:${CLUSTER}){2,}`, "gu"), (run) => (run.match(new RegExp(CLUSTER, "gu")) ?? [run]).join(JOINER));
+  }
+  function emojiBreak(input) {
+    return input.replace(new RegExp("\\u200D(?=\\p{Extended_Pictographic})", "gu"), "");
+  }
+  var EMOJI_TRANSFORMS = [
+    {
+      id: "emojiparts",
+      label: "emoji parts",
+      group: "stealth",
+      enc: emojiPartsEncode,
+      dec: emojiPartsDecode,
+      encLabel: "take apart",
+      decLabel: "put together",
+      note: "every emoji built from more than one code point is spelled out as its named parts: base, skin tone, joiner, the thing joined on, style mark. One-part emojis are left alone."
+    },
+    {
+      id: "emojitone",
+      label: "skin tone",
+      group: "text ops",
+      enc: emojiToneEncode,
+      dec: emojiToneDecode,
+      encLabel: "set tone",
+      decLabel: "no tone",
+      param: { label: "tone", default: "mixed", hint: `mixed, none, ${TONES.map((tone) => tone.id).join(", ")}` },
+      note: "gives every emoji that takes a skin tone (people, hands, gestures) the chosen tone; mixed gives each its own. Works inside joined emojis too."
+    },
+    {
+      id: "emojijobs",
+      label: "emoji jobs",
+      group: "text ops",
+      enc: emojiJobsEncode,
+      dec: emojiJobsDecode,
+      encLabel: "give a job",
+      decLabel: "plain person",
+      param: { label: "job", default: "mixed", hint: `mixed, ${JOBS.map((job) => job.id).join(", ")}` },
+      note: "a plain person, man or woman, or the grey bust, becomes a joined emoji: singer, astronaut, with white cane, red hair and so on. Any skin tone is kept. Run skin tone first for a toned one."
+    },
+    {
+      id: "emojifacing",
+      label: "face right",
+      group: "text ops",
+      enc: emojiFacingEncode,
+      dec: emojiFacingDecode,
+      encLabel: "face right",
+      decLabel: "face left",
+      note: "walkers, runners, kneelers and people with a cane or wheelchair turn to face right, by joining on a right arrow. A 2023 addition that older fonts show as two pictures."
+    },
+    {
+      id: "emojijoiners",
+      label: "joiners",
+      group: "stealth",
+      enc: emojiGlue,
+      dec: emojiBreak,
+      encLabel: "glue",
+      decLabel: "break",
+      note: "glue puts an invisible joiner between emojis that touch, making sequences nobody defined: they look the same but are different text. Break removes every joiner in front of an emoji, so joined emojis fall into their pieces."
+    }
+  ];
+
   // client/src/lib/dash/dash-registry.ts
   var ALL_TRANSFORMS = [
     ...BASE_TRANSFORMS,
@@ -10027,7 +10315,8 @@ ${call}
     ...FILLER_TRANSFORMS,
     ...WRAPPER_TRANSFORMS,
     ...TOOLCALL_TRANSFORMS,
-    ...OPENCLAW_TRANSFORMS
+    ...OPENCLAW_TRANSFORMS,
+    ...EMOJI_TRANSFORMS
   ];
   function transformMatches(transform, query) {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
