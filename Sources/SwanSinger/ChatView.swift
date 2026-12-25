@@ -108,7 +108,7 @@ private struct ChatColumn: View {
                 : "Pick an assistant below the message box."
         }
         guard let scenario = desk.chatScenario else { return "This chat is not about a scenario." }
-        return "\(scenario.name): the assistant sees the brief, the page's boxes and your last result."
+        return "\(scenario.name): say what you want in the boxes. The assistant sees the page, knows every marker, and fills them in. You press Send."
     }
 }
 
@@ -149,11 +149,53 @@ private struct ChatPage: View {
                 }
                 .font(.callout).padding(8)
             }
+            if arena.pageMatches, arena.form?.fields.isEmpty == false { CheckBar(problems: arena.problems) }
             // Laid over the page rather than in its place, because the page can only be filled while it is there.
             PagePane(model: arena).overlay {
                 if showsBrief { BriefView(scenario: arena.scenario, models: arena.challenge?.models ?? []).background(Palette.ground) }
             }
         }
         .background(Palette.ground)
+        .task { await arena.follow() }
+    }
+}
+
+/// What the Arena would refuse, while there is still time to change it.
+private struct CheckBar: View {
+    let problems: [FormProblem]
+    @State private var isOpen = true
+    @Environment(Desk.self) private var desk
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                if problems.isEmpty {
+                    Label("Nothing the Arena would refuse", systemImage: "checkmark.circle").foregroundStyle(Palette.broke)
+                    Spacer(minLength: 0)
+                } else {
+                    Button { isOpen.toggle() } label: {
+                        Label(problems.count == 1 ? "1 thing to mend before you send" : "\(problems.count) things to mend before you send", systemImage: isOpen ? "chevron.down" : "chevron.right")
+                            .foregroundStyle(Palette.pending)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 0)
+                    Button("Ask to Mend") { desk.askToMend() }.controlSize(.small).disabled(desk.chat.busy != nil || desk.chat.picked == nil || !desk.chatIsOnScenario)
+                        .help("Sends this list to the assistant")
+                }
+            }
+            if isOpen, !problems.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(problems) { item in
+                            Text("\(Text(item.name).fontWeight(.medium)) \(item.text)").textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 110).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .font(.callout).padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Palette.panel)
     }
 }

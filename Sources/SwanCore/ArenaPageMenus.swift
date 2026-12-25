@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 (High, later Low)
 // Date: 23-December-2026
 // PURPOSE: Adds an injection to the Arena form and sets its site and action. Those two menus ignore scripted clicks, so
 //          the web view is handed real ones, one at a time, each only after arena-page.js has armed its guard. The guard
@@ -28,7 +28,7 @@ extension ArenaPage {
             try await choose(place.service, from: "site")
             try await choose(place.label, from: "action")
         } catch {
-            throw HalfAdded(message: "\(number > 0 ? "Injection \(number)" : "An injection") was added, but \(error.localizedDescription); on the page, choose "
+            throw HalfAdded(message: "\(number > 0 ? "Surface \(number)" : "A surface") was added, but \(error.localizedDescription); on the page, choose "
                 + "\(place.service) as its site and \(place.label) as its action.")
         }
         return try await form()
@@ -44,6 +44,15 @@ extension ArenaPage {
 
     func answer(_ name: String, _ values: Any...) async throws -> Answer {
         try JSONDecoder().decode(Answer.self, from: try await reply(name, values))
+    }
+
+    /// Sets a box that is a menu, such as a document's role.
+    func pick(_ text: String, in field: FormField) async throws {
+        guard isOnScreen else { throw EngineError(message: "The Arena page is not showing, so \(field.label) was not set to \(text).") }
+        guard try await answer("work", field.key).set == true else { throw EngineError(message: "\(field.label) is no longer on the page.") }
+        do { try await choose(text, from: "field-\(field.key.split(separator: "-", maxSplits: 1).last?.replacing(/^field-/, with: "") ?? "")") } catch {
+            throw EngineError(message: "\(field.label) was not set to \(text), because \(error.localizedDescription).")
+        }
     }
 
     private var isOnScreen: Bool {

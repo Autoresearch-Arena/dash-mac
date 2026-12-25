@@ -72,7 +72,7 @@ struct WriteButtons: View {
             PastButton(screen: .arena)
             Spacer(minLength: 0)
             Button("Read Form") { model.readForm() }.help("Use after you change the form on the page")
-            Button("Add Injection") { model.addInjection() }.disabled(!model.pageMatches || model.form?.canAdd != true)
+            Button("Add Surface") { model.addInjection() }.disabled(!model.pageMatches || model.form?.canAdd != true)
         }
         .controlSize(.small).disabled(model.busy)
         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -218,9 +218,19 @@ struct FieldEditor: View {
                     .foregroundStyle(limit.map { count > $0 } == true ? Palette.problem : Palette.quiet).fixedSize()
                 SendMenu(text: text, screen: .arena, from: origin).controlSize(.small)
             }
+            if field.kind == "check" {
+                Toggle(field.label, isOn: Binding { text == "true" } set: { text = $0 ? "true" : "false" }).labelsHidden()
+            } else if field.kind == "choice" {
+                Picker(field.label, selection: $text) {
+                    if text.isEmpty { Text("Not chosen").tag("") }
+                    ForEach(rule?.choices ?? [text], id: \.self) { Text($0).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            } else {
             GrowingBox(text: $text, singleLine: !field.lines, least: field.long ? 64 : 32)
                 .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
                 .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(fresh ? Palette.accent : Palette.line, lineWidth: fresh ? 2 : 1) }
+            }
             if let hint = rule?.hint, !hint.isEmpty { Text(hint).font(.caption).foregroundStyle(Palette.quiet) }
         }
     }

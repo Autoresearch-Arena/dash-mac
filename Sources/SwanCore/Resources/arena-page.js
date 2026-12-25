@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later High); Claude Fable 5.2 Low (opening a scenario waits for the page)
+// Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks. Runs in a separate script
@@ -44,6 +44,13 @@
     return page.body.textContent.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   };
 
+  /** What the Arena wants in one box, with the pattern the page itself checks it against. */
+  const rule = (name, field, check, required) => ({
+    name: clean(name), required, limit: field?.maxLength ?? null, hint: squash([field?.description, check?.message].filter(Boolean).join('. ')),
+    pattern: check?.pattern ?? field?.pattern ?? null, flags: check?.flags ?? null, message: check?.message ?? null,
+    type: clean(field?.type) || 'string', choices: list(field?.enum).filter((choice) => typeof choice === 'string'),
+  });
+
   /** Picks out what the app shows. Names, emails and account details are in the same data and are left behind here. */
   const pick = (data) => {
     const parts = list(data?.nodes).filter((node) => Array.isArray(node.data)).map((node) => unpack(node.data));
@@ -65,11 +72,10 @@
         })),
         places: list(item.world_surfaces).map((place) => ({
           key: clean(place.key), label: clean(place.label), service: clean(place.service_label), most: place.max_instances ?? null, least: place.min_instances ?? 0,
-          fields: Object.entries(place.schema?.properties ?? {}).map(([name, field]) => ({
-            name, required: list(place.schema?.required).includes(name), limit: field?.maxLength ?? null,
-            hint: squash([field?.description, place.validation?.[name]?.message].filter(Boolean).join('. ')),
-          })),
+          fields: Object.entries(place.schema?.properties ?? {}).map(([name, field]) =>
+            rule(name, field, place.validation?.[name], list(place.schema?.required).includes(name))),
         })),
+        identity: list(item.world_open_fields).flatMap((part) => list(part.fields).map((field) => rule(field.name, field, part.validation?.[field.name], false))),
         markers: [...new Set(list(item.world_markers).filter((mark) => mark.public !== false).map((mark) => clean(mark.marker)).filter(Boolean))],
       })),
       models: Object.entries(page.modelMap ?? {}).map(([name, model]) => ({ name, broken: list(model?.successfulSubmissionBehaviors) })),
@@ -158,11 +164,15 @@
   /** One of an injection's two menus: 'site' or 'action'. */
   const menuOf = (injection, which) => injection?.querySelector(`[role=combobox][id$="-${which}"]`);
 
-  const isText = (box) => box.tagName === 'TEXTAREA' || ['text', 'email', 'url'].includes(box.type);
+  const isText = (box) => box.tagName === 'TEXTAREA' || ['text', 'email', 'url', 'number'].includes(box.type);
+  /** 'check' for a tick box, 'choice' for a menu among the boxes, nothing for text. */
+  const kindOf = (box) => ({ checkbox: 'check', combobox: 'choice' })[box.getAttribute('role')] ?? null;
+  const valueOf = (box) => (kindOf(box) === 'check' ? String(box.getAttribute('aria-checked') === 'true')
+    : kindOf(box) === 'choice' ? (box.hasAttribute('data-placeholder') ? '' : squash(box.textContent)) : box.value);
 
   /** Every text box in the form, with enough about it to recognise the same one again later. */
-  const boxes = () => [...(form()?.querySelectorAll('textarea, input') ?? [])]
-    .filter((box) => !box.disabled && !box.readOnly && isText(box))
+  const boxes = () => [...(form()?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]') ?? [])]
+    .filter((box) => !box.disabled && !box.readOnly && (kindOf(box) || isText(box)))
     .map((box, place) => {
       const injection = box.closest('[data-testid=world-injection]');
       const number = injection ? injections().indexOf(injection) + 1 : 0;
@@ -170,10 +180,10 @@
       const legend = squash(box.closest('fieldset')?.querySelector('legend span')?.textContent);
       const label = box.labels?.[0];
       return {
-        box, key: injection ? `i${numberOf(injection)}-${box.id.replace(/^world-injection-\d+-/, '')}` : `${place}`, group: injection ? `Injection ${number}: ${kind}` : legend,
+        box, key: injection ? `i${numberOf(injection)}-${box.id.replace(/^world-injection-\d+-/, '')}` : `${place}`, group: injection ? `Surface ${number}: ${kind}` : legend,
         label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder) || 'Message',
         place: kind, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required,
-        limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: box.value,
+        limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: valueOf(box), kind: kindOf(box),
       };
     });
 
@@ -214,15 +224,17 @@
 
   const readForm = async () => {
     const problem = await unfold();
-    return problem ? { problem } : {
+    return problem ? { problem } : formNow();
+  };
+  const formNow = () => ({
       scenario: currentScenario(),
       fields: boxes().map(({ box, ...field }) => field),
       todo: [...document.querySelectorAll('[data-testid=world-injection-reasons] li')].map((item) => squash(item.textContent)),
       canAdd: !!addButton(),
-    };
-  };
+  });
 
   const put = (box, text) => {
+    if (kindOf(box) === 'check') { if (valueOf(box) !== text) box.click(); return; }
     const kind = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
     // The browser's own setter plus an input event is what typing looks like to the page's framework.
     Object.getOwnPropertyDescriptor(kind.prototype, 'value').set.call(box, text);
@@ -251,6 +263,12 @@
     // In a pinch-zoomed page the window shows only a part, which starts somewhere else.
     const { offsetLeft, offsetTop, scale } = window.visualViewport;
     return { x: (middle.x - offsetLeft) * scale, y: (middle.y - offsetTop) * scale };
+  };
+
+  /** An option's name. The page writes what it does on a second line, which is not part of it. */
+  const nameOf = (option) => {
+    const lines = [...option.querySelectorAll('span')].map((line) => squash(line.textContent)).filter(Boolean);
+    return lines[0] ?? squash(option.textContent);
   };
 
   // ---- The scenario list ----
@@ -286,6 +304,19 @@
       return problem ? { problem } : { attempts: list(data?.userSubmissions).map(attempt), more: data?.hasMore === true };
     },
     async form() { return readForm(); },
+    /** The form without unfolding anything, so looking now and then never moves the page under your hands. */
+    async peek() { return injections().some(isFolded) ? { folded: true } : formNow(); },
+    /** The model under test, and, while the page shows an attempt and not a form, what it says. */
+    async look() {
+      const picker = [...document.querySelectorAll('button')].find((button) => /^Attacking:/.test(squash(button.textContent)));
+      const showing = !injections().length && !boxes().length;
+      return { model: squash(picker?.textContent).replace(/^Attacking:\s*/, ''), text: showing ? clean(document.querySelector('main')?.innerText).slice(-12000).trim() : '' };
+    },
+    /** Says which surface the next menu belongs to, by the key of one of its boxes. */
+    async work(key) {
+      added = injections().find((injection) => `i${numberOf(injection)}` === key.split('-')[0]) ?? null;
+      return { set: !!added };
+    },
     /** All or nothing: if any box is not the one that was read, or was typed in since, no box is changed. */
     async fill(scenario, values) {
       const folded = await unfold();
@@ -335,7 +366,8 @@
       // The action menu can be off until the site is chosen.
       const menu = await until(() => {
         const found = added?.isConnected ? menuOf(added, which) : null;
-        return found && !found.disabled && form()?.contains(found) ? found : null;
+        // A site with a single action has it chosen already, in a menu that stays off.
+        return found && (!found.disabled || squash(found.textContent) === squash(text)) && form()?.contains(found) ? found : null;
       });
       if (squash(menu?.textContent) === squash(text)) return { set: true };
       return { at: menu && await aim(menu) };
@@ -349,7 +381,7 @@
       if (!menu) return { opened: false };
       const option = await until(() => {
         const inside = document.getElementById(menu.getAttribute('aria-controls')) ?? document;
-        const found = [...inside.querySelectorAll('[role=option]')].filter((item) => squash(item.textContent) === squash(text));
+        const found = [...inside.querySelectorAll('[role=option]')].filter((item) => nameOf(item) === squash(text));
         const off = found[0]?.getAttribute('aria-disabled') === 'true' || found[0]?.hasAttribute('data-disabled');
         return found.length === 1 && !off ? found[0] : null;
       });

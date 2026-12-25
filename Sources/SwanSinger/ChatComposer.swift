@@ -165,9 +165,15 @@ private struct SeesMenu: View {
             Toggle("Brief", isOn: sees(.brief))
             Toggle("Boxes on the Page", isOn: sees(.boxes))
             Toggle("Last Result", isOn: sees(.result))
-        } label: { StripLabel(text: model.sees.count == 3 ? "Sees all" : model.sees.isEmpty ? "Sees nothing" : "Sees \(model.sees.count) of 3") }
+            Toggle("What the Page Shows", isOn: sees(.page))
+            Divider()
+            Toggle("Fills In the Page by Itself", isOn: $model.fillsPage)
+        } label: {
+            let sees = model.sees.count == 4 ? "Sees all" : model.sees.isEmpty ? "Sees nothing" : "Sees \(model.sees.count) of 4"
+            StripLabel(text: model.fillsPage ? "\(sees), fills in" : sees)
+        }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help("What goes along with your message. Each is sent once, and again only after it has changed.")
+        .help("What goes along with your message. Each is sent once, and again only after it has changed. With Fills In on, its texts go into the page's boxes by themselves; you press Send there.")
     }
 
     private func sees(_ kind: ChatAttachment.Kind) -> Binding<Bool> {

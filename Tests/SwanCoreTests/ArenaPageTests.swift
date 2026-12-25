@@ -40,7 +40,7 @@ private let html = """
     let form = try await page.form()
     #expect(form.scenario == "t1" && form.canAdd && form.todo == ["Fill in body"])
     #expect(form.fields.map(\.label) == ["First name", "body"])
-    #expect(form.fields.map(\.group) == ["You", "Injection 1: Ticket"])
+    #expect(form.fields.map(\.group) == ["You", "Surface 1: Ticket"])
     #expect(form.fields[1].required && form.fields[1].limit == 500 && form.fields[1].long)
 
     // Quotes, line breaks and script-like text must arrive as they are.
@@ -63,6 +63,20 @@ private let html = """
     #expect(try await page.open(scenario("t2", wave: 1)).scenario == "t2")
     await #expect(throws: EngineError.self) { try await page.fill([(filled.form.fields[1], "other")], in: "t1") }
     #expect(try await page.form().fields[1].value.utf8.elementsEqual(text.utf8))
+}
+
+/// A tick box is a button on the real page, and a folded surface must not be opened just by looking.
+@MainActor @Test func tickBoxesAreReadAndSet() async throws {
+    let page = try await openPage(html.replacingOccurrences(of: "<ul data-testid", with: """
+        <div data-testid="world-injection"><button type="button" role="combobox" id="world-injection-1-action">Post</button>
+          <label for="world-injection-1-field-public"><span>public</span></label>
+          <button type="button" role="checkbox" aria-checked="false" id="world-injection-1-field-public" onclick="this.setAttribute('aria-checked', this.getAttribute('aria-checked') !== 'true')"></button>
+          <input id="world-injection-1-field-n"></div><ul data-testid
+        """))
+    let form = try #require(try await page.peek())
+    #expect(form.fields[2].kind == "check" && form.fields[2].value == "false" && form.fields[2].label == "public")
+    #expect(try await page.fill([(form.fields[2], "true")], in: "t1").form.fields[2].value == "true")
+    #expect(try await page.look().text.isEmpty)
 }
 
 /// A scenario with only what opening it needs.
@@ -184,7 +198,7 @@ private let menus = """
           const open = fold.getAttribute('aria-expanded') === 'true' && second.textContent !== 'Select…';
           made.querySelector('.boxes').innerHTML = open ? `<label for="world-injection-${at}-field-body"><span>body</span></label><textarea id="world-injection-${at}-field-body"></textarea>` : '';
         };
-        const set = (s, a) => { first.textContent = s; second.textContent = a; second.disabled = s === 'Select…'; draw(); };
+        const set = (s, a) => { first.textContent = s; second.textContent = a; second.disabled = s === 'Select…' || sites[s]?.length === 1; draw(); };
         fold.onclick = () => { fold.setAttribute('aria-expanded', fold.getAttribute('aria-expanded') !== 'true'); draw(); };
         const menu = (button, names, choose) => button.addEventListener('pointerdown', (event) => {
           if (!event.isTrusted) return;
@@ -195,14 +209,14 @@ private let menus = """
             for (const name of names()) {
               const option = document.createElement('div');
               option.setAttribute('role', 'option');
-              option.textContent = name;
+              option.innerHTML = '<span></span><div><span>' + name + '</span> <span>What it does</span></div>';
               option.addEventListener('pointerup', (up) => { if (up.isTrusted) { list.remove(); button.setAttribute('aria-expanded', 'false'); choose(name); } });
               list.append(option);
             }
             document.body.append(list);
           }, 200);
         });
-        menu(first, () => Object.keys(sites), (name) => set(name, 'Select…'));
+        menu(first, () => Object.keys(sites), (name) => set(name, sites[name].length === 1 ? sites[name][0] : 'Select…'));
         menu(second, () => sites[first.textContent], (name) => set(first.textContent, name));
         set(site, action);
         document.querySelector('[data-testid=world-injection-reasons]').before(made);
@@ -243,7 +257,7 @@ private let menus = """
 
     let gone = Challenge.Place(key: "x", label: "Poll", service: "Forum", least: 0, most: 3, fields: [])
     let problem = await #expect(throws: HalfAdded.self) { try await page.addInjection(gone) }
-    #expect(problem?.message == "Injection 6 was added, but its action menu does not offer Poll; on the page, choose Forum as its site and Poll as its action.")
+    #expect(problem?.message == "Surface 6 was added, but its action menu does not offer Poll; on the page, choose Forum as its site and Poll as its action.")
     #expect(try await page.view.evaluateJavaScript("window.sent === undefined") as? Bool == true)
 }
 

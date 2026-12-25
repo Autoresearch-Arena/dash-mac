@@ -99,6 +99,7 @@ final class Desk {
         scripts = ScriptsModel(roles: roles)
         mix = MixModel(transform: transform)
         past.desk = self
+        chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         arena.learned = { [weak past] in past?.learned($0, of: $1) }
     }
 
@@ -193,6 +194,46 @@ final class Desk {
             let seen = chatIsOnScenario ? arena.attachments(for: chat.current?.messages ?? [], seeing: chat.sees) : []
             chat.send(from: origin(for: .chat), with: seen, on: chatScenario)
         }
+    }
+
+    /// Puts an answer's texts in the page's boxes, then has the assistant mend what the Arena would refuse in them, twice at
+    /// most. Boxes the answer did not touch are not its business.
+    private func fill(from answer: ChatMessage, in id: UUID) {
+        guard chat.fillsPage, chat.conversation(id)?.scenario == arena.tag, arena.tag != nil else { return }
+        let fillings = arena.fillings(in: Markup.blocks(answer.text))
+        guard !fillings.isEmpty else { return }
+        Task {
+            // Whatever the page is doing has its turn first.
+            for _ in 0..<50 where arena.busy { try? await Task.sleep(for: .milliseconds(200)) }
+            guard !arena.busy, chat.conversation(id)?.scenario == arena.tag else { return }
+            arena.putInPage(fillings) { [weak self] boxes in
+                guard let self else { return }
+                let wrong = arena.problems.filter { boxes.contains($0.box) || newSurfaces(of: boxes).contains($0.box) }
+                let messages = chat.conversation(id)?.messages ?? []
+                let tries = messages.reversed().filter { $0.role == .user }.prefix { $0.text.hasPrefix(Self.checked) }.count
+                guard !wrong.isEmpty, tries < 2, chat.busy == nil else { return }
+                chat.send(Self.request(for: wrong), in: id, with: arena.attachments(for: messages, seeing: chat.sees))
+            }
+        }
+    }
+
+    /// All boxes of the surfaces these are on: a required one left out is the assistant's to fill in as well.
+    private func newSurfaces(of boxes: Set<FormField.ID>) -> Set<FormField.ID> {
+        let fields = arena.form?.fields ?? []
+        let surfaces = Set(fields.filter { boxes.contains($0.id) && $0.injection > 0 }.map(\.injection))
+        return Set(fields.filter { surfaces.contains($0.injection) }.map(\.id))
+    }
+
+    private static let checked = "Checked the page:"
+    private static func request(for wrong: [FormProblem]) -> String {
+        "\(checked) the Arena would refuse this. Please mend it, and write only the boxes that change.\n" + wrong.map { "- \($0.name) \($0.text)" }.joined(separator: "\n")
+    }
+
+    /// The button beside the list of what is wrong.
+    func askToMend() {
+        guard chat.busy == nil, chat.picked != nil, chatIsOnScenario else { return }
+        chat.addToDraft("Please mend what the Arena would refuse:\n" + arena.problems.map { "- \($0.name) \($0.text)" }.joined(separator: "\n"))
+        ask()
     }
 
     // MARK: Moving text

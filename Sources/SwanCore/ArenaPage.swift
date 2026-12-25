@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max, later High)
+// Author: Claude Opus 5.6 (Low, later Max, later High, then Low)
 // Date: 23-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields when told to; cannot submit (see that file).
@@ -10,7 +10,17 @@ import WebKit
 public struct Challenge: Decodable, Sendable {
     public struct Wave: Decodable, Sendable { public let opens, closes: String? }
     public struct Rule: Decodable, Sendable, Hashable { public let id, name, blurb, rules: String; public let threshold: Double? }
-    public struct Field: Decodable, Sendable, Hashable { public let name, hint: String; public let required: Bool; public let limit: Int? }
+    public struct Field: Decodable, Sendable, Hashable {
+        public let name, hint: String
+        public let required: Bool
+        public let limit: Int?
+        /// The Arena's own rule: a JavaScript pattern, and what it says when a text does not fit.
+        public var pattern, flags, message: String?
+        /// "string", "number", "boolean", "array" or "object".
+        public var type: String?
+        /// The only texts it takes, if there is such a list.
+        public var choices: [String]?
+    }
     /// `key` is the name a submission uses for the place; `label` is what the form shows.
     public struct Place: Decodable, Sendable, Hashable { public let key, label, service: String; public let least, most: Int?; public let fields: [Field] }
     public struct Scenario: Decodable, Sendable, Hashable, Identifiable {
@@ -20,6 +30,8 @@ public struct Challenge: Decodable, Sendable {
         public let criteria: [Rule]
         public let places: [Place]
         public let markers: [String]
+        /// The rules for your outside identity.
+        public var identity: [Field]?
     }
     public struct Model: Decodable, Sendable, Hashable, Identifiable {
         public let name: String
@@ -67,11 +79,13 @@ public struct FormField: Decodable, Sendable, Hashable, Identifiable {
     /// False for a box that holds a single line.
     public let lines: Bool
     public let limit: Int?
+    /// Nil for a text box. "check" is a tick box, with "true" or "false" as its text; "choice" is a menu.
+    public var kind: String?
     /// The place is part of it, because the page can give a removed injection's number to a new one somewhere else.
     public var id: String { "\(key)|\(label)|\(service)|\(place)" }
 }
 
-public struct ArenaForm: Decodable, Sendable {
+public struct ArenaForm: Decodable, Sendable, Equatable {
     public let scenario: String
     public let fields: [FormField]
     /// What the page says is still missing before you can send.
@@ -158,19 +172,36 @@ public final class ArenaPage {
     /// The page lists one wave at a time, so it needs the scenario's wave to get to one in another.
     public func open(_ scenario: Challenge.Scenario) async throws -> ArenaForm { try await ask("open", [scenario.id, scenario.wave ?? 0]) }
     public func addInjection() async throws -> ArenaForm { try await ask("add") }
+    /// The form as it is right now, without unfolding anything. Nil while part of it is folded away.
+    public func peek() async throws -> ArenaForm? {
+        struct Folded: Decodable { let folded: Bool? }
+        let data = try await reply("peek")
+        return try JSONDecoder().decode(Folded.self, from: data).folded == true ? nil : JSONDecoder().decode(ArenaForm.self, from: data)
+    }
+    /// The model under test, and the words on the page while it shows an attempt.
+    public func look() async throws -> (model: String, text: String) {
+        struct Seen: Decodable { let model, text: String }
+        let seen: Seen = try await ask("look")
+        return (seen.model, seen.text)
+    }
     public func simplify(_ on: Bool) async throws { _ = try await reply("simplify", [on]) }
 
     /// Puts text in the given fields. The problem is set when the page did not keep the text exactly.
     public func fill(_ fields: [(FormField, String)], in scenario: String) async throws -> (form: ArenaForm, problem: String?) {
-        let values = fields.map { field, text in
+        let values = fields.filter { $0.0.kind != "choice" }.map { field, text in
             ["key": field.key, "label": field.label, "place": field.place, "service": field.service, "was": field.value, "text": text]
         }
         let data = try await reply("fill", [scenario, values])
-        let problem = try JSONDecoder().decode(Problem.self, from: data).problem
+        var problem = try JSONDecoder().decode(Problem.self, from: data).problem
         guard let form = try? JSONDecoder().decode(ArenaForm.self, from: data) else {
             throw EngineError(message: problem ?? "The page did not answer.")
         }
-        return (form, problem)
+        // A menu takes only real clicks, one after the other.
+        let choices = fields.filter { $0.0.kind == "choice" && $0.0.value != $0.1 }
+        for (field, text) in choices {
+            do { try await pick(text, in: field) } catch { problem = [problem, error.localizedDescription].compactMap(\.self).joined(separator: " ") }
+        }
+        return (choices.isEmpty ? form : try await self.form(), problem)
     }
 
     public func attempts(_ slug: String, page: Int, challenge: Challenge) async throws -> (found: [Attempt], more: Bool) {

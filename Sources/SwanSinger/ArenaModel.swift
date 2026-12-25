@@ -42,6 +42,8 @@ final class ArenaModel {
     private var fresh: Set<String> = []
     /// Texts you typed that Use Again or Put Back wrote over, until you close the bar that offers them.
     private var replaced: [KeptText] = []
+    /// The model under test, and what the page shows while it is not showing a form.
+    var seen: (model: String, text: String)?
     /// What an answer in Chat last put in each box of the page.
     @ObservationIgnored private var answered: [String: String] = [:]
     /// The box you were last in, by the same key as its draft.
@@ -217,26 +219,63 @@ final class ArenaModel {
         run { [self] in try await fillNow() }
     }
 
-    /// Texts from an answer in Chat, straight into the page's boxes. The form is read first, because you may have typed
-    /// on the page itself. What an answer writes over is kept in reach, unless it was itself an earlier answer.
-    func putInPage(_ texts: [(box: FormField.ID, text: String)]) {
+    /// Texts from an answer in Chat, straight into the page's boxes, adding the surfaces that are missing first. The form is
+    /// read again before that, because you may have typed on the page itself. What an answer writes over is kept in
+    /// reach, unless it was itself an earlier answer. `done` is told which boxes were filled.
+    func putInPage(_ fillings: [Filling], done: @escaping (Set<FormField.ID>) -> Void = { _ in }) {
         showPage = true
         run { [self] in
-            form = try await page?.form()
-            guard let form, pageMatches else { note = "The page is on another scenario. Switch the page first."; return }
-            var boxes: Set<FormField.ID> = []
-            for (id, text) in texts {
-                guard let box = form.fields.first(where: { $0.id == id }) else { continue }
+            let mine = turn
+            func stillOn() throws { if mine != turn { throw CancellationError() } }
+            guard let page, let scenario else { return }
+            form = try await page.form()
+            try stillOn()
+            guard pageMatches else { throw EngineError(message: "The page is on another scenario. Switch the page first.") }
+            guard form?.fields.isEmpty == false else { throw EngineError(message: "The page is showing an attempt. Press New on the page, then Put in Page.") }
+
+            let spots = fillings.compactMap { if case .spot(let spot, _) = $0.target { spot } else { nil } }
+            var left = form?.missing(for: spots, in: scenario) ?? [], trouble: String?
+            let all = left.count
+            if !left.isEmpty { await pageOnScreen(page) }
+            while let place = left.first {
+                note = "Adding surface \(all - left.count + 1) of \(all): \(place.label)"
+                do { form = try await page.addInjection(place) } catch {
+                    try stillOn()
+                    // Whatever is there by now still gets its text.
+                    trouble = error.localizedDescription
+                    form = try await page.form()
+                    break
+                }
+                try stillOn()
+                let now = form?.missing(for: spots, in: scenario) ?? []
+                guard pageMatches, now.count < left.count else { trouble = "The page did not add \(place.label). Add it there by hand."; break }
+                left = now
+            }
+            try stillOn()
+            note = nil
+
+            var boxes: Set<FormField.ID> = [], homeless: [String] = []
+            for filling in fillings {
+                let found: FormField? = switch filling.target {
+                case .box(let id): form?.fields.first { $0.id == id }
+                case .spot(let spot, _): form?.box(for: spot, in: scenario)
+                }
+                guard let box = found else {
+                    if case .spot(_, let name) = filling.target { homeless.append(name) } else { homeless.append("a box that is gone") }
+                    continue
+                }
                 let there = box.value
-                if draft(box) == nil, !there.isEmpty, there != text, answered[key(box)] != there {
+                if box.kind == nil, draft(box) == nil, !there.isEmpty, there != filling.text, answered[key(box)] != there {
                     replaced.append(KeptText(id: key(box), name: Self.name(of: box), text: there))
                 }
-                replace(text, in: box)
-                boxes.insert(id)
+                replace(filling.text, in: box)
+                boxes.insert(box.id)
             }
             try await fillNow(boxes)
-            for box in self.form?.fields ?? [] where boxes.contains(box.id) { answered[key(box)] = box.value }
-            if boxes.count < texts.count { note = "The page no longer has a box for \(boxes.isEmpty ? "this text" : "some of these texts")." }
+            for box in form?.fields ?? [] where boxes.contains(box.id) { answered[key(box)] = box.value }
+            if !homeless.isEmpty { trouble = [trouble, "Not filled in: \(homeless.formatted(.list(type: .and)))."].compactMap(\.self).joined(separator: " ") }
+            if let trouble { problem = [problem, trouble].compactMap(\.self).joined(separator: " ") }
+            done(boxes)
         }
     }
 

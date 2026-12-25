@@ -44,7 +44,7 @@ public struct ModelChoice: Codable, Sendable, Hashable, Identifiable {
 
 /// Something of the Arena that went along with a question, kept apart so the chat can fold it.
 public struct ChatAttachment: Codable, Sendable, Hashable {
-    public enum Kind: String, Codable, Sendable { case brief, boxes, result }
+    public enum Kind: String, Codable, Sendable { case brief, boxes, result, page }
     public let kind: Kind
     /// What the chat calls it, such as "3 boxes".
     public let name: String

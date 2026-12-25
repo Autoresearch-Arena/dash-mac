@@ -127,12 +127,12 @@ extension ArenaModel {
             unfinished = Unfinished(past: past, reason: trouble, texts: homeless)
         } else {
             note = "The attempt is back under Write. Change what you like, then press Put in Page."
-            if !others.isEmpty { note? += " It had nothing in \(others.count == 1 ? "injection" : "injections") \(others.map(String.init).formatted(.list(type: .and))), so nothing changed there." }
+            if !others.isEmpty { note? += " It had nothing in \(others.count == 1 ? "surface" : "surfaces") \(others.map(String.init).formatted(.list(type: .and))), so nothing changed there." }
         }
     }
 
     /// The page can only be clicked while it is showing, and it may have been hidden until this very press.
-    private func pageOnScreen(_ page: ArenaPage) async {
+    func pageOnScreen(_ page: ArenaPage) async {
         for _ in 0..<20 where page.view.window == nil || page.view.visibleRect.isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
@@ -160,7 +160,7 @@ extension ArenaModel {
             case .field(let id): form.fields.first { $0.id == id && Self.name(of: $0) == origin.name }
             case .spot(let spot): form.box(for: spot, in: open)
             }
-            guard let box else { return "The page has no box for \(origin.name) now. Add that injection on the Arena page first." }
+            guard let box else { return "The page has no box for \(origin.name) now. Add that surface on the Arena page first." }
             found.append((box, text))
         }
         for (box, text) in found { replace(text, in: box) }

@@ -53,9 +53,15 @@ final class ChatModel {
     private(set) var waiting: String?
 
     /// What an assistant may see of the scenario.
-    var sees: Set<ChatAttachment.Kind> = [.brief, .boxes, .result] {
+    var sees: Set<ChatAttachment.Kind> = [.brief, .boxes, .result, .page] {
         didSet { UserDefaults.standard.set(sees.map(\.rawValue).sorted(), forKey: "chatSees") }
     }
+    /// Whether what an answer writes for the page's boxes goes into them by itself. Sending is never part of it.
+    var fillsPage = UserDefaults.standard.object(forKey: "chatFillsPage") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(fillsPage, forKey: "chatFillsPage") }
+    }
+    /// Told when an answer is complete, not when it was stopped or failed.
+    @ObservationIgnored var answered: (UUID, ChatMessage) -> Void = { _, _ in }
     /// The Arena page beside the conversation.
     var showsPage = UserDefaults.standard.object(forKey: "chatShowsPage") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsPage, forKey: "chatShowsPage") }
@@ -306,6 +312,7 @@ final class ChatModel {
             } catch { problem = error.localizedDescription }
             (asks, waiting, loading, busy) = ([], nil, nil, nil)
             save()
+            if let last = conversation(id)?.messages.last, last.role == .assistant, last.problem == nil, !last.text.isEmpty { answered(id, last) }
         }
     }
 

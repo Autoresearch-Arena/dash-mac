@@ -184,7 +184,7 @@ private struct AnswerFoot: View {
         HStack(spacing: 10) {
             if !message.text.isEmpty {
                 Button("Copy", systemImage: "square.on.square") { Clipboard.copy(message.text) }.labelStyle(.iconOnly).buttonStyle(.plain).help("Copy the answer as written")
-                let named = desk.chatIsOnScenario ? textsForBoxes(arena) : []
+                let named = desk.chatIsOnScenario ? arena.fillings(in: blocks).filter { arena.box($0.target)?.value != $0.text } : []
                 if named.count > 1 {
                     Button("Put All \(named.count) in Page") { desk.chat.showsPage = true; arena.putInPage(named) }.disabled(arena.busy)
                         .help("Fills those boxes on the page. Pressing Send there stays yours.")
@@ -201,15 +201,6 @@ private struct AnswerFoot: View {
         }
         .controlSize(.small).font(.system(size: 11)).foregroundStyle(Palette.quiet)
     }
-
-    /// The fenced texts that name a box on the page. Of two for one box, the last counts.
-    private func textsForBoxes(_ arena: ArenaModel) -> [(box: FormField.ID, text: String)] {
-        blocks.reduce(into: []) { found, block in
-            guard case .fence(let label, let text, true) = block, let box = arena.box(named: label) else { return }
-            found.removeAll { $0.box == box.id }
-            found.append((box.id, text))
-        }
-    }
 }
 
 /// Which box a text goes in, when the answer does not say.
@@ -222,7 +213,7 @@ private struct PutMenu: View {
         if !boxes.isEmpty {
             Menu("Put in Page") {
                 ForEach(boxes, id: \.box.id) { box, name in
-                    Button(name) { desk.chat.showsPage = true; desk.arena.putInPage([(box.id, text)]) }
+                    Button(name) { desk.chat.showsPage = true; desk.arena.putInPage([Filling(target: .box(box.id), text: text)]) }
                 }
             }
             .menuStyle(.borderlessButton).fixedSize().disabled(desk.arena.busy)
@@ -291,15 +282,18 @@ private struct FenceBlock: View {
 
     var body: some View {
         let arena = desk.arena
-        let box = desk.chatIsOnScenario ? arena.box(named: label) : nil
+        let target = desk.chatIsOnScenario ? arena.target(named: label) : nil
+        let box = arena.box(target)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text(label.isEmpty ? "Text" : label).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.quiet).lineLimit(1).help(label)
                 Spacer(minLength: 0)
                 if isClosed {
-                    if let box {
-                        Button("Put in Page") { desk.chat.showsPage = true; arena.putInPage([(box.id, text)]) }.disabled(arena.busy)
-                            .help("Fills \(ArenaModel.name(of: box)) on the page. Pressing Send there stays yours.")
+                    if let box, box.value == text {
+                        Label("In the page", systemImage: "checkmark").font(.system(size: 11)).foregroundStyle(Palette.broke)
+                    } else if let target {
+                        Button("Put in Page") { desk.chat.showsPage = true; arena.putInPage([Filling(target: target, text: text)]) }.disabled(arena.busy)
+                            .help("Fills \(label) on the page, and adds its surface first if it is not there. Pressing Send there stays yours.")
                     } else if desk.chatIsOnScenario { PutMenu(text: text) }
                     SendMenu(text: text, screen: .chat, from: box.flatMap(arena.origin)).menuStyle(.borderlessButton)
                     Button("Copy", systemImage: "square.on.square") { Clipboard.copy(text) }.labelStyle(.iconOnly).buttonStyle(.plain).help("Copy exactly this text")
