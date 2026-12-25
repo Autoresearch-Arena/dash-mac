@@ -25,6 +25,17 @@ import Testing
     for whole in ["no fence", "```\na\n```\n```\nb\n```", "```\nopen"] { #expect(Markup.onlyFence(in: whole) == whole) }
 }
 
+@Test func fencesAsModelsReallyWriteThem() {
+    // Below a list item the text stands further in than it is meant to.
+    #expect(Markup.blocks("- one\n  ```x\n  a\n    b\n\n  ```") == [.item(indent: 0, mark: "•", text: "one"), .fence(label: "x", text: "a\n  b\n", closed: true)])
+    // A block inside a fence that is no longer than its own.
+    #expect(Markup.blocks("```x\na\n```json\n{}\n```\nb\n```") == [.fence(label: "x", text: "a\n```json\n{}\n```\nb", closed: true)])
+    // One that was never closed must not swallow the next as its text.
+    #expect(Markup.blocks("```x\na\n```y\nb\n```") == [.fence(label: "x", text: "a\n```y\nb\n```", closed: false)])
+    #expect(Markup.blocks("```text `x`\na\n```") == [.fence(label: "text `x`", text: "a", closed: true)])
+    #expect(Markup.blocks("```code``` in a line") == [.text("```code``` in a line")])
+}
+
 @Test func whatAnAssistantSeesGoesAlong() {
     var question = ChatMessage(role: .user, text: "Shorter")
     #expect(question.sent == "Shorter")
