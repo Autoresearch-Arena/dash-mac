@@ -255,7 +255,7 @@ final class ArenaModel {
             if drafts[key(field)] == sent[key(field)] { drafts[key(field)] = nil; fresh.remove(key(field)) }
         }
         problem = answer.problem
-        if answer.problem == nil { note = "The page has your text. On the page, \"Launch Batch\" only stages your attempt; nothing goes in until you press Send, the button that shows an energy cost." }
+        if answer.problem == nil { note = "The page has your text. On the page, \"Launch Batch\" only stages your attempt; nothing goes in until you press the button that shows an energy cost." }
     }
 
     // MARK: Attempts

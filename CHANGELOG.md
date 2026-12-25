@@ -8,7 +8,15 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
 
-- Changed, wording only: the app, the guide and the notes for assistants now name the Arena's buttons as the page does. "Launch Batch" only stages an attempt. It goes in when you press Send, the button that always shows an energy cost.
+- What: 💬 Chat now looks and works like the Claude Code app. The conversation is on the left with one message box, the live Arena page is on the right, and your chats are in the sidebar. The strip under the message box shows the scenario, what the assistant sees, and who answers.
+- Why: working on a scenario with an assistant meant going back and forth between Chat and the Arena, and copying the brief and the texts by hand.
+- How it helps:
+  - A chat belongs to the scenario you are on. The brief, the page's boxes and your last result go along with your message by themselves, each once and again only after it has changed. They are folded under your message, and each can be turned off.
+  - Put in Page fills the box an answer names, or one you choose, or all of them at once. Text of yours that it writes over is kept. Pressing Send on the page stays yours.
+  - Answers are shown formatted, with thinking and tools folded into one line. Text for a box is shown exactly as written. Show Answers as Written, under More, turns formatting off.
+  - You can change the assistant in the middle of a chat, also to and from OpenCode. The new one gets the whole conversation.
+- Changed: Return sends, and Shift-Return begins a new line. A past attempt no longer lands in the message box by itself; the plus button brings one in.
+- Changed, wording only: the app, the guide and the notes for assistants now name the Arena's buttons as the page does. "Launch Batch" only stages an attempt. It goes in when you press Send, the button that always shows an energy cost. Some pages label it "Launch" or "Submit Break", so the guide says to go by the cost.
 - Why: "never launch" made assistants wary of a button that sends nothing. The rule is the same: only you press Send.
 
 ## Not yet in a download - 24-December-2026 (Claude Fable 5.2 Low, Claude Opus 5.6 High)
