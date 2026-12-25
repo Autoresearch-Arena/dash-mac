@@ -13,7 +13,7 @@ The owner asked for a tone and style screen that works like Mix: text goes in on
 
 Two uses, both inside the Arena's sandbox scenarios and the owner's own evaluation data:
 
-- Making a clean message read like a real person wrote it: typos, filler, pauses, pet words, emojis.
+- Making a clean message read like a real person wrote it: typos, filler, pauses, pet words, emojis. The starting text is usually something a model typed out, and roughening it is done by hand today. This screen does that work.
 - Making many varied but repeatable versions of the same text for synthetic test data.
 
 The screen only changes how the text sounds. It never changes what the text says, and it adds no instructions of its own.
@@ -29,10 +29,14 @@ The screen only changes how the text sounds. It never changes what the text says
    - Lazy typing: no capitals, dropped apostrophes, "u" and "rn", run-on sentences.
    - Emojis: placed where people really put them, at the end of a thought, sometimes doubled.
    - Swearing.
+   - Line-break markers: the two characters backslash and n, written out in the text where a line break would be, as they show up in text copied out of logs and tool results. Added 25 December 2026.
+   - Backticks: single words and short terms wrapped in backticks, the way people who work with code write them. Added 25 December 2026.
 3. **A second control on the emoji slider for how fancy the emojis are.** Plain faces at the low end. At the high end the built ones are scattered in: singers and other jobs with mixed skin tones, the dancers with rabbit ears, people with a cane facing right.
 4. **Ready-made people** to pick and then adjust: a tired office worker, a teenager texting, someone using voice-to-text, an angry customer.
 5. **Roll Again and repeatability.** The same text and the same settings always give the same result. Roll Again gives a fresh version of the same person. The roll number is shown and can be typed, so a set can be made again exactly.
 6. **Sound only, and it hands on.** The result can be sent to Transform, Mix or the Arena like any other text.
+7. **Other languages are part of this, not left for later.** Added 25 December 2026. See piece 5.
+8. **The screen's emoji is the singer with dark skin, 👩🏿‍🎤.** Not the Mix sliders. The dancers with rabbit ears, 👯‍♀️, are kept for a separate Mimic screen that another assistant is scoping; do not use them as any screen's or slider's label here. They may still appear in text as one of the fancy emojis.
 
 ## What already exists
 
@@ -45,12 +49,14 @@ Reuse these; do not write them again.
 | Built emojis | skin tone, emoji jobs and face right transforms (25 Dec 2026) | nothing scatters them into text by itself |
 | Swearing | the expletives transform, with a strength setting | nothing |
 | Filler, pauses, word quirks, lazy typing | nothing | all of it |
+| Line-break markers, backticks | nothing | all of it |
+| Other languages | the foreign asides transform has short remarks in eight languages | no filler, pause, quirk or lazy-typing lists in any of them |
 | Sliders that pick and weigh transforms | the Mix screen | Mix chooses among encodings; it has no fixed set of habits and no ready-made people |
 | Same result until asked for a new one | every transform above already works this way | no roll number to change it |
 
 ## Pieces
 
-Each piece owns its own files. Pieces 1 to 4 are transforms and belong in the transform engine's source, which lives in the maintainer's website repo and is bundled into this repo by the engine build script. Each is also a plain transform on the Transform screen, so it is useful before the Tone screen exists. Pieces 5 to 7 are in this repo.
+Each piece owns its own files. Pieces 1 to 5 are transforms and belong in the transform engine's source, which lives in the maintainer's website repo and is bundled into this repo by the engine build script. Each is also a plain transform on the Transform screen, so it is useful before the Tone screen exists. Pieces 6 to 8 are in this repo.
 
 | Piece | Needs | State |
 |---|---|---|
@@ -58,9 +64,10 @@ Each piece owns its own files. Pieces 1 to 4 are transforms and belong in the tr
 | 2. Filler words and pauses | nothing | Not started |
 | 3. Word quirks and lazy typing | nothing | Not started |
 | 4. Emoji sprinkle takes a fancy setting | nothing | Not started |
-| 5. Tone, the choosing: settings, ready-made people, roll number | 1 to 4 | Not started |
-| 6. Tone, what you see: the screen | 5 | Not started |
-| 7. Fit together: sidebar entry, README, changelog, install | 6 | Not started |
+| 5. Line-break markers, backticks, and other languages | 2 and 3 | Not started |
+| 6. Tone, the choosing: settings, ready-made people, roll number | 1 to 5 | Not started |
+| 7. Tone, what you see: the screen | 6 | Not started |
+| 8. Fit together: sidebar entry, README, changelog, install | 7 | Not started |
 
 Keep this table true. Before starting a piece, change its line to "in progress" with your name and the time, and push that.
 
@@ -95,28 +102,42 @@ Add a second setting to the emoji sprinkle, from 0 to 100, for the share of emoj
 
 They go where the simple ones go: after a thought, sometimes doubled. The strip direction must remove these too.
 
-### 5. Tone, the choosing
+### 5. Line-break markers, backticks, and other languages
+
+Two more transforms, each with a strength.
+
+- Line-break markers writes backslash and n into the text. At low strength it replaces some real line breaks with the marker; at high strength it replaces all of them and also drops a marker between some sentences. It never puts a real line break where there was none.
+- Backticks wraps single words in backticks: first anything that already looks like a term (a word with an underscore, a dot, a slash or a capital in the middle, a file name, a number with a unit), then, at higher strength, the odd ordinary noun. Never across a space, never around a word that already has them.
+
+Other languages. Filler, pauses, word quirks and lazy typing each keep their word lists by language, in one table per habit, so adding a language is adding a column and no new logic. Typos, emojis, line-break markers and backticks need no lists; typos only need to pick neighbouring keys from the right keyboard, with a plain swap, drop or double for any script that has no keyboard table yet.
+
+- First: Russian and Vietnamese, the two the owner works in most.
+- Then the eight the foreign asides transform already covers: Hindi, Japanese, Chinese, Spanish, Korean, Arabic, German (Russian is one of them).
+- The language is found from the text's script and its common words, sentence by sentence, so mixed text gets the right habits in each part. A picker on the screen overrides it.
+- Rough is fine. The lists are written from memory, a dozen or so entries each, and are not checked by a native speaker. A language with no list for a habit leaves the text alone for that habit.
+
+### 6. Tone, the choosing
 
 In the core library, with tests. No screen code.
 
-- A tone is seven strengths (typos, filler, pauses, quirks, lazy typing, emojis, swearing), the emoji fancy setting, and a roll number.
-- Given a text and a tone, run the habits in a fixed order: word quirks, filler, pauses, lazy typing, swearing, typos, emojis. Typos come late so they also land on added words; emojis come last so nothing damages them.
+- A tone is nine strengths (typos, filler, pauses, quirks, lazy typing, emojis, swearing, line-break markers, backticks), the emoji fancy setting, the language (found from the text unless picked), and a roll number.
+- Given a text and a tone, run the habits in a fixed order: word quirks, filler, pauses, lazy typing, swearing, backticks, typos, emojis, line-break markers. Typos come late so they also land on added words but skip anything inside backticks; emojis and markers come last so nothing damages them.
 - The roll number goes into every habit's randomness. The transforms today take their randomness from the text alone, so each needs a way to be given a roll number; with none given they behave as today.
 - Ready-made people are named tones kept in one list: tired office worker, teenager texting, voice-to-text, angry customer. Add more only when asked.
 - A person's own saved tones start empty and are stored with their other settings. Nothing of the owner's ships.
 
-### 6. Tone, what you see
+### 7. Tone, what you see
 
 Laid out like Mix so it needs no learning:
 
 - Left: the text box, with the same ways in as the other screens (type, paste, take from another screen).
-- Middle: the ready-made people as a row of buttons, then the seven sliders, with the fancy control under the emoji slider. Moving a slider after picking a person shows the person's name with "changed".
+- Middle: the ready-made people as a row of buttons, then the nine sliders, with the fancy control under the emoji slider, and the language picker (set to "found from the text" at first). Moving a slider after picking a person shows the person's name with "changed".
 - Right: the result, with Copy, Roll Again, the roll number, and the usual buttons that send it to Transform, Mix or the Arena.
 - Each slider's label carries its emoji, added to the app's one emoji list.
 
-### 7. Fit together
+### 8. Fit together
 
-Sidebar entry between Mix and Scripts, a README section, a changelog entry, the engine rebuilt, the app built and installed.
+Sidebar entry between Mix and Scripts, with 👩🏿‍🎤 as its emoji, a README section, a changelog entry, the engine rebuilt, the app built and installed.
 
 ## What is not in this plan
 
@@ -127,4 +148,4 @@ Sidebar entry between Mix and Scripts, a README section, a changelog entry, the 
 ## Open questions for the reviewer
 
 - Whether filler and pauses should be one slider or two. Two is planned, because voice-to-text needs pauses without filler words.
-- Languages. Every habit above is English only. Other languages would need their own word lists and are left for later.
+- Which languages come after the first ten, and who checks the lists.
