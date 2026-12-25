@@ -27,6 +27,8 @@ final class ChatModel {
     var draft = "" {
         didSet { if draft.isEmpty { (pulled, broughtText) = ("", false) } }
     }
+    /// Pictures waiting to go with the next message.
+    var pictures: [NewPicture] = []
     var agent = "plan" { didSet { UserDefaults.standard.set(agent, forKey: "agent") } }
 
     /// Every model on your own machines, also those that are only on disk.
@@ -122,7 +124,7 @@ final class ChatModel {
     var levels: [Thinking] { own.first { $0.id == picked?.id }?.levels ?? [] }
     var usesOpenCode: Bool { picked.map(Self.isOpenCode) ?? false }
     var canSend: Bool {
-        busy == nil && picked != nil && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        busy == nil && picked != nil && (!pictures.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     // MARK: Models
@@ -215,10 +217,21 @@ final class ChatModel {
 
     func delete(_ id: UUID) {
         if busy == id { stop() }
+        conversation(id)?.messages.flatMap { $0.pictures ?? [] }.forEach { $0.delete() }
         conversations.removeAll { $0.id == id }
         if listed.isEmpty { conversations.append(Conversation()) }
         if selection == id { selection = listed.first?.id }
         save()
+    }
+
+    /// Adds what `read` finds to the message box, or says why it could not.
+    func attach(_ read: () throws -> [NewPicture]) {
+        do {
+            let found = try read(), room = NewPicture.mostPictures - pictures.count
+            guard !found.isEmpty else { return }
+            pictures += found.prefix(room)
+            problem = found.count > room ? "Only \(NewPicture.mostPictures) pictures fit in one message." : nil
+        } catch { problem = error.localizedDescription }
     }
 
     func addToDraft(_ text: String) { draft = draft.isEmpty ? text : draft + "\n\n" + text }
@@ -246,25 +259,31 @@ final class ChatModel {
     /// `origin` is where the text in the message box came from, if it was brought in.
     func send(from origin: Origin?, with seen: [ChatAttachment] = [], on scenario: ScenarioTag? = nil) {
         guard canSend, let id = current?.id else { return }
+        if !pictures.isEmpty, picked.map(Self.isTool) == true {
+            problem = "Subscription tools get text only here. Pick a model of your own or one under OpenCode, or take the pictures out."
+            return
+        }
+        let text = draft, kept: [ChatPicture]
+        do { kept = try pictures.map { try $0.keep() } } catch { problem = "The pictures could not be saved: \(error.localizedDescription)"; return }
         if current?.messages.isEmpty == true { edit { $0.scenario = scenario } }
-        let text = draft
         if broughtText { brought.append(Brought(chat: id, from: current?.messages.count ?? 0, origin: origin)) }
-        draft = ""
-        send(text, in: id, with: seen)
+        (draft, pictures) = ("", [])
+        send(text, in: id, with: seen, pictures: kept)
     }
 
     /// Sends in any chat, also one another screen is holding. Only one chat is answered at a time.
-    func send(_ text: String, in id: UUID, with seen: [ChatAttachment] = []) {
+    func send(_ text: String, in id: UUID, with seen: [ChatAttachment] = [], pictures: [ChatPicture] = []) {
         guard busy == nil, let model = conversation(id).flatMap(choice) else { return }
         problem = mayWrite ? nil : Self.unsaved
         (busy, began) = (id, .now)
         var question = ChatMessage(role: .user, text: text)
         if !seen.isEmpty { question.seen = seen }
+        if !pictures.isEmpty { question.pictures = pictures }
         edit(id) {
             $0.model = model
             // OpenCode never hears what another assistant says, so its session ends here. The next one gets the whole story.
             if !Self.isOpenCode(model) { $0.session = nil }
-            if $0.messages.isEmpty, $0.title == Conversation().title { $0.title = String(text.split(whereSeparator: \.isNewline).first?.prefix(48) ?? "Chat") }
+            if $0.messages.isEmpty, $0.title == Conversation().title { $0.title = String(text.split(whereSeparator: \.isNewline).first?.prefix(48) ?? pictures.first?.name.prefix(48) ?? "Chat") }
             $0.messages.append(question)
         }
         // Most recently used first.
@@ -274,7 +293,7 @@ final class ChatModel {
         save()
         sending = Task {
             do {
-                if Self.isOpenCode(model) { try await askOpenCode(question.sent, model: model, in: id) }
+                if Self.isOpenCode(model) { try await askOpenCode(question, model: model, in: id) }
                 else if Self.isTool(model) { try await askTool(model, in: id) }
                 else { try await askLocal(model, in: id) }
             } catch where Self.isCancel(error) {
@@ -340,7 +359,7 @@ final class ChatModel {
         edit(id) { $0.messages.append(reply) }
     }
 
-    private func askOpenCode(_ text: String, model: ModelChoice, in id: UUID) async throws {
+    private func askOpenCode(_ question: ChatMessage, model: ModelChoice, in id: UUID) async throws {
         guard let chat = conversations.first(where: { $0.id == id }) else { return }
         let session: String, isNew = chat.session == nil
         if let known = chat.session {
@@ -352,7 +371,9 @@ final class ChatModel {
         }
         let failure: String?
         do {
-            failure = try await follow(session, text: isNew ? SubscriptionTool.prompt(from: chat.messages) : text, in: id, after: chat.messages, speaker: model.name)
+            // A new session gets the pictures from earlier on as well: the last few, and none that is gone.
+            let pictures = isNew ? Array(chat.messages.flatMap { $0.pictures ?? [] }.filter(\.isThere).suffix(NewPicture.mostPictures)) : question.pictures ?? []
+            failure = try await follow(session, text: isNew ? SubscriptionTool.prompt(from: chat.messages, besidePictures: true) : question.sent, pictures: pictures, in: id, after: chat.messages, speaker: model.name)
         } catch {
             _ = mark(id, Self.isCancel(error) ? Self.stopped : "This answer was cut off.")
             // Never leave an agent working where nobody can see or stop it.
@@ -371,11 +392,12 @@ final class ChatModel {
     }
 
     /// Sends the prompt and shows the answer as it grows. Returns OpenCode's own reason if the run failed.
-    private func follow(_ session: String, text: String, in id: UUID, after before: [ChatMessage], speaker: String) async throws -> String? {
-        let prompt = try await openCode.prompt(text, in: session)
+    private func follow(_ session: String, text: String, pictures: [ChatPicture], in id: UUID, after before: [ChatMessage], speaker: String) async throws -> String? {
+        let prompt = try await openCode.prompt(text, pictures: pictures, in: session)
         var lastSeenRunning = ContinuousClock.now
         var misses = 0
         while true {
+            let asked = ContinuousClock.now
             do {
                 let running = try await openCode.running()
                 let turn = try await openCode.turn(in: session, after: prompt)
@@ -402,7 +424,8 @@ final class ChatModel {
                 misses += 1
                 if Self.isCancel(error) || misses > Self.patience { throw error }
             }
-            try await Task.sleep(for: .milliseconds(400))
+            // OpenCode sends the pictures back with every look, so after a slow look it is left alone for longer.
+            try await Task.sleep(for: max(.milliseconds(400), asked.duration(to: .now) * 4))
         }
     }
 

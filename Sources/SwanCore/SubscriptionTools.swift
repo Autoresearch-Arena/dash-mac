@@ -63,11 +63,15 @@ public struct SubscriptionTool: Sendable, Hashable {
         return found
     }
 
-    /// The whole chat as one text, because each run starts from nothing. A single question goes as it is.
-    public static func prompt(from messages: [ChatMessage]) -> String {
-        let said = messages.filter { !$0.text.isEmpty }
-        if said.count == 1, said[0].role == .user { return said[0].sent }
-        let story = said.map { "\($0.role == .user ? "User" : "Assistant"):\n\($0.sent)" }.joined(separator: "\n\n")
+    /// The whole chat as one text, because each run starts from nothing. A single question goes as it is. Pictures are
+    /// only named, unless this text is for someone who gets them as well, and then a single question needs no names.
+    public static func prompt(from messages: [ChatMessage], besidePictures: Bool = false) -> String {
+        let said = messages.filter { !$0.isBlank }
+        func words(_ message: ChatMessage) -> String {
+            ([message.sent].filter { !$0.isEmpty } + (message.pictures ?? []).map(\.standIn)).joined(separator: "\n\n")
+        }
+        if said.count == 1, said[0].role == .user { return besidePictures ? said[0].sent : words(said[0]) }
+        let story = said.map { "\($0.role == .user ? "User" : "Assistant"):\n\(words($0))" }.joined(separator: "\n\n")
         return "This is a conversation so far. Write the assistant's next reply to the last user message, and nothing else.\n\n\(story)"
     }
 
