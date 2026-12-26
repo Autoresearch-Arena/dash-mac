@@ -61,8 +61,7 @@ final class AssistantDesk {
         let boxes = call.texts("boxes").map { $0.count == 1 ? "1 box" : "\($0.count) boxes" }
         let steps = call.steps.isEmpty ? nil : call.steps.map(\.transform).joined(separator: ", ")
         let tab = call.text("tab") ?? call.number("tab").map(String.init)
-        return [tab.map { "tab \($0)" }, call.text("name")].compactMap(\.self).map { $0 + ", " }.joined() + ["scenario", "model", "world", "search", "outcome"].compactMap(call.text).joined(separator: ", ")
-            + [boxes, steps].compactMap(\.self).joined(separator: ", ")
+        return ([tab.map { "tab \($0)" }] + ["name", "scenario", "model", "world", "search", "outcome"].map(call.text) + [boxes, steps]).compactMap(\.self).joined(separator: ", ")
     }
 
     private func work(_ call: ToolCall) async throws -> String {

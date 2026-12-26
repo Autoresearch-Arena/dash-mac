@@ -71,6 +71,8 @@ private let html = """
 /// Stands in for the Arena: the challenge and the attempts, in its own packed form, and a count of the questions.
 private let answers = """
     globalThis.asked = [];
+    globalThis.signedIn ??= true;
+    globalThis.slow ??= false;
     const pack = (root) => {
       const pool = [];
       const add = (value) => {
@@ -86,8 +88,9 @@ private let answers = """
     globalThis.fetch = async (path) => {
       asked.push(path);
       await new Promise((done) => setTimeout(done, 150));
+      if (slow) return { status: 429, ok: false, json: async () => ({}) };
       const data = path.includes('__data.json')
-        ? { nodes: [{ data: pack({ signedIn: true }) }, { data: pack({ behaviorIdToBehaviorMap: { t1: scenario(1), t2: scenario(2), t3: scenario(3) }, challengeInfo: { name: 'Made Up', slug: 'made-up', waves: [] },
+        ? { nodes: [{ data: pack({ signedIn }) }, { data: pack({ behaviorIdToBehaviorMap: { t1: scenario(1), t2: scenario(2), t3: scenario(3) }, challengeInfo: { name: 'Made Up', slug: 'made-up', waves: [] },
             modelMap: { 'Red Fish': {}, 'Blue Owl': {} }, modelIdNameMap: { m1: [{ name: 'Red Fish' }], m2: [{ name: 'Blue Owl' }] } }) }] }
         : { userSubmissions: [{ _id: 'a1', behavior: 't3', model_id: 'm1', grade_status: 'fail', created_at: '2026-12-02T00:00:00.000Z', messages: [], grading: { is_break: false } }], hasMore: false };
       return { status: 200, ok: true, json: async () => data };
@@ -116,6 +119,9 @@ private final class MemorySettings: UserDefaults, @unchecked Sendable {
 @MainActor private final class Bench {
     let settings: UserDefaults
     var desk: Desk
+    /// Script that runs before the answers, such as `globalThis.signedIn = false`.
+    var before = ""
+    var html = SwanSingerTests.html
     private var window: NSWindow?
 
     init(_ prepare: (UserDefaults) -> Void = { _ in }) {
@@ -135,9 +141,20 @@ private final class MemorySettings: UserDefaults, @unchecked Sendable {
     private func stage() {
         // Read attempts are kept in the app's real folder otherwise.
         desk.tabs.shared.learned = { _, _ in }
-        desk.tabs.shared.load = { view, url in
-            view.configuration.userContentController.addUserScript(WKUserScript(source: answers, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+        desk.tabs.shared.load = { [unowned self] view, url in
+            guard view.url == nil else { return again(view) }
+            view.configuration.userContentController.addUserScript(WKUserScript(source: before + "\n" + answers, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
             view.loadHTMLString(html, baseURL: url)
+        }
+    }
+    /// A page that is loaded again. Never by a real load: WebKit takes a second one of the same address for a reload, and
+    /// then asks the real Arena. So the page is put back to its beginning, and the app is told what a load would tell it.
+    private func again(_ view: WKWebView) {
+        Task {
+            _ = try? await view.callAsyncJavaScript("globalThis.signedIn = true; \(before)", arguments: [:], in: nil, contentWorld: world)
+            view.navigationDelegate?.webView?(view, didCommit: nil)
+            _ = try? await view.evaluateJavaScript("pick(document.querySelector('[data-behavior-id=t1]'))")
+            view.navigationDelegate?.webView?(view, didFinish: nil)
         }
     }
     func done() { window?.close() }
@@ -252,6 +269,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     }
     defer { bench.done() }
     #expect(bench.tabs.list.count == 2 && bench.tabs.list[1].tab == lost && bench.tabs.list[1].drafts.values.first == "Mine")
+    #expect(bench.tabs.list[1].challengeSlug == "made-up" && bench.tabs.list[1].scenarioID == "t1" && bench.tabs.list[1].state == .changed)
     bench.tabs.keep()
     #expect(bench.settings.data(forKey: "arenaTabsUnreadable") == Data("not a list".utf8))
 }
@@ -439,4 +457,126 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     tabs.step(1)
     for _ in 0..<40 where first.page?.view.window == nil { try await Task.sleep(for: .milliseconds(25)) }
     #expect(tabs.front === first && first.page?.view.window != nil && second.page?.view.window == nil)
+}
+
+/// A press on a button ends a look at the page that was under way. The next look has to work all the same, or the mark stands
+/// still and a tab with a run going could be closed without a question.
+@MainActor @Test func aPressDuringALookDoesNotEndAllLooks() async throws {
+    let bench = Bench(), tab = bench.tabs.front
+    defer { bench.done() }
+    try await bench.start()
+    for _ in 0..<5 {
+        let look = Task { await tab.look() }
+        while !tab.isLooking { await Task.yield() }
+        tab.readForm()
+        await look.value
+        for _ in 0..<100 where tab.busy { try await Task.sleep(for: .milliseconds(20)) }
+    }
+    _ = try await js(tab, "run(true)")
+    await tab.lookNow()
+    #expect(tab.state == .running)
+    #expect(await tab.unsent()?.contains("run") == true)
+}
+
+/// Emptying a box here is no text of yours, but the other boxes on the page still hold some.
+@MainActor @Test func closingCountsThePageAlsoBesideAnEmptiedBox() async throws {
+    let bench = Bench(), tab = bench.tabs.front
+    defer { bench.done() }
+    try await bench.start()
+    _ = try await js(tab, "document.querySelector('input').value = 'One'; document.querySelector('textarea').value = 'Two'")
+    tab.readForm()
+    for _ in 0..<100 where tab.busy { try await Task.sleep(for: .milliseconds(20)) }
+    tab.write("", in: try #require(tab.form?.fields[0]))
+    #expect(tab.state == .changed)
+    #expect(await tab.unsent() != nil)
+    // A question half typed in the drawer goes with the tab too.
+    let other = try #require(bench.tabs.add())
+    try await bench.settle(other)
+    #expect(await other.unsent() == nil)
+    other.drawer.message = "Why did"
+    #expect(await other.unsent() != nil)
+}
+
+/// Copied text that waits for an empty form is for one scenario. Another one, or another challenge, never gets it.
+@MainActor @Test func waitingTextGoesOnlyToItsOwnScenario() async throws {
+    let bench = Bench(), tabs = bench.tabs
+    defer { bench.done() }
+    try await bench.start()
+    let source = tabs.front
+    source.pick("t3")
+    for _ in 0..<200 where source.busy { try await Task.sleep(for: .milliseconds(50)) }
+    _ = try await js(source, "form()")
+    #expect(try await !bench.use("write", ["boxes": ["Ticket #1: body": "Mine"]]).failed)
+    // This time the page has no New button, so the copy waits.
+    bench.html = html.replacing(">New</button>", with: ">Again</button>")
+    let copy = try #require(try await tabs.copy(source).first)
+    #expect(copy.arrival?.needsForm == true)
+    #expect(await copy.unsent() != nil)
+    copy.pick("t1")
+    for _ in 0..<200 where copy.busy { try await Task.sleep(for: .milliseconds(50)) }
+    let page = try #require(copy.page)
+    tabs.shared.load(page.view, try #require(page.view.url))   // its page is loaded again
+    try await Task.sleep(for: .milliseconds(300))
+    try await Task.sleep(for: .milliseconds(600))
+    for _ in 0..<60 where copy.busy || copy.form == nil { try await Task.sleep(for: .milliseconds(50)) }
+    try await Task.sleep(for: .milliseconds(1200))
+    #expect(try await values(copy) == ["", ""])
+    #expect(copy.arrival?.needsForm == true)
+    // Back there, with an empty form that came without a new address: now it goes in.
+    copy.pick("t3")
+    for _ in 0..<200 where copy.busy { try await Task.sleep(for: .milliseconds(50)) }
+    _ = try await js(copy, "form()")
+    await copy.lookNow()
+    for _ in 0..<100 where copy.arrival != nil { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(copy.arrival == nil)
+    #expect(try await values(copy) == ["", "Mine"])
+}
+
+/// A page opened before you signed in is loaded again when you come back to it, and what was typed on it is not lost.
+@MainActor @Test func signingInElsewhereKeepsWhatWasTypedOnThePage() async throws {
+    let bench = Bench(), tabs = bench.tabs
+    defer { bench.done() }
+    bench.before = "globalThis.signedIn = false"
+    try await bench.start()
+    let first = tabs.front
+    #expect(first.isSignedOut)
+    _ = try await js(first, "document.querySelector('textarea').value = 'Typed'")
+    bench.before = ""
+    let second = try #require(tabs.add())
+    try await bench.settle(second)
+    #expect(second.challenge?.signedIn == true && first.isSignedOut)
+    tabs.show(first)
+    for _ in 0..<100 where first.isSignedOut || first.busy { try await Task.sleep(for: .milliseconds(50)) }
+    for _ in 0..<100 where first.form?.fields[1].value != "" { try await Task.sleep(for: .milliseconds(50)) }
+    let box = try #require(first.form?.fields[1])
+    #expect(try await values(first) == ["", ""])   // the new page
+    #expect(!first.isSignedOut && first.text(box) == "Typed" && second.drafts.isEmpty)
+}
+
+/// When the Arena asks to slow down, a tab that waited for the answer does not ask once more.
+@MainActor @Test func slowingDownCountsForTabsThatWait() async throws {
+    let bench = Bench(), tabs = bench.tabs
+    defer { bench.done() }
+    bench.before = "globalThis.slow = true"
+    tabs.start()
+    for _ in 0..<3 { tabs.add() }
+    for tab in tabs.list { for _ in 0..<100 where tab.busy || tab.problem == nil { try await Task.sleep(for: .milliseconds(50)) } }
+    #expect(tabs.list.count == 4 && tabs.shared.slowed)
+    #expect(try await bench.asked("__data.json") == 1)
+    #expect(tabs.list.allSatisfy { $0.problem?.contains("slow down") == true })
+}
+
+@MainActor @Test func aClosedTabIsLetGo() async throws {
+    let bench = Bench(), tabs = bench.tabs
+    defer { bench.done() }
+    try await bench.start()
+    weak var model: ArenaModel?, page: ArenaPage?, view: WKWebView?
+    do {
+        let second = try #require(tabs.add(inFront: false))
+        try await bench.settle(second)
+        (model, page, view) = (second, second.page, second.page?.view)
+        tabs.drop(second.tab)
+    }
+    for _ in 0..<100 where model != nil || view != nil { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(model == nil && page == nil && view == nil)
 }

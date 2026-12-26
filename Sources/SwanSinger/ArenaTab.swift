@@ -23,6 +23,8 @@ struct KeptTab: Codable, Equatable {
 /// What a page is brought to once it has loaded. The scenario is the tab's own.
 struct Arrival {
     var model = ""
+    /// The scenario the texts were written for. The form of another one never gets them.
+    var scenario = ""
     /// By the names of the boxes, as an assistant writes them, because the page does not have the boxes yet.
     var texts: [(name: String, text: String)] = []
     /// Everything is there but an empty form for the texts. The next one gets them.
@@ -79,9 +81,13 @@ extension ArenaModel {
             case nil: return judged == nil ? .empty : .finished
             }
         }
+        return pageHoldsText ? .filled : .empty
+    }
+
+    /// Text in a folded surface is not in the page, so then what was read before counts too.
+    private var pageHoldsText: Bool {
         let typed = form?.fields.contains { $0.kind == nil && !$0.value.isEmpty } == true
-        // Text in a folded surface is not in the page, so then what was read before counts too.
-        return glance.map { $0.filled || $0.folded && typed } ?? typed ? .filled : .empty
+        return glance.map { $0.filled || $0.folded && typed } ?? typed
     }
 
     /// Looks at the page for the mark. Asks the Arena for nothing, and stays away while something is being done on the page.
@@ -89,9 +95,9 @@ extension ArenaModel {
         guard let page, slug != nil, !busy, !isLooking else { return }
         isLooking = true
         let mine = turn, now = try? await page.glance()
-        guard mine == turn else { return }   // the page was replaced, and whoever came after has a mark of its own
         isLooking = false
-        if let now { saw(now) }
+        // Something was begun on the page meanwhile, or the page was replaced, so this may be old. The next look tells.
+        if mine == turn, let now { saw(now) }
     }
 
     /// The same, but not for longer than a second: a page that hangs must not hold up what you asked for.
@@ -110,9 +116,12 @@ extension ArenaModel {
     func unsent() async -> String? {
         await lookNow()
         if glance?.running == true { return "A run is still going in this tab." }
-        if drafts.values.contains(where: { !$0.isEmpty }) || !replacedHere.isEmpty { return "This tab has text that is not on the page yet." }
-        if arrival?.texts.isEmpty == false { return "The text copied to this tab is still waiting for an empty form." }
-        return state == .filled ? "The boxes on this tab's page hold text that was not sent." : nil
+        if drafts.values.contains(where: { !$0.isEmpty }) || hasReplaced { return "This tab has text that is not on the page yet." }
+        if arrival?.texts.isEmpty == false { return "The text copied to this tab is not on its page yet." }
+        if unfinished != nil { return "A past attempt is only partly back in this tab." }
+        // Not by the mark: a box you emptied here changes that, while the others on the page still hold text.
+        if pageHoldsText { return "The boxes on this tab's page hold text that was not sent." }
+        return drawer.message.contains { !$0.isWhitespace } ? "There is a question to the model in this tab that was not sent." : nil
     }
 
     // MARK: A page that was just opened
@@ -126,6 +135,8 @@ extension ArenaModel {
     /// Brings the page to the tab's scenario, model and text, once. For use inside `run`.
     func settleIn() async throws {
         guard let wanted = arrival, let page else { return }
+        // You went to another scenario while the text waits for a form in its own. It goes on waiting.
+        if wanted.needsForm, scenarioID != wanted.scenario { return }
         let mine = turn
         var trouble: [String] = []
         if let scenario, form?.scenario != scenario.id {
@@ -135,30 +146,43 @@ extension ArenaModel {
                 do { try await open(scenario) } catch { trouble.append(error.localizedDescription) }
             }
         }
-        if !wanted.model.isEmpty, let now = try? await page.look().model, !now.isEmpty, !now.hasSuffix(wanted.model) {
+        // What was kept can also be the page's words for no model at all.
+        if challenge?.models.contains(where: { $0.name == wanted.model }) == true, let now = try? await page.look().model, !now.isEmpty, !now.hasSuffix(wanted.model) {
             do { try await switchModel(wanted.model) } catch { trouble.append(error.localizedDescription) }
         }
-        if !wanted.texts.isEmpty, let scenario {
-            if pageMatches {
-                // The page opens your last attempt at a scenario, and that has no boxes.
-                if form?.fields.isEmpty == true { form = try await page.fresh() }
-                if form?.fields.isEmpty == true {
-                    arrival?.needsForm = true
-                    note = "The page is showing an attempt. Press New on the page, and the copied text goes in by itself."
-                    return
+        if !wanted.texts.isEmpty {
+            if pageMatches, scenarioID == wanted.scenario {
+                do {
+                    guard try await bring(wanted.texts, to: page, &trouble) else {
+                        arrival?.needsForm = true
+                        note = "The page is showing an attempt. Press New on the page, and the copied text goes in by itself."
+                        return
+                    }
+                } catch {
+                    // The text is still in the tab it was copied from, so this one is not left waiting for ever.
+                    guard mine == turn else { throw error }
+                    trouble.append(error.localizedDescription)
                 }
-                var fillings: [Filling] = [], lost: [String] = []
-                for (name, text) in wanted.texts {
-                    if let target = scenario.target(named: name, on: form) { fillings.append(Filling(target: target, text: text)) } else if !text.isEmpty { lost.append(name) }
-                }
-                _ = try await putNow(fillings)
-                if let problem { trouble.append(problem) }
-                if !lost.isEmpty { trouble.append("There is no box here for \(lost.formatted(.list(type: .and))).") }
-            } else { trouble.append("The page did not go to \(scenario.code), so the text was not copied.") }
+            } else { trouble.append("The page did not go to the scenario of the text, so the text was not copied.") }
         }
         guard mine == turn else { return }   // the page was replaced; the next one starts again
         arrival = nil
         if !trouble.isEmpty { problem = trouble.joined(separator: " ") }
+    }
+
+    /// Fills the boxes with these names. False when the page has no form to put them in.
+    private func bring(_ texts: [(name: String, text: String)], to page: ArenaPage, _ trouble: inout [String]) async throws -> Bool {
+        // The page opens your last attempt at a scenario, and that has no boxes.
+        if form?.fields.isEmpty == true { form = try await page.fresh() }
+        guard form?.fields.isEmpty == false, let scenario else { return false }
+        var fillings: [Filling] = [], lost: [String] = []
+        for (name, text) in texts {
+            if let target = scenario.target(named: name, on: form) { fillings.append(Filling(target: target, text: text)) } else if !text.isEmpty { lost.append(name) }
+        }
+        _ = try await putNow(fillings)
+        if let problem { trouble.append(problem) }
+        if !lost.isEmpty { trouble.append("There is no box here for \(lost.formatted(.list(type: .and))).") }
+        return true
     }
 
     // MARK: The screen
