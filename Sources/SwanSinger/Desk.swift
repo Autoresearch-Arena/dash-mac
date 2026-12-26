@@ -70,7 +70,9 @@ final class Desk {
         didSet { if screen == .chat, oldValue != .chat { matchChat() } }
     }
     let roles = ModelRoles()
-    let arena = ArenaModel()
+    let tabs: ArenaTabs
+    /// The tab in front. Work that takes a while keeps hold of the one it began in.
+    var arena: ArenaModel { tabs.front }
     let transform = TransformModel()
     let mix: MixModel
     let tone: ToneModel
@@ -96,7 +98,8 @@ final class Desk {
         set { UserDefaults.standard.set(newValue, forKey: "setupShown") }
     }
 
-    init() {
+    init(settings: UserDefaults = .standard) {
+        tabs = ArenaTabs(settings: settings)
         chat = ChatModel(roles: roles)
         dossier = DossierModel(roles: roles)
         scripts = ScriptsModel(roles: roles)
@@ -108,7 +111,7 @@ final class Desk {
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         dossier.changed = { [weak tape] in tape?.know($0) }
         tape.know(dossier.worlds)
-        arena.learned = { [weak past] in past?.learned($0, of: $1) }
+        tabs.shared.learned = { [weak past] in past?.learned($0, of: $1) }
     }
 
     /// Runs as the window opens, so the Arena page is loading from the first second whatever you look at. Only the first
@@ -116,7 +119,7 @@ final class Desk {
     func start() {
         guard !started else { return }
         started = true
-        arena.start()
+        tabs.start()
         past.start()
         assistants.start()
         Task {

@@ -33,7 +33,7 @@ struct ArenaView: View {
                         EmptyPane(emoji: Section.arena.emoji, title: "Open a challenge on the page",
                                   text: "Sign in there first if it asks. The challenge then shows up here.")
                     } else {
-                        switch model.tab {
+                        switch model.pane {
                         case .brief: BriefView(scenario: model.scenario, models: model.challenge?.models ?? [])
                         case .write: WriteView(model: model)
                         case .attempts: AttemptsView(model: model)
@@ -212,7 +212,7 @@ struct ArenaHeader: View {
                 .help("In brackets: models you have broken")
             }
             HStack(spacing: 6) {
-                Picker("View", selection: $model.tab) {
+                Picker("View", selection: $model.pane) {
                     ForEach(ArenaModel.Tab.allCases, id: \.self) { Text("\($0.emoji) \($0.rawValue)").tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()

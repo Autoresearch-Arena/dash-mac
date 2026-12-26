@@ -328,7 +328,7 @@ final class PastModel {
 
     func openList() {
         guard canOpenList, let desk else { return }
-        if desk.screen == .arena { desk.arena.tab = .write }   // its Past button is there
+        if desk.screen == .arena { desk.arena.pane = .write }   // its Past button is there
         asked = desk.screen
         // If no button took it up, for example with no challenge open, it must not open the list much later.
         Task { try? await Task.sleep(for: .milliseconds(500)); asked = nil }

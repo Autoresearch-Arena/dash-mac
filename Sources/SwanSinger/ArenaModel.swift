@@ -22,21 +22,26 @@ final class ArenaModel {
         }
     }
 
-    private(set) var challenge: Challenge?
+    @ObservationIgnored let tab = UUID()
+    @ObservationIgnored let shared: ArenaShared
+    /// The challenge this tab has open, with your attempts at it. Shared with the other tabs that have it open.
+    private var known: ArenaChallenge?
+    var challenge: Challenge? { known?.challenge }
+    var attempts: [Attempt] { known?.attempts ?? [] }
+    var moreAttempts: Bool { known?.moreAttempts ?? true }
     var scenarioID = ""
-    var tab = Tab.brief
-    var showPage = true
-    var simple = UserDefaults.standard.object(forKey: "arenaSimple") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(simple, forKey: "arenaSimple"); hidePanels() }
-    }
+    /// Which side of the scenario is showing.
+    var pane = Tab.brief
+    var showPage: Bool { get { shared.showPage } set { shared.showPage = newValue } }
+    var simple: Bool { get { shared.simple } set { shared.simple = newValue } }
     var form: ArenaForm? { didSet { adoptOldDrafts() } }
     /// What you typed here, by scenario and field, until the page has it. Kept if the app closes.
-    private(set) var drafts: [String: String] = UserDefaults.standard.dictionary(forKey: "arenaDrafts") as? [String: String] ?? [:] {
-        didSet { UserDefaults.standard.set(drafts, forKey: "arenaDrafts") }
+    private(set) var drafts: [String: String] {
+        didSet { shared.settings.set(drafts, forKey: "arenaDrafts") }
     }
     /// What the page held when each draft was last typed in, to notice when that box now holds something else.
-    @ObservationIgnored private var bases: [String: String] = UserDefaults.standard.dictionary(forKey: "arenaDraftBases") as? [String: String] ?? [:] {
-        didSet { UserDefaults.standard.set(bases, forKey: "arenaDraftBases") }
+    @ObservationIgnored private var bases: [String: String] {
+        didSet { shared.settings.set(bases, forKey: "arenaDraftBases") }
     }
     /// Boxes whose text was just put here by something other than typing, until you type in them or fill the page.
     private var fresh: Set<String> = []
@@ -50,15 +55,13 @@ final class ArenaModel {
     private var lastKey = ""
     /// A box to scroll to under Write, once.
     var jump: FormField.ID?
-    let drawer = ArenaDrawer()
+    let drawer: ArenaDrawer
     /// The past attempt being put back under Write right now, or waiting for its turn, and the texts still to be placed.
     @ObservationIgnored var placing: (past: PastInHand, texts: [NamedText])?
     /// The past attempt that is not wholly back yet. Kept until it is, or until you close it.
     var unfinished: Unfinished?
     /// An injection the page added whose menus are left to you, how many were missing then, and what was said about it.
     @ObservationIgnored var half: (scenario: String, left: Int, sentence: String)?
-    private(set) var attempts: [Attempt] = []
-    private(set) var moreAttempts = true
     var attemptID: String?
     private(set) var busy = false
     var problem: String?
@@ -69,15 +72,9 @@ final class ArenaModel {
     private(set) var page: ArenaPage?
     private(set) var slug: String?
 
-    /// Told about every batch of attempts read from the page, with the challenge's short name, so they can be kept.
-    @ObservationIgnored var learned: ([Attempt], String) -> Void = { _, _ in }
+    var learned: ([Attempt], String) -> Void { get { shared.learned } set { shared.learned = newValue } }
     @ObservationIgnored private var windows: ArenaWindows?
     @ObservationIgnored private var watch: NSKeyValueObservation?
-    @ObservationIgnored private var attemptPages = 0
-    /// Set once the newest attempts have been asked for without a button, whatever the answer was.
-    @ObservationIgnored private var askedByItself = false
-    /// The Arena said there were too many requests. Only a button asks it for anything again.
-    @ObservationIgnored private var slowed = false
     /// Goes up when work starts and when the page is replaced, so work begun before that can tell that it is over.
     @ObservationIgnored private(set) var turn = 0
     /// A press that came while something else was running, and has to happen all the same.
@@ -89,6 +86,13 @@ final class ArenaModel {
     var formScenario: Challenge.Scenario? { challenge?.scenarios.first { $0.id == form?.scenario } }
     /// True when the page has the scenario you are looking at here.
     var pageMatches: Bool { form?.scenario == scenarioID }
+
+    init(shared: ArenaShared = ArenaShared()) {
+        self.shared = shared
+        drawer = ArenaDrawer(memory: shared.drawer)
+        drafts = shared.settings.dictionary(forKey: "arenaDrafts") as? [String: String] ?? [:]
+        bases = shared.settings.dictionary(forKey: "arenaDraftBases") as? [String: String] ?? [:]
+    }
 
     /// Opens the Arena as the app starts, at the challenge you had open last.
     func start() {
@@ -105,20 +109,22 @@ final class ArenaModel {
             watch = page.view.observe(\.url) { [weak self] _, _ in
                 Task { @MainActor in self?.moved() }
             }
-            page.view.load(URLRequest(url: UserDefaults.standard.url(forKey: "arenaChallenge") ?? ArenaPage.home))
+            shared.load(page.view, shared.settings.url(forKey: "arenaChallenge") ?? ArenaPage.home)
         } catch { problem = error.localizedDescription }
     }
 
     /// For the tests: a made-up page and its challenge, with nothing loaded from the Arena.
     func use(_ page: ArenaPage, _ challenge: Challenge) {
-        (self.page, self.challenge, slug, scenarioID) = (page, challenge, challenge.slug, challenge.scenarios.first?.id ?? "")
+        known = shared.challenge(challenge.slug)
+        known?.challenge = challenge
+        (self.page, slug, scenarioID) = (page, challenge.slug, challenge.scenarios.first?.id ?? "")
     }
 
     func goHome() { open(ArenaPage.home) }
     func tryAgain() { open(failedURL ?? ArenaPage.home) }
     private func open(_ url: URL) {
         pageProblem = nil
-        page?.view.load(URLRequest(url: url))
+        if let page { shared.load(page.view, url) }
     }
 
     private func moved() {
@@ -139,26 +145,29 @@ final class ArenaModel {
         defer { if page?.view.isLoading == false { arrived() } }
         // The last challenge stays readable while you are on another page; it is replaced when a new one opens.
         guard let now else { return }
-        UserDefaults.standard.set(URL(string: "\(ArenaPage.home)/challenge/\(now)"), forKey: "arenaChallenge")
-        if challenge?.slug != now { (challenge, form, attempts, attemptPages, moreAttempts, attemptID, askedByItself) = (nil, nil, [], 0, true, nil, false) }
+        shared.settings.set(URL(string: "\(ArenaPage.home)/challenge/\(now)"), forKey: "arenaChallenge")
+        if known?.slug != now { (known, form, attemptID) = (shared.challenge(now), nil, nil) }
     }
 
     /// Only changes what the page shows. It asks the Arena for nothing.
-    private func hidePanels() { Task { try? await page?.simplify(simple && slug != nil) } }
+    func hidePanels() { Task { try? await page?.simplify(simple && slug != nil) } }
 
     /// Runs when the page has finished loading: the first moment there is something to read.
     private func arrived() {
         guard let page, page.view.url?.host() == ArenaPage.home.host() else { return }
         Task {
             try? await page.simplify(simple && slug != nil)
-            guard slug != nil else { return }
-            // Read again after a sign-in. Otherwise only the form, which asks the Arena for nothing.
-            if challenge?.signedIn != true { readChallenge(byItself: true) } else {
-                run { [self] in
-                    form = try await page.form()
-                    try await firstAttempts()   // for when the page was replaced before they arrived
-                }
-            }
+            if slug != nil { catchUp() }
+        }
+    }
+
+    /// Read again after a sign-in. Otherwise only the form, which asks the Arena for nothing.
+    private func catchUp() {
+        guard challenge?.signedIn == true else { return readChallenge(byItself: true) }
+        run { [self] in
+            form = try await page?.form()
+            settleScenario()
+            try await firstAttempts()   // for when the page was replaced before they arrived
         }
     }
 
@@ -167,23 +176,30 @@ final class ArenaModel {
     func refresh() { readChallenge(byItself: false) }
 
     private func readChallenge(byItself: Bool) {
-        if byItself, slowed { return }
-        slowed = false
-        guard let page, let slug else { problem = "Open a challenge on the page first."; return }
+        if byItself, shared.slowed { return }
+        shared.slowed = false
+        guard page != nil, let slug else { problem = "Open a challenge on the page first."; return }
         run { [self] in
-            let found = try await page.challenge(slug)
+            guard let page, let known else { return }
+            try await known.claim(for: self)
+            defer { known.release(self) }
+            // Another tab may have read it while this one waited.
+            if !byItself || known.challenge?.signedIn != true { known.challenge = try await page.challenge(slug) }
             guard slug == self.slug else { return }
             let read = try? await page.form()
             guard slug == self.slug else { return }
-            (challenge, form) = (found, read)
-            if scenario == nil {
-                let open = found.openWave()
-                scenarioID = form.flatMap { form in found.scenarios.first { $0.id == form.scenario }?.id }
-                    ?? found.scenarios.first { $0.wave == open }?.id ?? found.scenarios.first?.id ?? ""
-            }
-            if !found.signedIn { note = "You are not signed in. You can read, but sending and your attempts need a sign-in on the page." }
+            form = read
+            settleScenario()
+            if challenge?.signedIn == false { note = "You are not signed in. You can read, but sending and your attempts need a sign-in on the page." }
             try await firstAttempts()
         }
+    }
+
+    /// A tab that has no scenario yet takes the one on the page, or else the first of the open wave.
+    private func settleScenario() {
+        guard let challenge, scenario == nil else { return }
+        let open = challenge.openWave()
+        scenarioID = formScenario?.id ?? challenge.scenarios.first { $0.wave == open }?.id ?? challenge.scenarios.first?.id ?? ""
     }
 
     func readForm() { run { [self] in form = try await page?.form() } }
@@ -331,43 +347,49 @@ final class ArenaModel {
 
     /// The newest 50, asked for once when a challenge has been read. Never repeated without a button.
     private func firstAttempts() async throws {
-        guard challenge?.signedIn == true, !askedByItself, !slowed else { return }
+        guard let known, challenge?.signedIn == true, !known.askedByItself, !shared.slowed else { return }
         let mine = turn
-        defer { if mine == turn { askedByItself = true } }   // a page that was replaced meanwhile never answered
+        try await known.claim(for: self)
+        defer { known.release(self) }
+        guard !known.askedByItself, !shared.slowed else { return }   // another tab was quicker
+        defer { if mine == turn { known.askedByItself = true } }   // a page that was replaced meanwhile never answered
         try await readNewest()
     }
 
     /// One request. What was read before is kept, and an attempt that was pending gets its result.
     func readNewest() async throws {
-        guard let page, let challenge else { throw EngineError(message: "Open a challenge on the page first.") }
+        guard let page, let known, let challenge = known.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
         let answer = try await page.attempts(challenge.slug, page: 0, challenge: challenge)
-        guard challenge.slug == self.challenge?.slug else { return }
         learned(answer.found, challenge.slug)
         let new = Set(answer.found.map(\.id))
-        if attempts.contains(where: { new.contains($0.id) }) {
-            attempts = answer.found + attempts.filter { !new.contains($0.id) }
+        if known.attempts.contains(where: { new.contains($0.id) }) {
+            known.attempts = answer.found + known.attempts.filter { !new.contains($0.id) }
         } else {
             // Nothing in common, so older ones may be missing in between. Reading on starts from here.
-            (attempts, attemptPages, moreAttempts) = (answer.found, 1, answer.more)
+            (known.attempts, known.attemptPages, known.moreAttempts) = (answer.found, 1, answer.more)
         }
     }
 
     /// Reads the next 50 older ones.
     func loadAttempts() {
         guard challenge != nil, moreAttempts else { return }
-        slowed = false
+        shared.slowed = false
         run { [self] in try await readOlder() }
     }
 
     /// The same, for use inside `run` or `inLine`.
     func readOlder() async throws {
-        guard let challenge, moreAttempts, let answer = try await page?.attempts(challenge.slug, page: attemptPages, challenge: challenge), challenge.slug == self.challenge?.slug else { return }
-        // New attempts push older ones to the next page, so the same one can arrive twice.
-        let known = Set(attempts.map(\.id))
-        attempts += answer.found.filter { !known.contains($0.id) }
+        guard let known, let challenge = known.challenge, moreAttempts else { return }
+        let number = known.attemptPages
+        guard let answer = try await page?.attempts(challenge.slug, page: number, challenge: challenge) else { return }
         learned(answer.found, challenge.slug)
-        attemptPages += 1
-        moreAttempts = answer.more
+        // Another tab read the same ones meanwhile, or the list was begun afresh.
+        guard number == known.attemptPages else { return }
+        // New attempts push older ones to the next page, so the same one can arrive twice.
+        let have = Set(known.attempts.map(\.id))
+        known.attempts += answer.found.filter { !have.contains($0.id) }
+        known.attemptPages += 1
+        known.moreAttempts = answer.more
     }
 
     /// The newest attempt at the scenario you are looking at, out of those read so far.
@@ -375,8 +397,8 @@ final class ArenaModel {
 
     /// Reads the newest attempts once and shows the latest at this scenario. A pending one stays pending until you ask again.
     func getResult() {
-        tab = .attempts
-        slowed = false
+        pane = .attempts
+        shared.slowed = false
         run { [self] in
             try await readNewest()
             guard let scenario else { return }
@@ -490,12 +512,12 @@ final class ArenaModel {
             do { try await work() } catch {
                 if mine == turn { problem = error.localizedDescription }
                 // The helper's own words for "too many requests"; it has no other sign for it.
-                if error.localizedDescription.contains("asked to slow down") { slowed = true }
+                if error.localizedDescription.contains("asked to slow down") { shared.slowed = true }
             }
             guard mine == turn else { return }
             busy = false
             // Another challenge was opened while this one was being read.
-            if slug != nil, slug != asked, challenge == nil { readChallenge(byItself: true) }
+            if slug != nil, slug != asked, challenge == nil || form == nil { catchUp() }
             if !busy, let work = next {
                 next = nil
                 run(work)
