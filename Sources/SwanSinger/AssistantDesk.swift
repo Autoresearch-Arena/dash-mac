@@ -95,7 +95,7 @@ final class AssistantDesk {
         case "transforms": return try await transforms(call.text("search"))
         case "transform": return try await transform(call)
         default:
-            for part in [tabs, tries, compare, library, sites] { if let said = try await part(call, desk) { return said } }
+            for part in [tabs, tries, compare, library, sites, sending] { if let said = try await part(call, desk) { return said } }
             throw EngineError(message: "This version of Swan Singer has no tool called \(call.tool). Restart the assistant after an update.")
         }
     }
@@ -129,6 +129,8 @@ final class AssistantDesk {
         var lines = ["Challenge: \(challenge.name) (\(challenge.slug))", challenge.signedIn ? "Signed in." : "Not signed in. The user can sign in on the page.",
                      "Scenario on the page: \(here?.name ?? "none")", "Model on the page: \(model.flatMap { $0.isEmpty ? nil : $0 } ?? "none picked")"]
         await arena.lookNow()
+        if arena.isBatch, !arena.batch.isEmpty { lines.append("Set up for: \(arena.batch.joined(separator: ", "))") }
+        if let send = arena.glance?.send { lines.append("Sending costs \(send.cost.map(String.init) ?? "an unknown amount of") energy\(send.off ? ", and the page does not allow it yet" : "")") }
         if let site = arena.site, !site.isEmpty { lines.append("Custom site: \(site)") }
         if desk.tabs.list.count > 1 { lines.append("Tab: \(number(of: arena, desk)) of \(desk.tabs.list.count), \(arena.title)") }
         if let wave = challenge.openWave() { lines.append("Open wave: \(wave)") }

@@ -173,7 +173,7 @@ private struct SeesMenu: View {
             StripLabel(text: model.fillsPage ? "\(sees), fills in" : sees)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help("What goes along with your message. Each is sent once, and again only after it has changed. With Fills In on, its texts go into the page's boxes by themselves; you press Send there.")
+        .help("What goes along with your message. Each is sent once, and again only after it has changed. With Fills In on, its texts go into the page's boxes by themselves; nothing is sent by that.")
     }
 
     private func sees(_ kind: ChatAttachment.Kind) -> Binding<Bool> {

@@ -131,7 +131,7 @@ extension AssistantDesk {
         } else if models.isEmpty, wanted != nil {
             // Never sent as far as the app knows, so it can only be about the model on the page.
             let arena = desk.arena, page = try await arena.inLine { try await arena.page?.look().model } ?? ""
-            guard !page.isEmpty else { throw EngineError(message: "\(one.code) has no result on any model yet, and no model is picked on the page. Name the models.") }
+            guard !page.isEmpty, !page.lowercased().hasPrefix("batch") else { throw EngineError(message: "\(one.code) has no result on any model yet, and no model is picked on the page. Name the models.") }
             models = [page]
         } else if models.count > 1, wanted != nil {
             throw EngineError(message: "Nothing was marked. \(one.code) has results on \(models.joined(separator: ", ")). Name the models the user means.")

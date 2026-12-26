@@ -1,8 +1,9 @@
 // Author: Claude Opus 5.6 High; boxes that take files, for the Library, by Low
 // Date: 26-December-2026
 // PURPOSE: The Arena's Write tab: the goal, the boxes of the page's form to write in here, and the model drawer. Put in
-//          Page fills the form; sending is only ever done by you, on the page.
-// SRP/DRY check: Pass - drafts and filling are ArenaModel; the drawer is ArenaDrawer; the strip is PastPicker.
+//          Page fills the form, and Send presses the page's own Send.
+// SRP/DRY check: Pass - drafts and filling are ArenaModel; the drawer is ArenaDrawer; the strip is PastPicker, the models and Send are
+//          Sending, the site is SiteView.
 import SwanCore
 import SwiftUI
 
@@ -14,6 +15,7 @@ struct WriteView: View {
             if let scenario = model.scenario { GoalLine(goal: scenario.goal).id(scenario.id) }
             WriteButtons(model: model)
             TryBar(model: model)
+            ModelsBar(model: model)
             SiteBar(model: model)
             PastStrip(screen: .arena)
             if model.pageMatches, !model.replacedHere.isEmpty { ReplacedBar(model: model) }
@@ -39,7 +41,8 @@ struct WriteView: View {
                     .help("Ask your own model about this scenario (Command-J)")
                 Spacer()
                 Button("Put in Page") { model.fill() }.buttonStyle(.borderedProminent).disabled(!model.hasDrafts || !model.pageMatches || model.busy)
-                    .help("Fills the form. Press Send on the page whenever you're ready.")
+                    .help("Fills the form. Nothing is sent by this.")
+                SendButton(model: model)
             }
             .padding(8)
         }

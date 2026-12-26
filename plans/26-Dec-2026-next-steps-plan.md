@@ -36,6 +36,7 @@ All of this is on main and installed on the owner's Mac.
 | Comparing two attempts, and the evidence file | `Comparison`, `TextDifference`, `Evidence`, `CompareModel`, `CompareView` |
 | The Library: prompts, techniques, sources, notes on models | `Library`, `LibraryStore`, `LibraryIndex`, `LibraryModel`, `LibraryView`, `LibraryEditors` |
 | Web pages for the agent: writing, checks, uploading, choosing | `Site`, `SiteText`, `SiteFiles`, `ArenaPageSites`, `SitesModel`, `SiteView` |
+| Sending, and one form for several models | `Sending`, `ArenaPage.send`, the parts of `arena-page.js` with those names |
 | Claude Code, Codex, Gemini and OpenCode working in the app | `AssistantProtocol`, `AssistantSocket`, `AssistantClients`, `AssistantDesk`, `AssistantView` |
 
 Things that save time:
@@ -70,8 +71,8 @@ Keep this true. Write "in progress" with your name and the time before you start
 | Piece | Needs | State |
 |---|---|---|
 | A. Custom sites | nothing | Built, being reviewed. Not tried on the real page yet; its tests are written but were not run |
-| B. One try, several models | nothing | In progress: Claude Opus 5.6 Low, since 26 December, 14:53 |
-| C. Sending | nothing; for several models at once, B | Next, by the same agent |
+| B. One try, several models | nothing | Built, not tried on the real page; its tests are written but were not run |
+| C. Sending | nothing; for several models at once, B | Built, not tried on the real page; its tests are written but were not run |
 | D. What the agent did, step by step | one fact, see below | Not started |
 | E. Looking around a scenario's world | one fact, see below | Not started |
 | F. Follow-up messages | C | Not started |

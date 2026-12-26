@@ -2,7 +2,7 @@
 // Date: 23-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
-//          when told to; cannot submit (see that file).
+//          when told to. Send is pressed only through `send`, once each time it is called.
 // SRP/DRY check: Pass - reading the page's structure is arena-page.js; clicking its menus is ArenaPageMenus, custom sites
 //          are ArenaPageSites; how
 //          attempts are laid out is ArenaStore.
@@ -189,6 +189,25 @@ public final class ArenaPage {
     public func choose(model name: String) async throws {
         if let problem = try JSONDecoder().decode(Problem.self, from: try await reply("model", [name])).problem { throw EngineError(message: problem) }
     }
+    /// Sets the form up for several models at once. Nothing is sent by this.
+    public func choose(models names: [String]) async throws {
+        if let problem = try JSONDecoder().decode(Problem.self, from: try await reply("batch", [names])).problem { throw EngineError(message: problem) }
+    }
+
+    /// What came of pressing Send. Never press again by itself when `isTaken` is false: the page may only be slow.
+    public struct Sent: Sendable { public let isTaken: Bool; public let said: String }
+    /// Presses the form's own Send button with one real click, if the page still holds exactly this form.
+    public func send(_ form: ArenaForm) async throws -> Sent {
+        guard isOnScreen else { throw EngineError(message: "The Arena page is not showing, so nothing was sent.") }
+        let aim = try await answer("send", form.scenario, form.fields.map { ["key": $0.key, "value": $0.value] })
+        if let problem = aim.problem { throw EngineError(message: problem) }
+        guard let at = aim.at, try await press(at) else { throw EngineError(message: "The click did not reach Send, so nothing was sent.") }
+        struct Taken: Decodable { let set: Bool; let said: String? }
+        // From here on it may have been sent, so nothing that goes wrong may read as if it was not.
+        let taken: Taken? = try? await ask("sent")
+        return Sent(isTaken: taken?.set == true, said: taken?.said ?? "")
+    }
+
     /// The model under test, and the words on the page while it shows an attempt.
     public func look() async throws -> (model: String, text: String) {
         struct Seen: Decodable { let model, text: String }
@@ -208,6 +227,9 @@ public final class ArenaPage {
         public var scenario, model: String
         /// The custom site the form has: its domain, or what the page calls it. Empty for none, nil where there is no choice.
         public var site: String?
+        /// The page's Send button. Nil when there is no form.
+        public struct Send: Decodable, Sendable, Equatable { public let cost: Int?; public let off: Bool }
+        public var send: Send?
 
         /// The form was read since, and says more.
         public mutating func note(_ form: ArenaForm) {

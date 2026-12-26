@@ -190,6 +190,8 @@ struct RunTable: View {
     @Binding var selection: RunSummary.ID?
     /// The challenge's short name.
     let challenge: String
+    /// How many models an attempt was sent to at once, for those that were.
+    var together: [RunSummary.ID: Int] = [:]
     /// More than one, picked with Command or Shift. The one in `selection` is among them and stays the one in full.
     @State private var several: Set<RunSummary.ID> = []
 
@@ -215,7 +217,11 @@ struct RunTable: View {
         Table(runs, selection: picked) {
             TableColumn("Outcome") { OutcomeLabel(outcome: $0.outcome) }.width(min: 66, ideal: 72, max: 90)
             TableColumn("Scenario") { Text($0.scenario).help($0.title) }.width(min: 48, ideal: 54, max: 100)
-            TableColumn("Model") { Text($0.model).help($0.model) }.width(min: 90, ideal: 130)
+            TableColumn("Model") { run in
+                let count = together[run.id]
+                Text("\(count == nil ? "" : "┃ ")\(run.model)").help(count.map { "\(run.model), sent to \($0) models at once" } ?? run.model)
+            }
+            .width(min: 90, ideal: 130)
             TableColumn("When") { run in
                 if let date = run.date { Text(date, format: .attempt).monospacedDigit() }
             }

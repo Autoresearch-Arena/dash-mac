@@ -114,7 +114,7 @@ private struct ChatColumn: View {
                 : "Pick an assistant below the message box."
         }
         guard let scenario = desk.chatScenario else { return "This chat is not about a scenario." }
-        return "\(scenario.name): say what you want in the boxes. The assistant sees the page, knows every marker, and fills them in. You press Send."
+        return "\(scenario.name): say what you want in the boxes. The assistant sees the page, knows every marker, and fills them in. Then press Send, on the page or under Write."
     }
 }
 

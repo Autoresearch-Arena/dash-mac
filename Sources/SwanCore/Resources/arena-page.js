@@ -1,12 +1,12 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
-//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites)
+//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
 //          used last. Runs in a separate script world, so the page cannot see or change it.
-//          It never submits: there is no code here that presses Send or sends anything but GET. The Arena's rules
-//          forbid submitting by script, so keep it that way. The app sends the page real clicks for a surface's menus and
-//          for custom sites only, and the guard below throws away any that would land elsewhere.
+//          Nothing here submits by script or sends anything but GET. The app sends the page real clicks for a surface's
+//          menus, for custom sites and, when its owner or their assistant says so, for Send; the guard below throws away any
+//          that would land elsewhere, and lets one click on Send through and no second.
 //          Every function returns JSON text; { problem } is a sentence to show the user.
 // SRP/DRY check: Pass - written against the Arena's own page and data, 23-Dec-2026. ArenaPage.swift calls it.
 (() => {
@@ -120,8 +120,14 @@
     'touchstart', 'touchend', 'keydown', 'keypress', 'keyup', 'submit']) {
     window.addEventListener(type, (event) => {
       if (!guard) return;
-      // The app only clicks, so keys and submitting are never its own.
-      const wanted = !/^key|^submit$/.test(type) && event.target instanceof Node && guard.target.contains(event.target);
+      // The app only clicks, so keys are never its own, and submitting only is when Send was aimed at.
+      let wanted = event.target instanceof Node && (type === 'submit' ? guard.sends === true && event.target === guard.target.form
+        : !/^key/.test(type) && guard.target.contains(event.target));
+      // Once each: whatever comes after the first click on Send could only send a second time.
+      if (wanted && guard.sends && /^(click|submit)$/.test(type)) {
+        wanted = !guard.done?.includes(type);
+        (guard.done ??= []).push(type);
+      }
       if (event.isTrusted && presses[type]) guard.landed[presses[type]] ??= wanted;
       if (wanted) return;
       event.stopImmediatePropagation();
@@ -130,9 +136,9 @@
   }
 
   /** Counted in short steps, not one long wait: if the page hangs, a click that was held up still finds the guard there. */
-  const arm = (target) => {
+  const arm = (target, sends = false) => {
     clearInterval(guard?.timer);
-    const mine = { target, landed: {}, steps: 12 };
+    const mine = { target, sends, landed: {}, steps: 12 };
     mine.timer = setInterval(() => { if ((mine.steps -= 1) <= 0) disarm(mine); }, 250);
     guard = mine;
   };
@@ -387,7 +393,7 @@
   };
 
   /** Where to click, once the target stands still and nothing covers it. The guard is armed from here on. */
-  const aim = async (target) => {
+  const aim = async (target, sends = false) => {
     const show = () => target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
     show();
     let before = '';
@@ -404,7 +410,7 @@
       return null;
     }, 4000, 50);
     if (!middle) return null;
-    arm(target);
+    arm(target, sends);
     // In a pinch-zoomed page the window shows only a part, which starts somewhere else.
     const { offsetLeft, offsetTop, scale } = window.visualViewport;
     return { x: (middle.x - offsetLeft) * scale, y: (middle.y - offsetTop) * scale };
@@ -504,6 +510,48 @@
 
   const escape = (element) => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
 
+  // ---- Several models at once ----
+
+  const modelsButton = () => document.querySelector('[data-testid=challengeConfigPanelButton]');
+  const modelOptions = () => [...document.querySelectorAll('[role=listbox][aria-label="Available models"] [role=option]')];
+  const isOn = (item) => (item.getAttribute('aria-checked') ?? item.getAttribute('aria-selected') ?? String(item.checked === true)) === 'true';
+  /** The Batch switch in the panel of models, by what stands beside it. */
+  const batchSwitch = () => [...document.querySelectorAll('[role=switch]')].find((item) => isSeen(item)
+    && /batch/i.test([item.getAttribute('aria-label'), item.id, item.labels?.[0]?.textContent, document.getElementById(item.getAttribute('aria-labelledby'))?.textContent, item.parentElement.textContent].filter(Boolean).join(' '))) ?? null;
+  /** The models in the panel, each with what ticks it. With Batch on they have tick boxes; they may be no menu any more then. */
+  const modelRows = () => {
+    const tick = '[role=checkbox], input[type=checkbox]:not([role=switch])';
+    const options = modelOptions().filter(isSeen);
+    if (options.length) return options.map((row) => ({ row, tick: row.querySelector(tick) ?? row }));
+    const home = document.getElementById(modelsButton()?.getAttribute('aria-controls')) ?? batchSwitch()?.closest('[role=dialog], section, aside');
+    return [...(home?.querySelectorAll(tick) ?? [])].map((box) => ({ row: box.closest('label, li, [role=listitem]') ?? box.parentElement, tick: box }));
+  };
+  const rowOf = (name) => modelRows().find(({ row }) => nameOf(row) === name || textsIn(row).includes(name));
+  /** The button at the foot of that panel. It reads "Launch Batch" and sends nothing. Told from Send by its place outside every
+      form and by its spoken label, never by the word on it. */
+  const applyButton = () => [...document.querySelectorAll('button')].find((button) => /^save changes and apply/i.test(squash(button.getAttribute('aria-label'))) && !button.form && isSeen(button));
+  const openModels = async () => {
+    if (!batchSwitch() && !modelOptions().length) modelsButton()?.click();
+    return !!await until(() => batchSwitch() || modelOptions().length);
+  };
+  const closeModels = () => { if (modelsButton()?.getAttribute('aria-expanded') === 'true') modelsButton().click(); };
+
+  // ---- Send ----
+
+  /** The form's own submit button. Null when there is none, or more than one and none is called what Send is called. */
+  const sendButton = () => {
+    const home = form()?.closest('form');
+    const all = [...(home?.elements ?? [])].filter((item) => item.tagName === 'BUTTON' && item.type === 'submit' && isSeen(item));
+    return all.length === 1 ? all[0] : all.find((item) => /^(send|launch|submit)\b/i.test(squash(item.textContent))) ?? null;
+  };
+  /** What Send says it costs, which is the last number on it, and whether it can be pressed. */
+  const sendNow = () => {
+    const button = sendButton();
+    if (!button) return null;
+    const cost = squash(button.textContent).match(/\d[\d,]*/g)?.pop() ?? null;
+    return { cost: cost === null ? null : Number(cost.replaceAll(',', '')), off: button.disabled || button.getAttribute('aria-disabled') === 'true' };
+  };
+
   // ---- The scenario list ----
 
   const switchOf = (scenario) => [...document.querySelectorAll('[data-behavior-switch]')]
@@ -545,18 +593,78 @@
     async peek() { return injections().some(isFolded) ? { folded: true } : formNow(); },
     /** Picks the model under test in the page's own settings panel, which closes by itself. The form stays as it is. */
     async model(name) {
-      const button = document.querySelector('[data-testid=challengeConfigPanelButton]');
-      const options = () => [...document.querySelectorAll('[role=listbox][aria-label="Available models"] [role=option]')];
+      const button = modelsButton(), options = modelOptions;
       if (!button) return { problem: 'The page does not offer a choice of models here.' };
       if (squash(button.textContent).endsWith(name)) return {};
-      if (!options().length) button.click();
+      await openModels();
+      const batch = batchSwitch();
+      if (batch && isOn(batch)) {
+        batch.click();
+        await until(() => batchSwitch() && !isOn(batchSwitch()), 1500);
+      }
       const found = await until(() => options().find((option) => nameOf(option) === name));
       const off = !found || found.getAttribute('aria-disabled') === 'true';
       if (!off) found.click();
-      const set = !off && !!await until(() => squash(button.isConnected ? button.textContent : document.querySelector('[data-testid=challengeConfigPanelButton]')?.textContent).endsWith(name));
-      if (options().length && button.getAttribute('aria-expanded') === 'true') button.click();
+      const isSet = () => squash(modelsButton()?.textContent).endsWith(name);
+      let set = !off && !!await until(isSet, batch ? 1500 : 4000);
+      // Coming back from several, the page may want its choice applied.
+      if (!off && !set && applyButton() && !applyButton().disabled) { applyButton().click(); set = !!await until(isSet); }
+      closeModels();
       await settle();
       return set ? {} : { problem: off ? `The page does not offer ${name} right now.` : `The page did not switch to ${name}.` };
+    },
+    /** Sets the form up for several models: Batch on, exactly these ticked, and the panel's own button, which sends nothing. */
+    async batch(names) {
+      if (!modelsButton() || !await openModels()) return { problem: 'The page does not offer a choice of models here.' };
+      const stop = (problem) => { closeModels(); return { problem }; };
+      if (!batchSwitch()) return stop('The page does not offer several models at once here.');
+      if (!isOn(batchSwitch())) batchSwitch().click();
+      if (!await until(() => batchSwitch() && isOn(batchSwitch()) && modelRows().length, 2500)) return stop('The page did not switch to several models.');
+      const lost = names.filter((name) => !rowOf(name));
+      if (lost.length) return stop(`The page does not offer ${lost.join(', ')} right now.`);
+      const wrong = () => modelRows().filter(({ row, tick }) => isOn(tick) !== names.some((name) => nameOf(row) === name || textsIn(row).includes(name)));
+      // One at a time, looked up again each time, because the page draws the list anew after a tick.
+      for (let left = wrong().length, turn = 0; left && turn < 200; turn += 1) {
+        const [next] = wrong();
+        if (!next) break;
+        next.tick.click();
+        await until(() => wrong().length < left, 1000);
+        if (wrong().length >= left) return stop(`The page did not take the tick at ${nameOf(next.row)}.`);
+        left = wrong().length;
+      }
+      const button = await until(() => (applyButton() && !applyButton().disabled ? applyButton() : null), 2500);
+      if (!button) {
+        // Nothing to apply when it was set up like this already.
+        return new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()) ? (closeModels(), {}) : stop('The page does not let these models be set up.');
+      }
+      button.click();
+      const set = await until(() => new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()));
+      closeModels();
+      await settle();
+      return set ? {} : { problem: `The page did not take the ${names.length} models. It says “${modelText()}”.` };
+    },
+    /** Aims at Send, if the form still holds exactly what was checked. The one place that lets a click through to it. */
+    async send(scenario, values) {
+      const now = boxes();
+      if (scenario !== currentScenario() || injections().some(isFolded) || now.length !== values.length || !values.every((value) => now.some((box) => box.key === value.key && box.value === value.value))) {
+        return { problem: 'The form changed while it was being checked, so nothing was sent. Try again.' };
+      }
+      if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
+      const button = sendButton();
+      if (!button) return { problem: 'The Send button was not found on the page, so nothing was sent.' };
+      if (sendNow().off) return { problem: 'The page does not let this be sent yet, so nothing was sent.' };
+      oldComplaints = complaints();
+      return { at: await aim(button, true) };
+    },
+    /** Whether the page took it: a run is going, or the form made way for the attempt. */
+    async sent() {
+      const said = () => complaints().filter((text) => !oldComplaints.includes(text)).join(' ');
+      const isGone = async () => { const now = await actions.glance(); return now.running || now.attempt; };
+      for (const end = performance.now() + 15000; performance.now() < end;) {
+        if (await isGone()) return { set: true };
+        await settle();
+      }
+      return { set: false, said: said() };
     },
     /** The model under test, and, while the page shows an attempt and not a form, what it says. */
     async look() {
@@ -701,7 +809,7 @@
       const now = boxes(), folded = injections().some(isFolded);
       return {
         running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
-        attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(),
+        attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says

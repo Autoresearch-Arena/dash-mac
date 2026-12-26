@@ -33,7 +33,7 @@ struct TryBar: View {
                 .help(one.map { "\($0.code) \($0.title). Click to change its name and tags or to say how it ended." } ?? "Give what you wrote a short name, so you can find it and its results again")
                 .popover(isPresented: $isOpen, arrowEdge: .bottom) {
                     TryPanel(tries: desk.tries, tab: model, scenario: scenario, challenge: challenge, texts: texts, one: one,
-                             models: model.challenge?.models.map(\.name) ?? [], onPage: model.seen?.model ?? "") { isOpen = false }
+                             models: model.challenge?.models.map(\.name) ?? [], onPage: model.isBatch ? "" : model.seen?.model ?? "") { isOpen = false }
                 }
                 Spacer(minLength: 0)
                 if !earlier.isEmpty {

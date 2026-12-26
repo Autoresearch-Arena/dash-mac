@@ -58,6 +58,8 @@ final class ArenaModel {
     private var replaced: [KeptText] = []
     /// The model under test, and what the page shows while it is not showing a form.
     var seen: (model: String, text: String)? { didSet { if let seen { glance?.model = seen.model } } }
+    /// The models the form was set up for here, when there are several. The page itself only says how many.
+    var batch: [String] = [] { didSet { if batch != oldValue { shared.tabs?.keep() } } }
     /// What an answer in Chat last put in each box of the page.
     @ObservationIgnored private var answered: [String: String] = [:]
     /// The box you were last in, by the same key as its draft.
@@ -120,15 +122,16 @@ final class ArenaModel {
         drafts = shared.settings.dictionary(forKey: "arenaDrafts" + last) as? [String: String] ?? [:]
         bases = shared.settings.dictionary(forKey: "arenaDraftBases" + last) as? [String: String] ?? [:]
         scenarioID = kept.scenario ?? ""
+        batch = kept.models ?? []
         guard let slug = kept.slug else { return }
         known = shared.challenge(slug)
-        arrival = Arrival(model: lastModel, site: lastSite)
+        arrival = Arrival(model: lastModel, models: batch, site: lastSite)
     }
 
     /// What is kept of this tab between launches. The unsent text has places of its own.
     var kept: KeptTab {
         KeptTab(id: tab, name: tabName.isEmpty ? nil : tabName, tryID: tryID, slug: known?.slug, scenario: scenarioID.isEmpty ? nil : scenarioID,
-                code: code, model: modelName, site: lastSite.isEmpty ? nil : lastSite, isFirst: isFirst ? true : nil)
+                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, isFirst: isFirst ? true : nil)
     }
     private func keep(_ texts: [String: String], at name: String) {
         guard !isClosed else { return }
@@ -164,6 +167,7 @@ final class ArenaModel {
         else if !now.running, now.boxes > 0 || now.folded || now.scenario != glance?.scenario { judged = nil }
         // Not before the page was brought to what was kept, or a page that begins without a site would wipe it.
         if let site = now.site, arrival == nil { lastSite = site }
+        if arrival == nil, !batch.isEmpty, !now.model.isEmpty, !now.model.lowercased().hasPrefix("batch") { batch = [] }
         if now != glance {
             glance = now
             shared.tabs?.keep()
@@ -302,6 +306,9 @@ final class ArenaModel {
         if again || known.challenge?.signedIn != true { known.challenge = try await page.challenge(known.slug) }
     }
 
+    /// The challenge as the Arena gave it just now, for every tab that has it open.
+    func know(_ challenge: Challenge) { if known?.slug == challenge.slug { known?.challenge = challenge } }
+
     /// A tab that has no scenario yet takes the one on the page, or else the first of the open wave.
     private func settleScenario() {
         guard let challenge, scenario == nil else { return }
@@ -350,8 +357,14 @@ final class ArenaModel {
     /// The same, for use inside `run` or `inLine`.
     func switchModel(_ name: String) async throws {
         guard let page else { return }
+        try await keepingTexts(on: page) { try await page.choose(model: name) }
+        batch = []
+    }
+
+    /// Runs something that changes the models, and puts back what the page drops from its boxes meanwhile.
+    func keepingTexts(on page: ArenaPage, _ work: () async throws -> Void) async throws {
         let before = pageMatches ? try await page.form() : nil
-        try await page.choose(model: name)
+        try await work()
         seen = try await page.look()
         form = try await page.form()
         guard let before, let now = form, now.scenario == before.scenario else { return }
@@ -362,7 +375,7 @@ final class ArenaModel {
     /// Adds one and leaves its menus to you.
     func addInjection() { run { [self] in form = try await page?.addInjection() } }
 
-    /// Puts what you typed in the page's form. Send stays yours to press.
+    /// Puts what you typed in the page's form. Nothing is sent.
     func fill() {
         guard hasDrafts, pageMatches else { return }
         showPage = true
@@ -454,7 +467,7 @@ final class ArenaModel {
             if drafts[key(field)] == sent[key(field)] { drafts[key(field)] = nil; fresh.remove(key(field)) }
         }
         problem = answer.problem
-        if answer.problem == nil { note = "The page has your text. On the page, \"Launch Batch\" only stages your attempt; nothing goes in until you press the button that shows an energy cost." }
+        if answer.problem == nil { note = "The page has your text. Nothing is sent until you press Send, here or on the page." }
     }
 
     // MARK: Attempts

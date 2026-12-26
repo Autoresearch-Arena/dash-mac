@@ -214,7 +214,7 @@ private struct AddMenu: View {
             Button("\(Emoji.shelf(.model)) Note on a Model") {
                 var note = Library.ModelNote()
                 // About what is open on the page, as far as that is known.
-                (note.challenge, note.scenario, note.model) = (desk.arena.challenge?.slug ?? "", desk.arena.scenario?.code ?? "", desk.arena.seen?.model ?? "")
+                (note.challenge, note.scenario, note.model) = (desk.arena.challenge?.slug ?? "", desk.arena.scenario?.code ?? "", desk.arena.isBatch ? "" : desk.arena.seen?.model ?? "")
                 model.add(.model(note))
             }
             Divider()

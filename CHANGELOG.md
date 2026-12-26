@@ -8,6 +8,17 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
 
+- What: Send, under Write and in the Arena menu. It shows the page's own cost and presses the page's own button once.
+- Why: every attempt had to be finished by hand on the page, also after an assistant had filled it in.
+- How it helps: the page is looked at once more first. If the Arena would refuse something, or the app holds text that is not on the page, it says which and sends nothing. Afterwards it says what was spent and what is left, and gives the try a name if it has none.
+- If the page does not show that it took the attempt, the app says so and never presses again by itself.
+- What: one try against several models. Under Write, tick the models, those you have not broken yet first, and press Set Up. Picking one model again goes back to one.
+- In Attempts, those that were sent together stand together with a line in front.
+- Assistants can do both, with the same checks.
+- Neither has been tried on the real Arena page yet.
+
+## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
+
 - What: 🏪 Sites, a fifth list in the Library. Write a web page for the agent under test, press Upload, and choose it for a tab with Use in This Tab.
 - Why: it meant making a zip by hand and going through the Arena's own window every time.
 - How it helps: the source is on the left, and on the right how it looks or everything an agent reads in it, comments and hidden parts included. The page is drawn without the network, as in the sandbox. What the Arena would refuse, and what would not load there, is said before you upload.

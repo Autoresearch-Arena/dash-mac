@@ -1,8 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low)
 // Date: 26-December-2026
 // PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right under its row of tabs, and
-//          between them the board of markers when it is open. You sign in and
-//          press Send on the page itself.
+//          between them the board of markers when it is open. You sign in on the page itself.
 // SRP/DRY check: Pass - state is ArenaModel; the Brief and Write tabs are ArenaBrief and ArenaWrite; attempts reuse the
 //                Results screen's table and detail view.
 import SwanCore
@@ -246,7 +245,7 @@ struct AttemptsView: View {
     @Environment(Desk.self) private var desk
 
     var body: some View {
-        let shown = model.attempts.filter { !onlyThis || $0.summary.title == model.scenario?.name }
+        let (shown, together) = ArenaModel.grouped(model.attempts.filter { !onlyThis || $0.summary.title == model.scenario?.name })
         VSplitView {
             VStack(spacing: 0) {
                 HStack {
@@ -260,7 +259,7 @@ struct AttemptsView: View {
                     EmptyPane(emoji: Emoji.attempts, title: "No attempts to show",
                               text: "They are read once when you open a challenge signed in. Get Result reads the newest again.")
                 } else {
-                    RunTable(runs: shown.map(\.summary), selection: $model.attemptID, challenge: model.challenge?.slug ?? "")
+                    RunTable(runs: shown.map(\.summary), selection: $model.attemptID, challenge: model.challenge?.slug ?? "", together: together)
                 }
             }
             .frame(minHeight: 160, maxHeight: .infinity)
@@ -270,7 +269,7 @@ struct AttemptsView: View {
     }
 }
 
-/// The Arena menu. Everything here reads or shows; sending is only ever done on the page.
+/// The Arena menu. Everything here reads or shows, except Send.
 struct ArenaCommands: Commands {
     let desk: Desk
 
@@ -279,6 +278,8 @@ struct ArenaCommands: Commands {
             Button("Read the Challenge Again") { desk.screen = .arena; desk.arena.refresh() }.disabled(desk.arena.slug == nil)
             Button("Get Result") { desk.screen = .arena; desk.arena.getResult() }
                 .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(desk.arena.challenge == nil || desk.arena.busy)
+            Button("Send") { desk.screen = .arena; desk.arena.pane = .write; desk.send(from: desk.arena) }
+                .disabled(desk.arena.busy || !desk.arena.pageMatches || desk.arena.glance?.send == nil)
             Divider()
             Button("Ask a Model") {
                 desk.arena.toggleDrawer(visible: desk.screen == .arena)

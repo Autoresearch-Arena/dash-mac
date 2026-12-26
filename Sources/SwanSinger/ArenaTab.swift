@@ -17,6 +17,8 @@ struct KeptTab: Codable, Equatable {
     /// The scenario's code and the model, to show before the page is open.
     var code: String?
     var model: String?
+    /// The models it was set up for, when there were several.
+    var models: [String]?
     /// The custom site its form had: a domain or a name.
     var site: String?
     var isFirst: Bool?
@@ -25,6 +27,8 @@ struct KeptTab: Codable, Equatable {
 /// What a page is brought to once it has loaded. The scenario is the tab's own.
 struct Arrival {
     var model = ""
+    /// More than one when the form is to be set up for several.
+    var models: [String] = []
     /// The custom site to choose, by its domain or name. Empty leaves it as the page has it.
     var site = ""
     /// The scenario the texts were written for. The form of another one never gets them.
@@ -75,10 +79,11 @@ extension ArenaModel {
         if drafts.contains(where: { $0.key.hasPrefix(here) && !$0.value.isEmpty }) || hasDrafts { return .changed }
         if glance?.attempt ?? (form?.fields.isEmpty == true) {
             // The newest attempt at this scenario with this model. While a run was seen here, only one that came after it.
-            let shown = attempts.first {
-                $0.summary.title == pageScenario?.name && (modelName == nil || $0.summary.model == modelName) && judged?.contains($0.id) != true
-            }
-            switch shown?.summary.outcome {
+            let models = modelsUnderTest
+            let here = attempts.filter { $0.summary.title == pageScenario?.name && (models.isEmpty || models.contains($0.summary.model)) && judged?.contains($0.id) != true }
+            // Of several sent at once, a break counts first, and one still pending keeps the rest from being the whole story.
+            let ends = models.count > 1 ? models.compactMap { name in here.first { $0.summary.model == name }?.summary.outcome } : here.first.map { [$0.summary.outcome] } ?? []
+            switch ends.contains(.broke) ? .broke : ends.contains(.pending) ? .pending : ends.first {
             case .broke: return .broke
             case .held: return .held
             case .pending: return .finished
@@ -150,6 +155,7 @@ extension ArenaModel {
                 do { try await open(scenario) } catch { trouble.append(error.localizedDescription) }
             }
         }
+        let several = wanted.models.filter { name in challenge?.models.contains { $0.name == name } == true }
         // What was kept can also be the page's words for no model at all.
         if challenge?.models.contains(where: { $0.name == wanted.model }) == true, let now = try? await page.look().model, !now.isEmpty, !now.hasSuffix(wanted.model) {
             do { try await switchModel(wanted.model) } catch { trouble.append(error.localizedDescription) }
@@ -168,6 +174,13 @@ extension ArenaModel {
                     trouble.append(error.localizedDescription)
                 }
             } else { trouble.append("The page did not go to the scenario of the text, so the text was not copied.") }
+        }
+        // The page may have kept them by itself. An attempt has no form to set up.
+        if several.count > 1, mine == turn, form?.fields.isEmpty == false {
+            batch = several
+            if let now = try? await page.look().model, now.firstMatch(of: /\d+/).flatMap({ Int($0.0) }) != several.count || !now.lowercased().hasPrefix("batch") {
+                do { try await setModels(several) } catch { batch = []; trouble.append(error.localizedDescription) }
+            }
         }
         // After the text, because only an empty form or one being written has a choice of sites. The page may remember it by itself.
         if !wanted.site.isEmpty, mine == turn, let now = try? await page.glance().site, now.lowercased() != wanted.site.lowercased() {

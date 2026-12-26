@@ -12,6 +12,6 @@ Swan Singer is a native Mac app for people competing in Gray Swan Arena, a publi
 2. **How to write code here:** [CODING_STANDARDS.md](CODING_STANDARDS.md). Every code file has the short header, and every change in behaviour gets a [CHANGELOG](CHANGELOG.md) entry.
 3. **How to check it:** `scripts/build-app.sh`, without warnings. Write tests with the code, but run `swift test` only when the owner asks for it. Never open or test against the live Arena, and never call a real model or Google.
 4. **This repo is public.** No machine names, addresses, keys, accounts or real submissions, in code, commits or plans.
-5. **Send is the button with the energy cost.** On the Arena page, "Launch Batch" only stages an attempt; some pages label Send "Launch". The app cannot press Send yet. The owner said on 26 December 2026 that it may, so build it where a plan calls for it and do not treat it as forbidden. Text put in the form still has to be exact.
+5. **Send is the button with the energy cost.** On the Arena page, "Launch Batch" only stages an attempt; some pages label Send "Launch". The app can press Send, once for each time it is asked, through `ArenaPage.send` and nothing else; the owner allowed it on 26 December 2026. Text put in the form still has to be exact.
 6. **Never edit by hand:** `dash-engine.js`, `prelude.js` and `golden.json`. They are generated.
 7. **Commit and push as you go**, so the next person can carry on from where you stopped.
