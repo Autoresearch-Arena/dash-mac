@@ -179,5 +179,5 @@ private func program(_ name: String, _ body: String, in folder: URL) throws -> U
     let failure = await #expect(throws: EngineError.self) {
         try await client.connect(to: place, environment: ["XDG_CONFIG_HOME": place.path(percentEncoded: false), "OPENCODE_CONFIG_DIR": ""])
     }
-    #expect(failure?.message.contains("OpenCode 2") == true)
+    #expect(failure?.message.contains("before version 2") == true)
 }

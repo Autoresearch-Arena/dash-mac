@@ -80,7 +80,7 @@ public struct AssistantClient: Sendable, Hashable {
         try await change(Self.adding(kind, program: app.path(percentEncoded: false)), environment)
         // Older versions of OpenCode ask questions here instead, and end without having done anything.
         if kind == .opencode, Self.openCodeState(environment) == .off {
-            throw EngineError(message: "OpenCode did not add the connection. This needs OpenCode 2 or newer.")
+            throw EngineError(message: "OpenCode was asked to add the connection, but it is not in its settings for all folders. OpenCode before version 2 cannot do this; update it if yours is older.")
         }
     }
 
@@ -122,6 +122,7 @@ public struct AssistantClient: Sendable, Hashable {
     static func openCodeFiles(_ environment: [String: String] = [:]) -> [URL] {
         let known = ProcessInfo.processInfo.environment.merging(environment) { $1 }
         func folder(_ name: String) -> URL? { known[name].flatMap { $0.isEmpty ? nil : URL(filePath: $0) } }
+        // Only a home that was asked for: the app's own follows the account, not a variable.
         let home = environment["HOME"].map { URL(filePath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser
         let place = folder("OPENCODE_CONFIG_DIR") ?? (folder("XDG_CONFIG_HOME") ?? home.appending(path: ".config")).appending(path: "opencode")
         return ["opencode.json", "opencode.jsonc"].map { place.appending(path: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
