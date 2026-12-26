@@ -42,6 +42,8 @@ struct LibraryView: View {
                 if let id = model.selection, let item = model.library.item(id) {
                     LibraryEditor(model: model, item: item)
                         .id(id)   // a new box for each, or Undo would bring the text of one item into another
+                } else if model.isSearching, model.isLooking {
+                    ProgressView("Searching").controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if model.isSearching {
                     EmptyPane(emoji: Section.library.emoji, title: "Nothing matches", text: "A search looks for every word in all four lists, whatever the order, capitals and accents.")
                 } else {
@@ -58,7 +60,7 @@ struct LibraryView: View {
         } isTargeted: { isOver = $0 }
         .navigationTitle("Library")
         .onChange(of: undo, initial: true) { model.undo = undo }
-        .onDisappear { model.forgetUndo(); model.save() }
+        .onDisappear { model.undo = nil; model.save() }
     }
 }
 
@@ -144,7 +146,7 @@ private struct LibraryShelf: View {
     private var groups: [(name: String, items: [Library.Item])] {
         model.listed(model.part).reduce(into: []) { groups, item in
             let name = switch item {
-            case .prompt(let one): one.folder.isEmpty ? "" : "\(Emoji.folder) \(one.folder)"
+            case .prompt(let one): Library.folder(one.folder).isEmpty ? "" : "\(Emoji.folder) \(Library.folder(one.folder))"
             case .model(let one): one.challenge.isEmpty ? "Any challenge" : one.challenge
             case .technique, .source: ""
             }

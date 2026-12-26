@@ -162,7 +162,7 @@ public struct Library: Codable, Sendable {
     /// Every folder in use, and the folders those are in.
     public var folders: [String] {
         Set(prompts.flatMap { prompt in
-            let parts = prompt.folder.split(separator: "/")
+            let parts = Library.folder(prompt.folder).split(separator: "/")
             return parts.indices.map { parts[...$0].joined(separator: "/") }
         }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }

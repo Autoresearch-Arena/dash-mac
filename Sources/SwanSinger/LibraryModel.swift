@@ -16,6 +16,11 @@ final class LibraryModel {
         /// The item before. Nil when there was none.
         let before: Library.Item?
     }
+    /// What Undo holds on to, one for each item, so that typing in one item leaves the way back of the others alone.
+    private final class Mark {
+        weak var model: LibraryModel?
+        init(_ model: LibraryModel) { self.model = model }
+    }
 
     private(set) var library = Library()
     /// Which list is shown while nothing is searched for.
@@ -24,21 +29,32 @@ final class LibraryModel {
     private var picked: [Library.Kind: String] = [:]
     private var pickedFound: String?
     var query = "" { didSet { if query != oldValue { search() } } }
+    /// Still going through the files, so what is not found yet may be found in a moment.
+    private(set) var isLooking = false
     /// Best first, and only for the search it belongs to.
     private(set) var found: [String] = []
     var showsHidden = false
-    private(set) var problem: String?
+    /// What is wrong with the library's own file, and with the last thing you did. Kept apart, because saving happens by
+    /// itself all the time, and a file that was saved says nothing about a paper that could not be read.
+    private(set) var fileProblem: String?
+    private var actionProblem: String?
+    var problem: String? { fileProblem == nil && actionProblem == nil ? nil : [fileProblem, actionProblem].compactMap(\.self).joined(separator: "\n") }
     /// How many files are being added now.
     private(set) var adding = 0
     private(set) var step: Step?
 
-    /// The window's own, so Undo in the Edit menu reaches the library. Typing in a box has an Undo of its own.
-    @ObservationIgnored weak var undo: UndoManager?
+    /// The window's own, so Undo in the Edit menu reaches the library. Typing in a box has an Undo of its own. Nil while
+    /// another screen shows, so that Undo there cannot change a library you are not looking at.
+    @ObservationIgnored weak var undo: UndoManager? { didSet { if undo !== oldValue { for mark in marks.values { oldValue?.removeAllActions(withTarget: mark) } } } }
+    @ObservationIgnored private var marks: [String: Mark] = [:]
+    /// Counts what you type, so a file that was slow to read does not open over the item you went on with.
+    @ObservationIgnored private var typed = 0
     @ObservationIgnored private var store: LibraryStore
     @ObservationIgnored private var index = LibraryIndex()
     /// The file that is there could not be read, so it is set aside before anything is written.
     @ObservationIgnored private var isUnreadable = false
     @ObservationIgnored private var isChanged = false
+    @ObservationIgnored private var didFail = false
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var searching: Task<Void, Never>?
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -52,14 +68,14 @@ final class LibraryModel {
 
     /// For the tests: another folder, so that nobody's real library is touched.
     func use(_ store: LibraryStore) {
-        (self.store, index, reading, isUnreadable, problem, step) = (store, LibraryIndex(), nil, false, nil, nil)
+        (self.store, index, reading, isUnreadable, fileProblem, actionProblem, step) = (store, LibraryIndex(), nil, false, nil, nil, nil)
         read()
     }
 
     private func read() {
         do { library = try store.read() } catch {
             (library, isUnreadable) = (Library(), true)
-            problem = "Your library file could not be read. It will be kept under another name when you change something here."
+            fileProblem = "Your library file could not be read. It will be kept under another name when you change something here."
         }
         for item in library.all { index.put(item) }
     }
@@ -71,8 +87,10 @@ final class LibraryModel {
         guard isChanged else { return }
         do {
             let aside = try store.write(library, settingAside: isUnreadable)
-            (isChanged, isUnreadable, problem) = (false, false, aside.map { "Your earlier library could not be read. It was kept as \($0), and a new one was started." })
-        } catch { problem = "The library was not saved: \(error.localizedDescription)" }
+            // The news of a file set aside stays until you close it, however often is saved after it.
+            if aside != nil || isUnreadable || didFail { fileProblem = aside.map { "Your earlier library could not be read. It was kept as \($0), and a new one was started." } }
+            (isChanged, isUnreadable, didFail) = (false, false, false)
+        } catch { (fileProblem, didFail) = ("The library was not saved: \(error.localizedDescription)", true) }
     }
 
     private func saveSoon() {
@@ -81,7 +99,7 @@ final class LibraryModel {
         pending = Task { if (try? await Task.sleep(for: .milliseconds(500))) != nil { save() } }
     }
 
-    func forgetProblem() { problem = nil }
+    func forgetProblem() { (fileProblem, actionProblem) = (nil, nil) }
 
     // MARK: What is shown
 
@@ -95,9 +113,17 @@ final class LibraryModel {
         }
         set {
             guard let newValue, let kind = Library.Kind(id: newValue) else { return }
-            picked[kind] = newValue
-            if isSearching { pickedFound = newValue }
+            if picked[kind] != newValue { picked[kind] = newValue }
+            if isSearching, pickedFound != newValue { pickedFound = newValue }
         }
+    }
+
+    /// Makes a change without another item opening because of it. The open one may only be the first of its list, and a new
+    /// title, or something an assistant adds, can put another in that place while you type.
+    private func staying(_ change: () -> Void) {
+        let open = selection
+        change()
+        if let open, library.item(open) != nil { selection = open }
     }
 
     /// In the order of the list: prompts by folder and title, notes by challenge, scenario and model, techniques as they come,
@@ -113,7 +139,7 @@ final class LibraryModel {
             }.map(\.0)
         }
         switch kind {
-        case .prompt: return sorted(library.prompts) { [$0.folder, $0.title, $0.id] }.map(Library.Item.prompt)
+        case .prompt: return sorted(library.prompts) { [Library.folder($0.folder), $0.title, $0.id] }.map(Library.Item.prompt)
         case .technique: return library.techniques.filter { showsHidden || !$0.isHidden }.map(Library.Item.technique)
         case .source: return library.sources.sorted { ($0.changed, $0.id) > ($1.changed, $1.id) }.map(Library.Item.source)
         case .model: return sorted(library.models) { [$0.challenge, $0.scenario, $0.model, $0.id] }.map(Library.Item.model)
@@ -127,16 +153,23 @@ final class LibraryModel {
         selection = id
     }
 
-    private func search() {
+    /// `again` is for the same search after a change. What is open then stays among what was found, also when its new text no
+    /// longer matches, or its box would go away while you type in it.
+    private func search(again: Bool = false) {
         searching?.cancel()
-        guard isSearching else { found = []; return }
+        guard isSearching else { (found, isLooking) = ([], false); return }
         let query = query
+        isLooking = true
         searching = Task {
-            await readFiles()
-            guard !Task.isCancelled else { return }
-            let ids = await matches(query)
-            guard !Task.isCancelled else { return }
-            found = ids
+            // What is known already comes at once. The texts of the files may take a while the first time.
+            for isLast in [false, true] {
+                if isLast { await readFiles() }
+                var ids = await matches(query)
+                guard !Task.isCancelled else { return }
+                if again, let open = selection, !ids.contains(open), let at = found.firstIndex(of: open), library.item(open) != nil { ids.insert(open, at: min(at, ids.count)) }
+                found = ids
+            }
+            isLooking = false
         }
     }
 
@@ -177,12 +210,14 @@ final class LibraryModel {
 
     /// Typing in an editor. It has the text boxes' own Undo.
     func edit(_ item: Library.Item) {
-        library.put(item)
+        typed += 1
+        staying { library.put(item) }
         index.put(item)
-        // Taking the last change back now would take what you typed along.
-        if step?.id == item.id { step = nil; forgetUndo() }
+        // Taking an earlier change back now would take what you typed along.
+        if step?.id == item.id { step = nil }
+        if let mark = marks[item.id] { undo?.removeAllActions(withTarget: mark) }
         saveSoon()
-        if isSearching { search() }
+        if isSearching { search(again: true) }
     }
 
     /// Adds an item and opens it.
@@ -211,13 +246,16 @@ final class LibraryModel {
         guard let item = library.item(id) else { throw EngineError(message: "The library has nothing with the id \(id).") }
         var trial = library
         try trial.remove(id)   // says why when it may not go
-        let before = listed(item.kind).map(\.id)
+        let before = listed(item.kind).map(\.id), foundBefore = found
         set(id, to: nil, named: "Delete")
         // Its file could not be moved to the Trash.
-        guard library.item(id) == nil else { throw EngineError(message: problem ?? "“\(item.title)” could not be deleted.") }
+        guard library.item(id) == nil else { throw EngineError(message: actionProblem ?? "“\(item.title)” could not be deleted.") }
         step = Step(id: id, said: "“\(item.title.prefix(60))” was deleted.", before: item)
         // The one below takes its place, so several can be deleted one after another.
-        if let at = before.firstIndex(of: id) { picked[item.kind] = before[(at + 1)...].first ?? before[..<at].last }
+        func next(_ ids: [String]) -> String? { ids.firstIndex(of: id).flatMap { ids[($0 + 1)...].first ?? ids[..<$0].last } }
+        if picked[item.kind] == id { picked[item.kind] = next(before) }
+        if pickedFound == id { pickedFound = next(foundBefore) }
+        found.removeAll { $0 == id }
     }
 
     /// A change by an assistant, which nobody watched being made.
@@ -253,54 +291,77 @@ final class LibraryModel {
                 gone[id] = try store.removeFile(of: source)
             } else if case .source(let source) = wanted, before == nil, let file = gone.removeValue(forKey: id) {
                 // Its title, link and notes come back also when somebody emptied the Trash.
-                do { wanted = .source(try store.putBack(file, of: source)) } catch { lost = "“\(Library.Item.source(source).title)” is back, but its file is not: \(error.localizedDescription)" }
+                do { wanted = .source(try store.putBack(file, of: source)) } catch {
+                    lost = "“\(Library.Item.source(source).title)” is back, but its file is not: \(error.localizedDescription)"
+                    // Another source may have a file by that name by now.
+                    var bare = source
+                    (bare.file, bare.pages, bare.length) = (nil, nil, 0)
+                    wanted = .source(bare)
+                }
+            } else if case .source(var source) = wanted, case .source(let now) = before {
+                // Its file may have another name than when this was remembered.
+                (source.file, source.pages, source.length) = (now.file, now.pages, now.length)
+                wanted = .source(source)
             }
-            if let wanted { library.put(wanted); index.put(wanted) } else if before != nil { try library.remove(id); index.remove(id) }
-        } catch { problem = "The file of this source could not be moved, so it stays in the library: \(error.localizedDescription)"; return }
-        if let lost { problem = lost }
+            var trial = library
+            if let wanted { trial.put(wanted) } else if before != nil { try trial.remove(id) }
+            staying { library = trial }
+            if let wanted { index.put(wanted) } else { index.remove(id) }
+        } catch { actionProblem = "The file of this source could not be moved, so it stays in the library: \(error.localizedDescription)"; return }
+        if let lost { actionProblem = lost }
         if case .source(let source) = wanted, before == nil { readAgain(source) }
         step = nil
         saveSoon()
-        if isSearching { search() }
-        undo?.registerUndo(withTarget: self) { $0.set(id, to: before, named: name) }
-        undo?.setActionName(name)
+        if isSearching { search(again: true) }
+        guard let undo else { return }
+        let mark = marks[id] ?? Mark(self)
+        marks[id] = mark
+        undo.registerUndo(withTarget: mark) { $0.model?.set(id, to: before, named: name) }
+        undo.setActionName(name)
     }
-
-    /// Called when the screen goes away, so Undo elsewhere cannot change a library you are not looking at. The bar stays.
-    func forgetUndo() { undo?.removeAllActions(withTarget: self) }
 
     // MARK: Files and links
 
     private func readAgain(_ source: Library.Source) {
-        let earlier = reading, store = store
+        // Before the first search nothing is read, and that search reads them all.
+        guard let earlier = reading else { return }
+        let store = store
         reading = Task {
-            await earlier?.value
+            await earlier.value
             let words = await Task.detached { store.text(of: source).map(LibraryIndex.plain) }.value
             if let words { index.put(file: words, of: source.id) }
         }
     }
 
-    /// Files are copied into the library; a web address becomes a link. The last one opens.
+    /// Files are copied into the library; a web address becomes a link. The last one opens, unless you went on with something
+    /// else while it was read. Then the bar on top says that it is there.
     func add(_ places: [URL]) {
-        problem = nil
+        actionProblem = nil
         adding += places.count
+        let start = (part, query, selection, typed)
         Task {
-            var problems: [String] = []
+            var problems: [String] = [], there = start
+            @MainActor func add(_ source: Library.Source) {
+                let item = Library.Item.source(source)
+                guard there == (part, query, selection, typed) else { return put(item, said: "“\(item.title.prefix(60))” was added.") }
+                self.add(item)
+                there = (part, query, selection, typed)
+            }
             for place in places {
                 defer { adding -= 1 }
                 if !place.isFileURL {
                     var source = Library.Source()
                     (source.title, source.link) = (place.host() ?? place.absoluteString, place.absoluteString)
-                    add(.source(source))
+                    add(source)
                     continue
                 }
                 let store = store
                 switch await Task.detached(operation: { Result { try store.add(place) } }).value {
-                case .success(let source): add(.source(source))
+                case .success(let source): add(source)
                 case .failure(let error): problems.append(error.localizedDescription)
                 }
             }
-            if !problems.isEmpty { problem = problems.joined(separator: "\n") }
+            if !problems.isEmpty { actionProblem = problems.joined(separator: "\n") }
         }
     }
 }
@@ -320,8 +381,10 @@ extension Desk {
             switch origin.box {
             case .spot(let spot): prompt.texts = [NamedText(name: origin.name, text: text, spot: spot)]
             case .field(let id):
-                // By the name that says which copy of its surface it is.
-                let name = arena.formScenario.flatMap { arena.form?.names(in: $0).first { $0.box.id == id }?.name }
+                // By the name that says which copy of its surface it is. Only on the page it came from: another scenario has
+                // other boxes by the same ids.
+                let isThere = origin.challenge == arena.challenge?.slug && origin.scenario == arena.formScenario?.code
+                let name = arena.formScenario.flatMap { arena.form?.names(in: $0).first { isThere && $0.box.id == id && ArenaModel.name(of: $0.box) == origin.name }?.name }
                 prompt.texts = [NamedText(name: name ?? origin.name, text: text)]
             }
         }

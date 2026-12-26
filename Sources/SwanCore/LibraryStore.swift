@@ -59,7 +59,8 @@ public struct LibraryStore: Sendable {
         guard about.isRegularFile == true else { throw EngineError(message: "\(name) is a folder. Add the files in it.") }
         guard about.fileSize ?? 0 <= Self.mostBytes else { throw EngineError(message: "\(name) is larger than 200 MB, which is too large for the library.") }
         guard let read = Self.text(of: file) else { throw EngineError(message: "\(name) is not a PDF without a password or a text file, so its text cannot be read.") }
-        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        // With the folder for texts in it, so that a file called Text cannot take its place.
+        try FileManager.default.createDirectory(at: textFile(of: name).deletingLastPathComponent(), withIntermediateDirectories: true)
         let own = free(name, in: sources)
         try FileManager.default.copyItem(at: file, to: sources.appending(path: own))
         var source = Library.Source()
@@ -90,6 +91,7 @@ public struct LibraryStore: Sendable {
     /// The source with its file back in place. Its old name may have been taken since.
     public func putBack(_ file: URL, of source: Library.Source) throws -> Library.Source {
         var source = source
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
         let name = free(source.file ?? file.lastPathComponent, in: sources)
         try FileManager.default.moveItem(at: file, to: sources.appending(path: name))
         source.file = name

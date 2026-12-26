@@ -74,15 +74,18 @@ private struct LongField: View {
 private struct ExactBox: View {
     @Binding var text: String
     var least = 46.0
+    @Environment(Desk.self) private var desk
 
     var body: some View {
-        GrowingBox(text: $text, singleLine: false, least: least, name: nil)
+        // A paper dropped on a box is one for the library, as anywhere else on the screen.
+        GrowingBox(text: $text, singleLine: false, least: least, name: nil, onFiles: desk.library.add)
             .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
             .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line) }
     }
 }
 
-/// Tags in one line, with commas between them. Taken apart when you leave the field, or a comma could never be typed.
+/// Tags in one line, with commas between them. Kept as you type; the field itself is only tidied when you leave it, or a
+/// comma could never be typed.
 private struct TagField: View {
     @Binding var tags: [String]
     @State private var typed = ""
@@ -91,16 +94,16 @@ private struct TagField: View {
     var body: some View {
         TextField("Commas between them", text: $typed)
             .focused($isTyping)
-            .onSubmit(keep)
-            .onChange(of: isTyping) { if !isTyping { keep() } }
-            .onChange(of: tags, initial: true) { if !isTyping { typed = tags.joined(separator: ", ") } }
-            .onDisappear(perform: keep)
+            .onChange(of: typed) {
+                let now = Library.tags(typed)
+                if isTyping, now != tags { tags = now }
+            }
+            // Also while you are in it, when an assistant or Take Back changed them.
+            .onChange(of: tags, initial: true) { if !isTyping || Library.tags(typed) != tags { typed = line } }
+            .onChange(of: isTyping) { if !isTyping { typed = line } }
     }
 
-    private func keep() {
-        let now = Library.tags(typed)
-        if now != tags { tags = now }
-    }
+    private var line: String { tags.joined(separator: ", ") }
 }
 
 // MARK: Prompts

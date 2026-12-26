@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later High, then Low; a name for the board of markers by Low)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later High, then Low; a name for the board of markers and dropped files by Low)
+// Date: 26-December-2026
 // PURPOSE: A plain-text box built on the Mac's own text view, so right-click, paste, undo, find and services
 //          all work. SwiftUI's TextEditor is not used because it applies smart quotes, smart dashes and
 //          autocorrect, which would silently change text that has to be exact.
@@ -36,15 +36,17 @@ struct ExactTextView: NSViewRepresentable {
     var boxName: String?
     /// Called when pictures are pasted or dropped here. Nil where only text belongs.
     var onPictures: ((NSPasteboard) -> Void)?
+    /// Called with files dropped here. Nil types their names, as any text box does.
+    var onFiles: (([URL]) -> Void)?
     /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
     /// those. A different length tells it to look.
     private let length: Int
 
     init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false,
          rightToLeft: Bool = false, tallest: CGFloat? = nil, opensAt: Int? = nil, tints: [Tint] = [], onPick: (([NSRange]) -> Void)? = nil, onReturn: (() -> Void)? = nil,
-         boxName: String? = nil, onPictures: ((NSPasteboard) -> Void)? = nil) {
+         boxName: String? = nil, onPictures: ((NSPasteboard) -> Void)? = nil, onFiles: (([URL]) -> Void)? = nil) {
         self.boxName = boxName
-        (self.onReturn, self.onPictures) = (onReturn, onPictures)
+        (self.onReturn, self.onPictures, self.onFiles) = (onReturn, onPictures, onFiles)
         (self.singleLine, self.rightToLeft, self.tallest, self.opensAt) = (singleLine, rightToLeft, tallest, opensAt)
         (self.tints, self.onPick) = (tints, onPick)
         (_text, self.editable, self.font, length) = (text, editable, font, text.wrappedValue.utf8.count)
@@ -59,7 +61,11 @@ struct ExactTextView: NSViewRepresentable {
         // The older text engine, on purpose: with the newer one, Undo and Redo change the box without telling
         // its delegate, so the app would keep working on text that is no longer on screen.
         let view = onPictures != nil ? PictureTextView(usingTextLayoutManager: false)
+            : onFiles != nil ? FileTextView(usingTextLayoutManager: false)
             : onPick == nil ? NSTextView(usingTextLayoutManager: false) : PickingTextView(usingTextLayoutManager: false)
+        if let view = view as? FileTextView {
+            view.onFiles = { [weak coordinator = context.coordinator] in coordinator?.parent.onFiles?($0) }
+        }
         if let view = view as? PictureTextView {
             view.onPictures = { [weak coordinator = context.coordinator] in coordinator?.parent.onPictures?($0) }
         }
@@ -298,6 +304,27 @@ struct ExactTextView: NSViewRepresentable {
             onPictures?(drag.draggingPasteboard)
             return true
         }
+    }
+
+    /// Hands dropped files over instead of typing their names. The drag never reaches the screen around the box, so the box
+    /// has to pass it on. Dropped text is taken as in any box.
+    final class FileTextView: NSTextView {
+        var onFiles: (([URL]) -> Void)?
+
+        private func files(_ drag: any NSDraggingInfo) -> [URL] {
+            drag.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        }
+        override var acceptableDragTypes: [NSPasteboard.PasteboardType] { super.acceptableDragTypes + [.fileURL] }
+        override func draggingEntered(_ drag: any NSDraggingInfo) -> NSDragOperation { files(drag).isEmpty ? super.draggingEntered(drag) : .copy }
+        override func draggingUpdated(_ drag: any NSDraggingInfo) -> NSDragOperation { files(drag).isEmpty ? super.draggingUpdated(drag) : .copy }
+        override func prepareForDragOperation(_ drag: any NSDraggingInfo) -> Bool { files(drag).isEmpty ? super.prepareForDragOperation(drag) : true }
+        override func performDragOperation(_ drag: any NSDraggingInfo) -> Bool {
+            let files = files(drag)
+            guard !files.isEmpty else { return super.performDragOperation(drag) }
+            onFiles?(files)
+            return true
+        }
+        override func concludeDragOperation(_ drag: (any NSDraggingInfo)?) { if drag.map({ files($0).isEmpty }) ?? true { super.concludeDragOperation(drag) } }
     }
 
     /// Tells a click from the insertion point moving for any other reason.
