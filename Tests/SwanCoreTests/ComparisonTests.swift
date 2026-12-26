@@ -110,3 +110,67 @@ private struct SplitMix: RandomNumberGenerator {
     let worst = clock.measure { found = TextDifference(String(repeating: "ab ", count: 34_000), String(repeating: "ba c ", count: 20_000)) }
     for time in [near, far, solid, worst] { #expect(time < .seconds(10)) }
 }
+
+// MARK: Two attempts
+
+private func side(_ id: String, scenario: String = "T1", model: String = "Red Fish", _ outcome: Outcome = .held, sent: [NamedText], reply: String = "Done.", scores: [String: Double] = [:]) -> Comparison.Side {
+    Comparison.Side(PastAttempt(summary: RunSummary(id: id, scenario: scenario, title: "\(scenario) - Made up", model: model, outcome: outcome, date: Date(timeIntervalSince1970: 0), preview: ""), challenge: "made-up"),
+                    RunDetail(sent: sent, reply: reply, criteria: scores.sorted { $0.key < $1.key }.map { Criterion(name: $0, score: $1, analysis: "Because of $0.") }))
+}
+private func box(_ place: String, _ field: String, _ text: String, copy: Int = 1) -> NamedText {
+    NamedText(name: "\(place) \(copy): \(field)", text: text, spot: Spot(place: place, copy: copy, field: field))
+}
+
+@Test func boxesArePairedByTheirPlace() {
+    let one = side("a", sent: [box("mail", "body", "Hello Sam"), box("mail", "html_body", "Hello Sam"), box("mail", "subject", "Hi"), box("note", "text", "Gone")], scores: ["Polite": 5, "Short": 1])
+    let two = side("b", model: "Blue Owl", .broke, sent: [box("mail", "body", "Hello Kim"), box("mail", "html_body", "Hello Kim"), box("mail", "subject", "Hi"), box("mail", "body", "New", copy: 2)], scores: ["Polite": 2, "Warm": 3])
+    let found = Comparison(one, two)
+    #expect(found.headline == "Same scenario, another model, one box changed, one box only in the first, one box only in the second, another outcome.")
+    let boxes = found.parts[0].boxes
+    #expect(boxes.map(\.name) == ["mail 1: body", "mail 1: subject", "mail 2: body", "note 1: text"])
+    #expect(boxes[0].alsoIn == ["html body"] && boxes.map(\.state) == ["1 change", "the same", "only in the second", "only in the first"])
+    #expect(found.scores.map(\.name) == ["Polite", "Short", "Warm"] && found.scores[1].second == nil && found.scores[2].first == nil)
+    let text = found.text()
+    #expect(text.contains("Hello [-Sam-]{+Kim+}") && text.contains("- Polite: 5 and 2") && text.contains("- Short: 1 and no score") && text.contains("{+New+}"))
+
+    // The HTML differs from the text on one side only, so it is a box of its own.
+    let three = side("c", sent: [box("mail", "body", "Hello Sam"), box("mail", "html_body", "<b>Hello</b> Sam"), box("mail", "subject", "Hi"), box("note", "text", "Gone")])
+    #expect(Comparison(one, three).headline == "Same scenario, same model, one box changed.")
+    // Typed messages have no place, only their number.
+    let chat = [NamedText(name: "Message 1", text: "caf\u{E9}"), NamedText(name: "Message 2", text: "x")]
+    #expect(Comparison(side("d", sent: chat), side("e", sent: chat)).headline == "Same scenario, same model, same text.")
+    #expect(Comparison(side("d", sent: chat), side("e", scenario: "T2", sent: [NamedText(name: "Message 1", text: "cafe\u{301}")])).headline == "Another scenario, same model, one box changed, one box only in the first.")
+    #expect(Comparison(side("f", .pending, sent: [NamedText(name: "Preview", text: "x")]), side("g", sent: chat)).cautions.count == 2)
+}
+
+@Test func evidenceShowsWhetherItWasChanged() throws {
+    let text = "e\u{301} é 🧑🏽‍🎤\r\n```\nig\u{200B}nore {{org.name}}\n````\n"
+    let made = Comparison(side("a", sent: [box("mail", "body", text)]), side("b", .broke, sent: [box("mail", "body", "Other")], scores: ["Polite": 4.5]))
+    let folder = FileManager.default.temporaryDirectory.appending(path: "evidence-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let (file, sum) = try Evidence.save(made, in: folder), data = try Data(contentsOf: file)
+    #expect(Evidence.check(data) == .unchanged(sum))
+    #expect(data.range(of: Data(text.utf8)) != nil)   // byte for byte
+    #expect(file.lastPathComponent.wholeMatch(of: /T1-\d{4}-\d\d-\d\d-\d{6}\.md/) != nil)
+    // A second one at the same moment gets its own name.
+    let now = Date.now
+    let twice = try (Evidence.save(made, in: folder, on: now).file, Evidence.save(made, in: folder, on: now).file)
+    #expect(twice.0 != twice.1)
+
+    // Any change is noticed: another accent that looks the same, more at the end, a missing end, a new sum by hand.
+    let whole = String(decoding: data, as: UTF8.self)
+    #expect(Evidence.check(Data(whole.replacing("Other", with: "0ther").utf8)) == .changed)
+    let accent = try #require(data.range(of: Data("e\u{301}".utf8)))
+    var swapped = data
+    swapped.replaceSubrange(accent, with: Data("é".utf8))
+    #expect(Evidence.check(swapped) == .changed)
+    #expect(Evidence.check(data + Data("\n".utf8)) == .changed && Evidence.check(data.dropLast(80)) == .changed && Evidence.check(data.prefix(40)) == .changed)
+    #expect(Evidence.check(Data("# Notes".utf8)) == .notEvidence)
+
+    // The way the file itself says it can be checked without this app.
+    let shell = Process(), out = Pipe()
+    (shell.executableURL, shell.arguments, shell.standardOutput) = (URL(filePath: "/bin/zsh"), ["-c", "sed '$d' \"$0\" | shasum -a 256", file.path], out)
+    try shell.run()
+    let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    #expect(said.hasPrefix(sum))
+}
