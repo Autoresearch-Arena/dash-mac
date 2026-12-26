@@ -1,5 +1,5 @@
-// Author: Claude Fable 5.2 Low
-// Date: 24-December-2026
+// Author: Claude Fable 5.2 Low, later Claude Opus 5.6 Low
+// Date: 26-December-2026
 // PURPOSE: Chat through a subscription you already pay for, by asking the maker's own command-line tool (Codex,
 //          Claude Code or Gemini) that is installed and signed in on this Mac. The app never sees or stores the
 //          sign-in. Each question is one run of the tool, in an empty folder, with the tool told to look only:
@@ -40,6 +40,9 @@ public struct SubscriptionTool: Sendable, Hashable {
         return ["/opt/homebrew/bin", "/usr/local/bin"].map { URL(filePath: $0) }
             + [".local/bin", ".npm-global/bin", ".bun/bin", ".volta/bin"].map { home.appending(path: $0) }
     }
+
+    /// What a tool gets as its list of folders. They are scripts that look for their own helpers, which an app from the Dock would not find.
+    static var path: String { (usualFolders.map(\.path) + [ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":") }
 
     /// The tools found on this Mac. Looking does not start any of them.
     public static func installed(in folders: [URL] = usualFolders) -> [SubscriptionTool] {
@@ -101,10 +104,8 @@ public struct SubscriptionTool: Sendable, Hashable {
         let answer = folder.appending(path: "answer.txt")
         let prompt = Self.prompt(from: messages)
         let start = start(prompt: prompt, folder: work, answer: answer)
-        // The tools are scripts that look for their own helpers, which an app from the Dock would not find.
-        let path = (Self.usualFolders.map(\.path) + [ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
         let result = try await Command.run(program, start.arguments, seconds: minutes * 60, input: start.reads ? Data(prompt.utf8) : nil,
-                                           folder: work, apart: true, more: ["PATH": path, "NO_COLOR": "1"])
+                                           folder: work, apart: true, more: ["PATH": Self.path, "NO_COLOR": "1"])
         let written = (try? String(contentsOf: answer, encoding: .utf8)) ?? ""
         let text = (written.isEmpty ? result.text : written).trimmingCharacters(in: .whitespacesAndNewlines)
         guard result.succeeded, !text.isEmpty else {

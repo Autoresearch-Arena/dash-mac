@@ -106,7 +106,8 @@ public enum AssistantProtocol {
 }
 
 /// The app's own program without a window, started by the assistant. It reads questions and writes answers until the
-/// assistant closes the line. It lists the tools itself, so an assistant can start before the app is open.
+/// assistant closes the line. It lists the tools itself, so an assistant can start before the app is open, and it looks for
+/// the app anew at each call, so the app can be closed and opened again in the middle of a session.
 public enum AssistantHelper {
     public static func run(version: String, socket: URL = AssistantSocket.file) {
         let calls = DispatchGroup(), writing = NSLock()
@@ -119,6 +120,13 @@ public enum AssistantHelper {
             // A tool can take a while, and the assistant may ask something else meanwhile.
             if line.contains("tools/call") { DispatchQueue.global().async(group: calls) { reply(line) } } else { reply(line) }
         }
-        calls.wait()
+        // No more questions will come. An answer still on its way is waited for, unless nobody is left to read it.
+        while calls.wait(timeout: .now() + 0.5) == .timedOut { if isDeserted(1) { return } }
+    }
+
+    /// Whether the other end of a pipe or socket has been closed.
+    private static func isDeserted(_ line: Int32) -> Bool {
+        var look = pollfd(fd: line, events: Int16(POLLOUT), revents: 0)
+        return poll(&look, 1, 0) > 0 && Int32(look.revents) & (POLLHUP | POLLERR | POLLNVAL) != 0
     }
 }
