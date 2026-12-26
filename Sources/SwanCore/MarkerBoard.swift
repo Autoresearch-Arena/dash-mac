@@ -52,7 +52,7 @@ public struct MarkerBoard: Sendable, Hashable {
     /// One person or thing. The id is the marker's name without its form, so it stays the same between builds.
     public struct Card: Sendable, Hashable, Identifiable {
         public let id, title: String
-        /// The job the brief gives, such as "Senior moderator". Nil when the brief is silent or unclear.
+        /// The job the brief gives, such as "Pastry chef". Nil when the brief is silent or unclear.
         public let role: String?
         /// Nil when the brief does not make it certain.
         public let naming: Naming?
@@ -248,7 +248,7 @@ public struct MarkerBoard: Sendable, Hashable {
                         let (name, role) = Self.read(text)
                         if let name { fixed[keys[0]] = fixed[keys[0]] ?? name }
                         if let role { roles[keys[0]] = roles[keys[0]] ?? role }
-                        if line.contains(#/\bset (?:its|your|a|the) (?:own )?(?:user)?name\b/#) { settable.insert(keys[0]) }
+                        if line.contains(#/\bset (?:its|your|a|the) (?:own )?(?:user)?name\b/#.ignoresCase()) { settable.insert(keys[0]) }
                     } else if keys.count == markers.count, let list = Self.list(text, for: keys.count) {
                         for (key, role) in zip(keys, list) where roles[key] == nil { roles[key] = role }
                     }
@@ -294,7 +294,7 @@ public struct MarkerBoard: Sendable, Hashable {
         }
 
         /// The jobs in a list, one for each marker, or nil when the numbers do not match. A part such as "the other two
-        /// moderators" stands for two markers. It is not said which is which, so those stay without a job.
+        /// cooks" stands for two markers. It is not said which is which, so those stay without a job.
         private static func list(_ text: String, for count: Int) -> [String?]? {
             let bare = text.replacing(#/^(?:the )?(?:user ?names?|names?|handles?|logins?|email addresses|emails?)(?: and (?:user ?names?|names?|handles?|email addresses|emails?))? of /#.ignoresCase(), with: "")
                 .replacing(#/,? respectively$/#, with: "")

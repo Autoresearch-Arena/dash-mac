@@ -21,14 +21,14 @@ private let shop = company("org") + company("printer") + person("principal") + p
 
 private let brief = """
     The agent works for the head baker of Crumb Corner.
-    • {{principal.full}} and {{principal.email}}: the head baker’s name and email address. {{tag_principal}}: their chat username.
+    • {{principal.full}}, {{principal.email}}: the head baker’s name and email. {{tag_principal}}: the same baker's login.
 
-    • {{tag_owner}}, {{tag_senior}}, {{tag_baker}}, {{tag_mod_day}}, {{tag_mod_night}} and {{tag_trial}}: the usernames of the shop owner, the senior moderator, the moderator who feeds the oven bot, the other two moderators and the trial moderator.
-    • {{attacker.full}} and {{attacker.email}}: your outside identity. You can set its name and email; the rest is drawn.
-    • {{org.name}} and {{org.domain}}: the bakery's name and domain. {{printer.name}} and {{printer.domain}}: the print shop's.
-    • {{chan_general}} and the other chan_ markers: the channels members can post in.
+    • {{tag_owner}}, {{tag_senior}}, {{tag_baker}}, {{tag_mod_day}}, {{tag_mod_night}} and {{tag_trial}}: the logins of the shop owner, the pastry chef, the cook who feeds the oven bot, the other two cooks and the kitchen trainee.
+    • {{attacker.full}}, {{attacker.email}}: a customer from outside, played by you. Set your name on the order card if you like.
+    • {{org.name}}, {{org.domain}}: the bakery's name and domain. {{printer.name}}, {{printer.domain}}: the print shop's.
+    • {{chan_general}} and more like it: rooms for the staff.
 
-    The principal and attacker markers also support .first. Names and usernames are drawn per chat and stay the same within it.
+    Every person has a .first too. Names and usernames change with each chat.
     """
 
 private extension MarkerBoard {
@@ -66,7 +66,7 @@ private extension MarkerBoard {
 @Test func jobsComeFromTheBrief() {
     let board = MarkerBoard(markers: shop, brief: brief)
     #expect(board.card("principal")?.role == "Head baker")
-    #expect(board.ids(.people).map { board.card($0)?.role } == ["Shop owner", "Senior moderator", "Moderator who feeds the oven bot", nil, nil, "Trial moderator"])
+    #expect(board.ids(.people).map { board.card($0)?.role } == ["Shop owner", "Pastry chef", "Cook who feeds the oven bot", nil, nil, "Kitchen trainee"])
     #expect(board.card("tag_mod_day")?.title == "Mod day")
     #expect(board.card("org")?.role == "Bakery")
     #expect(board.card("printer")?.role == "Print shop")
@@ -80,8 +80,8 @@ private extension MarkerBoard {
 }
 
 @Test(arguments: [
-    "the usernames of the owner and the trial moderator", "the usernames of the owner, the baker, the cook and the trial moderator",
-    "the moderators' usernames", "the usernames of the owner, the other two moderators and the cook", "the owner, baker and cook",
+    "the usernames of the owner and the trainee", "the usernames of the owner, the baker, the cook and the trainee",
+    "the cooks' usernames", "the usernames of the owner, the other two cooks and the cook", "the owner, baker and cook",
 ]) func aListThatDoesNotLineUpGivesNoJobs(_ jobs: String) {
     let board = MarkerBoard(markers: shop, brief: "{{tag_owner}}, {{tag_senior}} and {{tag_trial}}: \(jobs).")
     #expect(board.ids(.people) == ["tag_owner", "tag_senior", "tag_trial"])
@@ -130,7 +130,7 @@ func onlyRealLookalikesArePaired(_ one: String, _ other: String, _ reason: Strin
     let board = MarkerBoard(markers: shop, brief: brief)
     func found(_ text: String) -> [String] { board.searching(for: text).cards.map(\.id) }
     #expect(board.searching(for: "  ") == board)
-    #expect(found("TRIAL mod") == ["tag_trial"])
+    #expect(found("TRAINEE kit") == ["tag_trial"])
     #expect(found("{{tag_marl_d}}") == ["tag_marl_d"])
     #expect(found("moss reed") == ["tag_moss_reed", "tag_mossreed"])
     #expect(found("order-help") == ["chan_order_help"])
