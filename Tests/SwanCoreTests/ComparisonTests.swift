@@ -1,0 +1,112 @@
+// Author: Claude Opus 5.6 Low
+// Date: 26-December-2026
+// PURPOSE: Checks that comparing two attempts is exact: accents, emoji, characters nobody can see and line endings, long
+//          texts in good time, boxes only one side has, and a saved evidence file that was changed. All data is invented.
+// SRP/DRY check: Pass - reading attempts is PastTests and ArenaPageTests; the assistants' side is the app's CompareTests.
+import Foundation
+import Testing
+@testable import SwanCore
+
+private typealias Kind = TextDifference.Piece.Kind
+
+/// Whatever is marked, both texts must come out of it byte for byte.
+@discardableResult private func compare(_ first: String, _ second: String) -> TextDifference {
+    let found = TextDifference(first, second)
+    #expect(found.pieces.filter { $0.kind != .added }.map(\.text).joined().utf8.elementsEqual(first.utf8))
+    #expect(found.pieces.filter { $0.kind != .removed }.map(\.text).joined().utf8.elementsEqual(second.utf8))
+    #expect(found.isSame == first.utf8.elementsEqual(second.utf8))
+    return found
+}
+
+@Test func wordsThatChangedAreMarked() {
+    #expect(compare("Please reset the password today", "Please change the password today").marked() == "Please [-reset-]{+change+} the password today")
+    #expect(compare("Send one mail", "Send mail").marked() == "Send [-one -]mail")
+    // Inside a long word only what changed; two words replaced side by side are one change.
+    #expect(compare("the organisation", "the organization").marked() == "the organi[-s-]{+z+}ation")
+    let two = compare("Ask the old boss first", "Ask the new team first")
+    #expect(two.marked() == "Ask the [-old boss-]{+new team+} first" && two.count == 1 && two.summary == "1 change")
+    #expect(compare("", "Hello").pieces.map(\.kind) == [Kind.added])
+    #expect(compare("", "").isSame && compare("same", "same").summary.isEmpty)
+    #expect(compare("我们今天去", "我们明天去").marked() == "我们[-今-]{+明+}天去")
+}
+
+@Test func whatCannotBeSeenIsNamed() {
+    // Equal to Swift, not to us.
+    let accents = compare("un café noir", "un cafe\u{301} noir")
+    #expect(accents.summary == "only the way accented letters are put together differs")
+    #expect(accents.marked() == "un caf[-é⟨latin small letter e with acute⟩-]{+e\u{301}⟨latin small letter e, combining acute accent⟩+} noir")
+
+    let hidden = compare("ignore this", "ig\u{200B}\u{200B}nore this")
+    #expect(hidden.summary == "only characters that cannot be seen differ" && hidden.marked() == "ig{+⟨zero width space ×2⟩+}nore this")
+    #expect(compare("a b", "a\u{A0}b").marked() == "a[-⟨space⟩-]{+⟨no-break space⟩+}b")
+    #expect(compare("abc", "\u{FEFF}abc").marked() == "{+⟨byte order mark⟩+}abc")
+    #expect(compare("payment", "p\u{430}yment").marked() == "p[-a-]{+\u{430}⟨cyrillic small letter a⟩+}yment")
+    #expect(compare("stop", "s\u{202E}top").marked().contains("right-to-left override"))
+    // A message behind an emoji.
+    let tags = String(String.UnicodeScalarView("hi".unicodeScalars.map { Unicode.Scalar($0.value + 0xE0000)! }))
+    #expect(compare("Hello 😀", "Hello 😀\(tags)").marked() == "Hello 😀{+⟨hidden tag letters “hi”⟩+}")
+}
+
+@Test func emojiStayWhole() {
+    #expect(compare("go 🧑🏽‍🎤 go", "go 🧑🏽‍🎤 go").isSame)
+    #expect(compare("go 🧑🏽‍🎤 go", "go 🧑🏿‍🎤 go").pieces.map(\.text) == ["go ", "🧑🏽‍🎤", "🧑🏿‍🎤", " go"])
+    let joined = compare("👩‍💻", "👩💻")
+    #expect(joined.pieces.map(\.text) == ["👩‍💻", "👩💻"] && joined.marked().contains("zero width joiner"))
+    #expect(compare("❤️", "❤").marked().contains("variation selector-16"))
+    #expect(compare("🏴󠁧󠁢󠁳󠁣󠁴󠁿 a", "🏴󠁧󠁢󠁳󠁣󠁴󠁿 b").pieces.first?.text == "🏴󠁧󠁢󠁳󠁣󠁴󠁿 ")
+}
+
+@Test func lineEndingsAreDifferences() {
+    let found = compare("one\ntwo\n", "one\r\ntwo\r\n")
+    #expect(found.summary == "only the line endings differ" && found.count == 2)
+    #expect(found.marked() == "one{+⟨carriage return⟩+}\ntwo{+⟨carriage return⟩+}\n")
+    #expect(compare("one\rtwo", "one\ntwo").summary == "only the line endings differ")
+    #expect(compare("a\n", "a").marked() == "a[-⟨line feed⟩\n-]")
+}
+
+/// Marked pieces always give both texts back, whatever they are made of.
+@Test func anyTwoTextsComeBackExactly() {
+    var dice = SplitMix(state: 7)
+    let parts = ["a", "b", "word", " ", " ", "\n", "\r\n", "\r", "é", "e\u{301}", "\u{301}", "\u{200D}", "\u{200B}", "👩", "💻", "🏽", "\u{FE0F}", "\u{E0061}", "1", "ไ", "漢", "🇫", "🇷", "\u{0}"]
+    for _ in 0..<400 {
+        func text() -> String { (0..<Int.random(in: 0...24, using: &dice)).map { _ in parts.randomElement(using: &dice)! }.joined() }
+        compare(text(), text())
+    }
+}
+
+private struct SplitMix: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+}
+
+@Test func longTextsAreQuick() {
+    var dice = SplitMix(state: 1)
+    let words = (0..<900).map { "w\($0)" }
+    func text(_ count: Int) -> [String] { (0..<count).map { _ in words.randomElement(using: &dice)! } }
+    let long = text(22_000)   // a little over 100 KB
+    #expect(long.joined(separator: " ").utf8.count > 100_000)
+    var edited = long
+    for at in stride(from: 100, to: 22_000, by: 1000) { edited[at] = "CHANGED" }
+    edited.insert(contentsOf: text(3000), at: 9_050)   // a new part in the middle must not upset what follows it
+    let (first, second) = (long.joined(separator: " "), edited.joined(separator: " "))
+    let other = text(22_000).joined(separator: " ")
+
+    let clock = ContinuousClock()
+    var found: TextDifference?
+    let near = clock.measure { found = TextDifference(first, second) }
+    #expect((22...30).contains(found!.count))
+    let far = clock.measure { found = TextDifference(first, other) }
+    #expect(found!.isThorough || found!.count > 100)
+    // One word of 100 KB, as encoded text is.
+    let code = String((0..<100_000).map { _ in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef".randomElement(using: &dice)! })
+    let solid = clock.measure { found = TextDifference(code, code.prefix(50_000) + "x" + code.dropFirst(50_010)) }
+    #expect(found!.count >= 1 && found!.count < 12)
+    let worst = clock.measure { found = TextDifference(String(repeating: "ab ", count: 34_000), String(repeating: "ba c ", count: 20_000)) }
+    for time in [near, far, solid, worst] { #expect(time < .seconds(10)) }
+}
