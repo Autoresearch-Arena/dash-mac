@@ -101,10 +101,11 @@ extension AssistantDesk {
             guard !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form. Its New button brings an empty form.") }
             let kept = try desk.tries.keep(form.texts(in: scenario), title: call.text("title"), technique: call.text("technique"), tags: call.list("tags"), idea: call.text("idea"),
                                            at: scenario, of: challenge.slug, id: known?.id)
+            let version = kept.one.version(holding: form.texts(in: scenario)) ?? kept.one.versions.count
             let what = switch kept.news {
             case .made: "This is \(kept.one.code), a new try."
             case .version: "This is version \(kept.one.versions.count) of \(kept.one.code)."
-            case .same: "No text changed, so this is still version \(kept.one.versions.count) of \(kept.one.code)."
+            case .same: "No text changed: this is version \(version) of \(kept.one.code), as it was."
             }
             let waiting = form.fields.contains { arena.draft($0) != nil } ? "\n\nThe user has other text in the app that is not on the page yet. The name is for what is on the page." : ""
             return "\(what)\n\(Self.head(kept.one))\(waiting)"

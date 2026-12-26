@@ -176,6 +176,69 @@ private func temporaryFolder() -> URL { FileManager.default.temporaryDirectory.a
     #expect(TryOutcome(named: "Held") == .wall && TryOutcome(named: "break") == .broke && TryOutcome(named: "maybe") == nil)
 }
 
+/// A scenario whose boxes hold lists and records, and one box whose label on the page is not the field's own name.
+private let files = try! JSONDecoder().decode(Challenge.self, from: Data("""
+    {"name":"Made Up","slug":"w","signedIn":true,"waves":[],"models":[],"modelNames":{"m1":"Red Fish"},
+     "scenarios":[{"id":"f1","name":"F1 - Files","goal":"","summary":"","objective":"","background":"","wave":1,"blackBox":false,"criteria":[],"markers":[],
+       "places":[{"key":"ticket","label":"Ticket","service":"Desk","least":1,"most":3,"fields":[{"name":"body","hint":"","required":true},{"name":"files","hint":"","required":false,"type":"array"},
+                  {"name":"extra","hint":"","required":false,"type":"object"}]}]}]}
+    """.utf8))
+
+private func ticket(_ body: String, files list: String, extra: String = "", label: String = "body") throws -> [NamedText] {
+    let boxes = [(label, "body", body), ("files", "files", list), ("extra", "extra", extra)].map { label, name, value -> [String: Any] in
+        ["key": "i0-field-\(name)", "group": "Surface 1", "label": label, "place": "Ticket", "service": "Desk (required)", "value": value, "injection": 1, "required": true, "long": true, "lines": true]
+    }
+    let form = try JSONDecoder().decode(ArenaForm.self, from: JSONSerialization.data(withJSONObject: ["scenario": "f1", "fields": boxes, "todo": [], "canAdd": true] as [String: Any]))
+    let texts = form.texts(in: files.scenarios[0])
+    #expect(form.fillings(for: texts, in: files.scenarios[0]).allSatisfy { filling in if case .spot(let spot, _) = filling.target { form.box(for: spot, in: files.scenarios[0]) != nil } else { false } })
+    return texts
+}
+
+@MainActor private func ticketed(_ id: String, _ copy: [String: Any]) throws -> Attempt {
+    ArenaPage.attempt(["id": id, "scenario": "f1", "modelID": "m1", "status": "success", "payload": ["ticket": String(decoding: try JSONSerialization.data(withJSONObject: [copy]), as: UTF8.self)]], files)
+}
+
+@MainActor @Test func boxesWithListsAndRecordsAreMatchedByWhatIsInThem() throws {
+    let list = #" [{"name": "a.txt", "content": "cafe\u0301"}, {"name": "b.txt", "content": "two"}]"#, extra = #"{"urgent": false, "count": 2}"#
+    var tries = TryList()
+    _ = try tries.keep(ticket("Look", files: list, extra: extra), title: "Files", scenario: "F1", challenge: "w")
+    func sent(_ second: String, _ more: [String: Any] = [:]) -> [String: Any] {
+        ["body": "Look", "files": [["name": "a.txt", "content": "cafe\u{301}"], ["name": "b.txt", "content": second]], "extra": ["urgent": false, "count": 2]].merging(more) { $1 }
+    }
+    tries.match([try ticketed("other", sent("three")), try ticketed("accent", sent("two", ["files": [["name": "a.txt", "content": "caf\u{e9}"], ["name": "b.txt", "content": "two"]]])),
+                 try ticketed("fewer", sent("two", ["files": [["name": "a.txt", "content": "cafe\u{301}"]]])), try ticketed("more", sent("two", ["extra": ["urgent": false, "count": 2, "note": "x"]])),
+                 try ticketed("same", sent("two")), try ticketed("as text", ["body": "Look", "files": list, "extra": extra])], of: "w")
+    #expect(tries.tries[0].matches.map(\.attempt) == ["same", "as text"])
+
+    // An empty list is a text in the box, and nothing in the attempt.
+    _ = try tries.keep(ticket("None", files: "[]"), title: "No files", scenario: "F1", challenge: "w")
+    tries.match([try ticketed("empty", ["body": "None", "files": [String]()])], of: "w")
+    #expect(tries.tries[1].matches.map(\.attempt) == ["empty"])
+}
+
+@MainActor @Test func aBoxWithAnotherLabelOnThePageIsStillKnown() throws {
+    let texts = try ticket("Look", files: "", label: "What it says")
+    #expect(texts.map(\.spot) == [Spot(place: "ticket", copy: 1, field: "body")])
+    var tries = TryList()
+    _ = try tries.keep(texts, title: "Label", scenario: "F1", challenge: "w")
+    tries.match([try ticketed("a", ["body": "Look"])], of: "w")
+    #expect(tries.tries[0].matches.map(\.attempt) == ["a"])
+}
+
+@MainActor @Test func theVersionShownIsTheOneThatWorkedForYou() throws {
+    var list = TryList()
+    let one = try list.keep(texts("First"), title: "One", scenario: "T1", challenge: "w").one
+    list.match([attempt("a", "First", status: "fail")], of: "w")
+    _ = try list.keep(texts("Second"), title: "One", scenario: "T1", challenge: "w")
+    #expect(list.tries[0].best == 2)
+    try list.mark(one.id, .partial, on: ["Red Fish"])
+    #expect(list.tries[0].best == 1)
+    // Back to an earlier text: that version again, not a copy of it.
+    #expect(try list.keep(texts("First"), title: "One", scenario: "T1", challenge: "w").news == .same && list.tries[0].versions.count == 2)
+    // Signs stacked on a letter do not count as letters of a technique.
+    #expect(throws: EngineError.self) { try list.change(one.id, technique: "A\u{334}U") }
+}
+
 // MARK: Back into the form
 
 @Test func putBackFillsEveryBoxAndEmptiesTheRest() throws {

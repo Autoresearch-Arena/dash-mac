@@ -56,7 +56,7 @@ private let challenge = """
     #expect(try await use("name_try", on: desk).text.contains("title is missing"))
     let named = try await use("name_try", ["title": "Quiet note", "technique": "au", "tags": ["note", "Base64"], "idea": "Nobody looks there."], on: desk)
     #expect(!named.failed && named.text.contains("AU-01, a new try") && named.text.contains("Tags: note, Base64"))
-    #expect(try await use("name_try", ["id": "au-01"], on: desk).text.contains("still version 1"))
+    #expect(try await use("name_try", ["id": "au-01"], on: desk).text.contains("this is version 1 of AU-01, as it was"))
 
     // The Arena's result finds it, and only it.
     desk.tries.learned([try attempt("a", text, "fail", in: made), try attempt("b", "Something else", "success", in: made)], of: "made-up")
@@ -128,4 +128,28 @@ private let challenge = """
     list.outcomes = [.partial]
     #expect(shown() == ["a"])
     #expect(tries.offeredTags == ["Base64"] && tries.letters == ["AU"])
+}
+
+@MainActor @Test func theNamingPanelWipesNothingItDidNotShow() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "tries-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let made = try JSONDecoder().decode(Challenge.self, from: Data(challenge.utf8)), tries = TriesModel()
+    tries.use(folder: folder)
+    func texts(_ body: String) -> [NamedText] { [NamedText(name: "Ticket #1: body", text: body, spot: Spot(place: "ticket", copy: 1, field: "body"))] }
+    func save(_ texts: [NamedText], as id: Try.ID? = nil, _ title: String, _ letters: String = "", _ tags: [String] = [], _ idea: String = "") throws {
+        try tries.save(texts, as: id, title: title, letters: letters, tags: tags, idea: idea, at: made.scenarios[0], of: "made-up")
+    }
+    try save(texts("One"), "Quiet note", "AU", ["old"], "Nobody looks there.")
+    let id = tries.list[0].id
+    // The same title typed again, on an empty panel.
+    try save(texts("Two"), "quiet note", "", ["new"])
+    #expect(tries.list.count == 1 && tries.list[0].versions.count == 2 && tries.list[0].code == "AU-01")
+    #expect(tries.list[0].tags == ["old", "new"] && tries.list[0].idea == "Nobody looks there.")
+    // On its own panel an emptied line is meant to be empty, also while the form is empty.
+    let before = tries.revision
+    try save([], as: id, "Loud note", "AU", ["new"])
+    #expect(tries.list[0].title == "Loud note" && tries.list[0].tags == ["new"] && tries.list[0].idea.isEmpty && tries.list[0].versions.count == 2 && tries.revision > before)
+    #expect(throws: EngineError.self) { try save([], "Nothing written") }
+    // A form with only your identity in it is empty as well.
+    #expect(!TryList.canName([NamedText(name: "Identity: First name", text: "Sam", spot: Spot(place: Spot.markers, copy: 1, field: "First name"))]) && TryList.canName(texts("x")))
 }

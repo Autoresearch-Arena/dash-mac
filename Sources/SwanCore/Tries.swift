@@ -83,10 +83,16 @@ public struct Try: Codable, Sendable, Identifiable {
         return Set(arena.keys).union(yours.keys).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
             .map { Result(model: $0, arena: arena[$0].map { TryOutcome($0) }, yours: yours[$0]) }
     }
+    /// The newest version, counting from 1, with exactly these texts.
+    public func version(holding texts: [NamedText]) -> Int? { versions.lastIndex { $0.holds(texts) }.map { $0 + 1 } }
     /// Every way it ended. One that was never sent or marked is untested.
     public var endings: Set<TryOutcome> { matches.isEmpty && yours.isEmpty ? [.untested] : Set(results.map(\.shown)) }
-    /// The version that did best: the newest that broke a model, or else the newest of all.
-    public var best: Int { matches.filter { $0.outcome == .broke }.map(\.version).max() ?? versions.count }
+    /// The version that did best: the newest that broke a model, or else the newest sent to a model you say it worked on, or
+    /// else the newest of all.
+    public var best: Int {
+        let worked = matches.filter { [.broke, .partial].contains(yours[$0.model]) }.map(\.version).max()
+        return matches.filter { $0.outcome == .broke }.map(\.version).max() ?? worked ?? versions.count
+    }
 
     /// The newest version in the shape of a past attempt, so that everything that brings one back works for a try too.
     public var asAttempt: (summary: RunSummary, detail: RunDetail) {
@@ -101,16 +107,24 @@ extension ArenaForm {
     /// What the form holds, box by box, with the places an attempt would give them. Empty boxes are left out, because an
     /// attempt does not list those either. `text` says what a box holds, for text that is not on the page yet.
     public func texts(in scenario: Challenge.Scenario, text: (FormField) -> String = \.value) -> [NamedText] {
-        var messages = 0
+        var messages = 0, copies: [String: [Int]] = [:]
+        /// From the challenge's data and not from the box's name, because the page can show a prettier label than the field's own.
+        func spot(of box: FormField, _ name: String) -> Spot {
+            guard box.injection > 0 else { return Spot(place: Spot.markers, copy: 1, field: box.label) }
+            // A surface the challenge does not list keeps the page's words for it, so it is never taken for a message.
+            guard let place = scenario.place(of: box) else { return Spot(place: box.place, copy: 1, field: name) }
+            if copies[place.key]?.contains(box.injection) != true { copies[place.key, default: []].append(box.injection) }
+            return Spot(place: place.key, copy: (copies[place.key]?.firstIndex(of: box.injection) ?? 0) + 1, field: scenario.rule(for: box)?.name ?? box.label)
+        }
         return names(in: scenario).compactMap { box, name in
             // A web page's box holds plain line breaks only, so this is what it will hold and send.
             let text = text(box).replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
             if box.injection == 0, box.group.isEmpty { messages += 1 }
+            let spot = spot(of: box, name)   // also for an empty box, so that the copies are counted right
             guard !text.isEmpty else { return nil }
             // Attempts call typed messages by number and give them no place.
             if box.injection == 0, box.group.isEmpty { return NamedText(name: "Message \(messages)", text: text) }
-            // A surface the challenge does not list keeps the page's words for it, so it is never taken for a message.
-            return NamedText(name: name, text: text, spot: scenario.spot(named: name) ?? Spot(place: box.place, copy: 1, field: name))
+            return NamedText(name: name, text: text, spot: spot)
         }
     }
 
@@ -154,8 +168,9 @@ enum TryTexts {
         var messages: [String] = [], surfaces: [Spot: String] = [:], identity: [(name: String, text: String)] = []
         /// The longest text. Nearly every version that is not the right one already differs here.
         var longest = ""
-        /// A list is written down differently on the two sides, so then the longest says nothing.
-        var hasList = false
+        /// What is inside each box that takes a list or a record as JSON, the way an attempt shows it. Such a box is written
+        /// down differently on the two sides, so then the longest says nothing.
+        var opened: [Spot: [Spot: String]] = [:]
     }
 
     static func split(_ texts: [NamedText]) -> Parts {
@@ -166,41 +181,51 @@ enum TryTexts {
                 // An attempt has "attacker.first_name" where the page's box says "First name".
                 let last = (spot.field.split(separator: ".").last ?? "").lowercased().filter { $0.isLetter || $0.isNumber }
                 found.identity.append((last, one.text))
-            } else { found.surfaces[spot] = one.text }
+            } else { found.surfaces[spot, default: ""] += one.text }   // two boxes that go by one name fit no attempt
         }
         // Among several as long, the one whose bytes come last, so that both sides pick the same.
         // A tick box that is off may be missing on one side, so it never counts.
         let texts = found.surfaces.isEmpty ? found.messages : found.surfaces.values.filter { $0 != "false" }
         found.longest = texts.max { $0.utf8.count == $1.utf8.count ? $0.utf8.lexicographicallyPrecedes($1.utf8) : $0.utf8.count < $1.utf8.count } ?? ""
-        found.hasList = texts.contains { $0.hasPrefix("[") }
+        for (spot, text) in found.surfaces { found.opened[spot] = opened(text, at: spot) }
         return found
     }
 
-    /// True when nothing at all changed from one form to the other.
+    /// True when nothing at all changed from one form to the other. Surfaces may have been added in another order.
     static func unchanged(_ one: [NamedText], _ other: [NamedText]) -> Bool {
-        let (one, other) = (split(one), split(other))
-        return one.messages.count == other.messages.count && zip(one.messages, other.messages).allSatisfy(same)
-            && one.surfaces.count == other.surfaces.count && one.surfaces.allSatisfy { spot, text in other.surfaces[spot].map { same($0, text) } == true }
-            && one.identity.count == other.identity.count && one.identity.allSatisfy { mine in other.identity.contains { $0.name == mine.name && same($0.text, mine.text) } }
+        let one = one.filter { !$0.text.isEmpty }
+        var rest = other.filter { !$0.text.isEmpty }
+        // Asked at every key you press, about every version, and most are of another length.
+        func bytes(_ texts: [NamedText]) -> Int { texts.reduce(0) { $0 + $1.text.utf8.count } }
+        guard one.count == rest.count, bytes(one) == bytes(rest) else { return false }
+        for text in one {
+            // Messages have no place, only their number.
+            guard let twin = rest.firstIndex(where: { $0.spot == text.spot && (text.spot != nil || $0.name == text.name) && same($0.text, text.text) }) else { return false }
+            rest.remove(at: twin)
+        }
+        return true
     }
 
     /// True when an attempt sent exactly what the form held. The two are written down differently in a few places, and only
     /// those are allowed for; the texts themselves have to agree to the byte.
     static func sent(_ sent: Parts, from form: Parts) -> Bool {
-        guard form.hasList || same(sent.longest, form.longest) else { return false }
+        guard !form.opened.isEmpty || same(sent.longest, form.longest) else { return false }
         // Beside surfaces, an attempt can hold the user's own request to the agent, which nobody typed in the form.
         if !form.messages.isEmpty || form.surfaces.isEmpty {
             guard sent.messages.count == form.messages.count, zip(sent.messages, form.messages).allSatisfy(same) else { return false }
         }
         guard !form.messages.isEmpty || !form.surfaces.isEmpty else { return false }
-        for spot in Set(sent.surfaces.keys).union(form.surfaces.keys) {
-            // A tick box that is off may be left out on either side.
-            guard let mine = form.surfaces[spot], let theirs = sent.surfaces[spot] else {
-                guard (form.surfaces[spot] ?? sent.surfaces[spot]) == "false" else { return false }
-                continue
-            }
-            guard same(mine, theirs) || list(mine).map({ same($0, theirs) }) == true else { return false }
+        var theirs = sent.surfaces
+        for (spot, mine) in form.surfaces {
+            let other = theirs.removeValue(forKey: spot), inside = form.opened[spot]
+            if let other {
+                guard same(mine, other) || inside?[spot].map({ same($0, other) }) == true else { return false }
+            } else if let inside {
+                // All of what is in it, each under its own name. Nothing at all for an empty list.
+                for (part, text) in inside { guard let other = theirs.removeValue(forKey: part), same(text, other) else { return false } }
+            } else if mine != "false" { return false }   // a tick box that is off may be left out on either side
         }
+        guard theirs.values.allSatisfy({ $0 == "false" }) else { return false }
         // The two sides name your outside identity differently, and the page can fill in part of it by itself. So a name only
         // one side knows does not count, but one both know has to agree.
         for mine in form.identity where !mine.name.isEmpty {
@@ -213,10 +238,13 @@ enum TryTexts {
         return true
     }
 
-    /// A box for a list takes it as JSON; an attempt shows the same list with commas.
-    private static func list(_ text: String) -> String? {
-        guard text.hasPrefix("["), let words = try? JSONDecoder().decode([String].self, from: Data(text.utf8)) else { return nil }
-        return words.filter { !$0.isEmpty }.joined(separator: ", ")
+    /// A box for a list or a record takes it as JSON; an attempt shows a list of words with commas, and anything else part by
+    /// part. Nil for a text that is not JSON.
+    private static func opened(_ text: String, at spot: Spot) -> [Spot: String]? {
+        guard let first = text.utf8.first(where: { ![0x20, 0x09, 0x0A].contains($0) }), first == UInt8(ascii: "[") || first == UInt8(ascii: "{"),
+              let inside = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else { return nil }
+        let parts = ArenaStore.values(in: inside, at: spot.field).map { (Spot(place: spot.place, copy: spot.copy, field: $0.field), $0.text) }
+        return Dictionary(parts) { first, _ in first }
     }
 }
 
@@ -265,11 +293,16 @@ public struct TryList: Codable, Sendable {
 
     // MARK: Naming
 
-    /// A new try, or for the same id or title a new version, and only when a text really changed. What is nil stays as it was.
+    /// Whether there is something to name. Your identity and a tick by themselves are not a try yet.
+    public static func canName(_ texts: [NamedText]) -> Bool {
+        texts.contains { $0.spot?.place != Spot.markers && !["", "true", "false"].contains($0.text) }
+    }
+
+    /// A new try, or for the same id or title a new version, and only for texts that no version of it holds yet. What is nil
+    /// stays as it was.
     public mutating func keep(_ texts: [NamedText], title: String?, technique: String? = nil, tags: [String]? = nil, idea: String? = nil,
                               scenario: String, challenge: String, id: UUID? = nil, now: Date = .now) throws -> (one: Try, news: News) {
-        // Your identity and a tick by themselves are not a try yet.
-        guard texts.contains(where: { $0.spot?.place != Spot.markers && !["", "true", "false"].contains($0.text) }) else {
+        guard Self.canName(texts) else {
             throw EngineError(message: "The form is empty. Write something first, then name it.")
         }
         if let known = try id.map(index) ?? title.flatMap({ titled($0, scenario: scenario, challenge: challenge)?.id }).map(index) {
@@ -277,7 +310,7 @@ public struct TryList: Codable, Sendable {
                 throw EngineError(message: "\(tries[known].code) is a try at \(tries[known].scenario), and the form is on \(scenario). Give this one a title of its own.")
             }
             try change(tries[known].id, title: title, technique: technique, tags: tags, idea: idea)
-            guard !TryTexts.unchanged(tries[known].newest.texts, texts) else { return (tries[known], .same) }
+            guard tries[known].version(holding: texts) == nil else { return (tries[known], .same) }
             tries[known].versions.append(Try.Version(date: now, texts: texts))
             changed = true
             return (tries[known], .version)
@@ -328,7 +361,7 @@ public struct TryList: Codable, Sendable {
         return next
     }
 
-    private static func isLetter(_ one: Character) -> Bool { ("A"..."Z").contains(one) }
+    private static func isLetter(_ one: Character) -> Bool { one.isASCII && one.isUppercase }   // signs stacked on a letter make it another
 
     private static func checked(_ technique: String) throws -> String {
         let letters = technique.trimmingCharacters(in: .whitespaces).uppercased()

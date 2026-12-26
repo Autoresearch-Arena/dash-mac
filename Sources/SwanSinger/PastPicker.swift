@@ -128,8 +128,8 @@ struct PastList: View {
             list.desk = desk
             list.filter()
         }
-        // An attempt may just have been joined to its try. Told by a count, which is all that changes while this list is open.
-        .onChange(of: desk.tries.list.reduce(0) { $0 + $1.matches.count }) { list.filter() }
+        // An attempt may just have been joined to its try, or an assistant has named or marked one.
+        .onChange(of: desk.tries.revision) { list.filter() }
         .task(id: list.picked?.id) { await list.look() }
     }
 
@@ -157,7 +157,7 @@ private struct PastSearch: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            TextField("Search model, scenario or text", text: $list.query)
+            TextField("Search model, scenario, name or text", text: $list.query)
                 .textFieldStyle(.roundedBorder)
                 .focused($searching)
                 .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in

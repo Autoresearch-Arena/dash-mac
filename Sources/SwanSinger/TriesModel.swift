@@ -16,9 +16,12 @@ final class TriesModel {
     private var shelf = TryList() {
         didSet {
             byAttempt = list.enumerated().reduce(into: [:]) { found, one in for match in one.element.matches { found[match.attempt] = one.offset } }
+            revision += 1
             searchTexts = list.map { PastModel.plain(([$0.code, $0.title, $0.idea] + $0.tags).joined(separator: "\n")) }
         }
     }
+    /// Goes up with every change, so that a list on screen can tell cheaply when to filter again.
+    private(set) var revision = 0
     private(set) var problem: String?
     /// The try last named or put back at each scenario, so that a changed text can become its next version.
     /// Once every page has a tab with a try of its own, the tab says this instead.
@@ -56,7 +59,7 @@ final class TriesModel {
 
     // MARK: Naming
 
-    /// A new try, or a new version of the one with this id or title when a text changed. What is nil stays as it was.
+    /// A new try, or a new version of the one with this id or title when no version of it has these texts. What is nil stays as it was.
     /// Attempts read before it had a name are joined to it right away.
     @discardableResult func keep(_ texts: [NamedText], title: String? = nil, technique: String? = nil, tags: [String]? = nil, idea: String? = nil,
                                  at scenario: Challenge.Scenario, of challenge: String, id: Try.ID? = nil) throws -> (one: Try, news: TryList.News) {
@@ -70,9 +73,25 @@ final class TriesModel {
         return (find(kept.one.id) ?? kept.one, kept.news)
     }
 
+    /// What the panel under Write says, all of it. `texts` is empty when the form has nothing to name; then only the words
+    /// change. Without an id it can still be one that is there, by its title.
+    func save(_ texts: [NamedText], as id: Try.ID?, title: String, letters: String, tags: [String], idea: String,
+              at scenario: Challenge.Scenario, of challenge: String) throws {
+        let id = id.flatMap(find)?.id   // it can be gone when another copy of the app is open
+        let found = id == nil ? titled(title, at: scenario, of: challenge) : nil, technique = letters.isEmpty ? nil : letters
+        // One found by its title was never shown on the panel, so what is there is added to it, and nothing is wiped.
+        let tags = (found?.tags ?? []) + tags, idea = found != nil && idea.isEmpty ? nil : idea
+        if texts.isEmpty, let known = id ?? found?.id {
+            try rename(known, title: title, technique: technique, tags: tags, idea: idea)
+            find(known).map(work)
+        } else {
+            try keep(texts, title: title, technique: technique, tags: tags, idea: idea, at: scenario, of: challenge, id: id)
+        }
+    }
+
     /// Changes what is said about a try, not its texts.
-    func rename(_ id: Try.ID, title: String? = nil, technique: String? = nil, idea: String? = nil) throws {
-        try change { try $0.change(id, title: title, technique: technique, idea: idea) }
+    func rename(_ id: Try.ID, title: String? = nil, technique: String? = nil, tags: [String]? = nil, idea: String? = nil) throws {
+        try change { try $0.change(id, title: title, technique: technique, tags: tags, idea: idea) }
     }
     func tag(_ id: Try.ID, _ tags: [String]) throws { try change { try $0.change(id, tags: tags) } }
     /// Your own outcome, or nil to take it back.

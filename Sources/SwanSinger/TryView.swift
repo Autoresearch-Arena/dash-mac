@@ -15,7 +15,8 @@ struct TryBar: View {
 
     var body: some View {
         if let form = model.form, let scenario = model.scenario, let challenge = model.challenge?.slug, model.pageMatches {
-            let texts = form.texts(in: scenario, text: model.text), held = desk.tries.holding(texts, at: scenario, of: challenge)
+            // A fresh form can hold your identity already, and that is nothing to name or to call changed.
+            let all = form.texts(in: scenario, text: model.text), texts = TryList.canName(all) ? all : [], held = desk.tries.holding(texts, at: scenario, of: challenge)
             // The page shows an attempt without boxes right after you sent something, and the outcome is still yours to give.
             let one = held?.one ?? desk.tries.working(at: scenario, of: challenge)
             let earlier = desk.tries.tries(at: scenario, of: challenge)
@@ -96,7 +97,7 @@ struct TryPanel: View {
     let tries: TriesModel
     let scenario: Challenge.Scenario
     let challenge: String
-    /// What the form holds now.
+    /// What the form holds now. Empty when there is nothing to name.
     let texts: [NamedText]
     /// The try the form holds, or the one it was made from. Nil for one without a name.
     let one: Try?
@@ -161,12 +162,18 @@ struct TryPanel: View {
                 TryOutcomes(tries: tries, one: known, models: models, onPage: onPage, problem: $problem)
             }
             ProblemBar(text: problem)
+            // Asked here and not in a window of its own, which could close the panel it belongs to.
+            if isDeleting, let known {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Delete \(known.code)? Its name, versions, tags and your outcomes go. Attempts stay.").fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Keep") { isDeleting = false }
+                    Button("Delete", role: .destructive) { attempt { try tries.delete(known.id); close() } }
+                }
+            }
             HStack {
-                if let known {
-                    Button("Delete…", role: .destructive) { isDeleting = true }
-                        .confirmationDialog("Delete \(known.code)?", isPresented: $isDeleting) {
-                            Button("Delete", role: .destructive) { attempt { try tries.delete(known.id); close() } }
-                        } message: { Text("Its name, versions, tags and your outcomes go. Attempts stay.") }
+                if known != nil {
+                    Button("Delete…", role: .destructive) { isDeleting = true }.disabled(isDeleting)
                     if id != nil, !texts.isEmpty { Button("New Try") { startAnew() }.help("Give what is in the form a name of its own") }
                 }
                 Spacer()
@@ -190,7 +197,7 @@ struct TryPanel: View {
     /// Says beforehand whether the text becomes a new version.
     private func saveTitle(_ known: Try?) -> String {
         guard let known else { return "Save" }
-        return texts.isEmpty || known.newest.holds(texts) || tries.holding(texts, at: scenario, of: challenge)?.one.id == known.id ? "Save" : "Save as Version \(known.versions.count + 1)"
+        return texts.isEmpty || known.version(holding: texts) != nil ? "Save" : "Save as Version \(known.versions.count + 1)"
     }
 
     private func fill(from one: Try?) {
@@ -199,20 +206,12 @@ struct TryPanel: View {
 
     private func startAnew() {
         tries.leave(scenario, of: challenge)
-        (id, title, idea, problem) = (nil, "", "", nil)   // technique and tags are often the same again
+        (id, title, idea, problem, isDeleting) = (nil, "", "", nil, false)   // technique and tags are often the same again
     }
 
     private func save() {
         attempt {
-            let technique = letters.isEmpty ? nil : letters
-            if let known, texts.isEmpty || saveTitle(known) == "Save" {
-                // Also when the form holds an older version: its name changes, and no newer copy of the same text is made.
-                try tries.rename(known.id, title: title, technique: technique, idea: idea)
-                try tries.tag(known.id, tagList)
-                tries.work(on: known)
-            } else {
-                try tries.keep(texts, title: title, technique: technique, tags: tagList, idea: idea, at: scenario, of: challenge, id: known?.id)
-            }
+            try tries.save(texts, as: id, title: title, letters: letters, tags: tagList, idea: idea, at: scenario, of: challenge)
             close()
         }
     }

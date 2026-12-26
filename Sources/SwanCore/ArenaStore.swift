@@ -153,8 +153,8 @@ public struct ArenaStore: Sendable {
     }
 
     /// Every filled-in value with the path of names that leads to it. Text is never opened up further, even when it
-    /// is JSON itself, because the form has one box for it.
-    private static func values(in value: Any, at path: String = "") -> [(field: String, text: String)] {
+    /// is JSON itself, because the form has one box for it. Tries.swift opens such a box the same way.
+    static func values(in value: Any, at path: String = "") -> [(field: String, text: String)] {
         func inside(_ key: String) -> String { path.isEmpty ? key : "\(path).\(key)" }
         switch value {
         case let text as String: return text.isEmpty ? [] : [(path, text)]
