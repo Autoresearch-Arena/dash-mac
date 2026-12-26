@@ -145,7 +145,8 @@ Sidebar entry between Mix and Scripts, with 👩🏿‍🎤 as its emoji, a READ
 - No new encodings or hiding. Those stay on Transform and Mix.
 - No launch or send code. The screen makes text; the person uses it.
 
-## Open questions for the reviewer
+## Decided while building
 
-- Whether filler and pauses should be one slider or two. Two is planned, because voice-to-text needs pauses without filler words.
-- Which languages come after the first ten, and who checks the lists.
+- Filler and pauses are two sliders, because voice-to-text needs pauses without so many filler words.
+- The ten planned languages are in. The lists are rough and no native speaker has checked them. More languages come when the owner asks.
+- Swearing is English only, so it leaves sentences in other languages alone.
