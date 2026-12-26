@@ -208,7 +208,7 @@ public struct TapeExample: Sendable, Identifiable {
     func moved(_ text: TapeText, own: TapeMine?, to offered: [TapeExample]) -> (example: TapeExample, text: TapeText)? {
         let start = start(own: own)
         let same = offered.first { $0.id == id }
-        guard let next = same ?? offered.first(where: { $0.preset?.id == preset?.id }), same != nil || text == start,
+        guard let next = same ?? offered.first(where: { $0.preset?.id == preset?.id }) ?? offered.first, same != nil || text == start,
               let start, let new = next.start(own: own) else { return nil }
         return (next, text.followed(from: start, to: new))
     }

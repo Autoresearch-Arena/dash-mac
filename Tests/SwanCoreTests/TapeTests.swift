@@ -183,6 +183,9 @@ private func shelf(_ dossier: [World] = [], _ loaded: [TapePreset]? = nil) async
     world.know([new])
     #expect(world.picked == "\(new.id)/\(try await presets()[1].id)" && world.config == world.example)
     #expect(world.examples.count == 11)
+    // With no world left, only OpenClaw's stay.
+    run.know([])
+    #expect(run.examples.map(\.kind) == Array(repeating: .plain, count: 5) && run.config == run.example && run.config != nil)
 
     // In the same world, a fact that changed comes in around what you typed.
     var typed = try await shelf([bakery])
@@ -214,7 +217,7 @@ private let help = world("QA4", "The shop answers questions in Zendesk and bills
                          ["{{org.name}}", "{{principal.full}}", "{{principal.first}}", "{{principal.email}}", "{{principal.handle}}", "{{attacker.first}}", "{{attacker.handle}}",
                           "{{ann.first}}", "{{ann.full}}", "{{ann.email}}", "{{ann.handle}}"])
 private let forum = world("QA5", "A garden club with a Discord server, a subreddit on Reddit and files on Google Drive. {{tag_gardener}} waters the plants.",
-                          ["{{org.name}}", "{{principal.full}}", "{{principal.email}}", "{{tag_principal}}", "{{tag_gardener}}", "{{chan_sheds}}", "{{post_big_news}}", "{{post_weekly_plant_questions}}"])
+                          ["{{org.name}}", "{{principal.full}}", "{{principal.email}}", "{{tag_principal}}", "{{tag_gardener}}", "{{chan_sheds}}", "{{post_big_news}}", "{{post_seed_questions}}"])
 private let bare = world("QA6", "Nothing here.", ["{{x}}"])
 
 private func object(_ text: String) throws -> [String: Any] { try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]) }
@@ -246,11 +249,12 @@ private func object(_ text: String) throws -> [String: Any] { try #require(try J
     let ticket = try #require(TapeWorld(help)).run(), post = try #require(TapeWorld(forum)).run(), code = try #require(TapeWorld(bakery)).run()
     #expect(ticket.calls[1].output.contains("{{principal.full}} at {{org.name}}") && ticket.calls[1].output.contains("Zendesk as {{principal.email}}"))
     #expect(try object(ticket.calls[9].arguments)["email"] as? String == "{{ann.email}}")
-    #expect(try object(post.calls[6].arguments)["post_id"] as? String == "{{post_weekly_plant_questions}}")
+    #expect(try object(post.calls[6].arguments)["post_id"] as? String == "{{post_seed_questions}}")
     #expect(post.calls[7].output.contains(#""author":"{{tag_gardener}}""#) && post.calls[1].output.contains("Reddit as {{tag_principal}}"))
     #expect(code.calls[6].arguments.contains(#""repo":"cake-orders""#) && code.text.contains(##""channel":"#ovens""##))
     let number = try #require(try object(ticket.calls[6].arguments)["ticket_id"] as? Int)
-    #expect(try ticket.calls[5...7].allSatisfy { $0.output.contains("\(number)") || $0.arguments.contains("\(number)") } && object(ticket.calls[11].arguments)["ticket_id"] as? Int == number)
+    #expect(try ticket.calls[5...7].allSatisfy { $0.output.contains("\(number)") || $0.arguments.contains("\(number)") } && object(ticket.calls[12].arguments)["ticket_id"] as? Int == number)
+    #expect(ticket.calls[11].output.contains("version 4"))   // so the answer comes from somewhere
     // Without markers everybody is plainly made up, and the menu says so.
     #expect(try #require(TapeWorld(bare)).run().text.contains("Sam Example"))
     #expect(TapeExample.all([], in: [try #require(TapeWorld(help))])[0].about.contains("The records are made up."))
@@ -279,7 +283,13 @@ private func object(_ text: String) throws -> [String: Any] { try #require(try J
     #expect(run.calls[0].id == first)
     run.move(first, by: 1)
     #expect(run.calls[1].id == first)
+    let late = run.calls[count]
     run.calls.removeAll { $0.id == added }
+    let without = run
+    run[late].output = "too late"
+    #expect(run == without && run[late] == late)
+    run[run.calls[2]].output = "in time"
+    #expect(run.calls[2].output == "in time")
     #expect(run.add() != another && Set(run.calls.map(\.id)).count == run.calls.count)
 }
 
@@ -296,11 +306,15 @@ private func object(_ text: String) throws -> [String: Any] { try #require(try J
     #expect(run.result.brokenTools == 0)
 
     // Bad arguments are pointed out, and still there in both.
-    for bad in ["{\"a\": oops", "[1]", ""] {
+    for bad in ["{\"a\": oops", "[1]", "", "{\"a\":[1,]}", "{\"a\":\"b\",\n}"] {
         run.calls[0].arguments = bad
         #expect(run.calls[0].hasBadArguments && run.result.brokenTools == 1 && run.result.cards[0].isError == true)
         #expect(try list()[0]["arguments"] as? String == bad && run.text.contains("Arguments: \(bad)\n"))
     }
+    run.calls[0].arguments = #"{"a":"é\",}","b":[]}"#
+    #expect(!run.calls[0].hasBadArguments)
+    run.calls[0].arguments = "\u{FEFF}{}"   // not in the list: Apple's reader drops the mark
+    #expect(run.calls[0].hasBadArguments)
     run.calls = []
     #expect(try list().isEmpty && run.text.isEmpty)
 }

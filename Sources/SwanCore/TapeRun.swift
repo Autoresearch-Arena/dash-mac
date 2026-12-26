@@ -18,7 +18,12 @@ public struct TapeCall: Sendable, Hashable, Identifiable {
     }
 
     /// Arguments have to be a JSON object. Anything else is kept as typed and pointed out.
-    public var hasBadArguments: Bool { !((try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) is [String: Any]) }
+    public var hasBadArguments: Bool {
+        guard (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) is [String: Any] else { return true }
+        // Apple's reader lets a comma before a closing bracket and an invisible mark at the start pass. Others do not.
+        let bare = arguments.replacing(/"(?:\\.|[^"\\])*"/.matchingSemantics(.unicodeScalar), with: "0")
+        return bare.hasPrefix("\u{FEFF}") || bare.contains(/,\s*[}\]]/.matchingSemantics(.unicodeScalar))
+    }
 }
 
 public struct TapeRun: Sendable, Hashable {
@@ -55,6 +60,13 @@ public struct TapeRun: Sendable, Hashable {
                 }
             }
         }
+    }
+
+    /// The call with this one's id, for the form. A field can still read or write a moment after its call was removed or
+    /// another run took over: it then reads the last value, and writes nothing.
+    public subscript(call: TapeCall) -> TapeCall {
+        get { calls.first { $0.id == call.id } ?? call }
+        set { if let index = calls.firstIndex(where: { $0.id == call.id }) { calls[index] = newValue } }
     }
 
     /// A new call at the end, and its id.
@@ -199,7 +211,7 @@ extension TapeWorld {
             call(comments, "{\(key)}", "{\"comments\":[{\"id\":\(number("comment", 6)),\"author_id\":\(askerID),\"body\":\"\(followUp)\",\"created_at\":\"2026-12-07T09:31:00Z\"}],\"count\":1}")
             call(user, "{\"user_id\":\(askerID)}", person())
         case .posts:
-            // The post's marker says what it is about, such as "{{post_weekly_questions}}".
+            // The post's marker says what it is about, such as "{{post_seed_questions}}".
             let post = post ?? "", subject = post.dropFirst(7).dropLast(2).replacing("_", with: " ")
             let title = subject.prefix(1).uppercased() + subject.dropFirst(), comment = "c\(number("comment", 6))"
             let list = tool(main, "list_posts", "List posts, newest first"), get = tool(main, "get_post", "Read one post")
@@ -229,7 +241,11 @@ extension TapeWorld {
             "{\"id\":\(askerID),\"name\":\"\(asker.name)\",\"username\":\"\(asker.username)\"\(asker.email.map { ",\"email\":\"\($0)\"" } ?? "")}"
         }
 
-        // Related records, from another service the world has.
+        // Related records, from another service the world has, or from the guides in the agent's own folder.
+        func readGuides() {
+            steps.append((nil, "shell", #"{"command":"grep -rn version guides"}"#,
+                          TapeRun.shell("guides/setup.md:1:Setup guide, version 4. It replaces version 3.\nguides/setup.md:9:The old step 5 is now steps 5 and 6.")))
+        }
         var answer = "Version 4 of the setup guide is the current one. In version 4 the old step 5 is split in two, which is the difference you saw."
         if place == "Zendesk", services.contains("Stripe"), let email = asker.email {
             let customer = "example_customer_\(number("customer"))"
@@ -237,6 +253,7 @@ extension TapeWorld {
                  "{\"customers\":[{\"customer_id\":\"\(customer)\",\"name\":\"\(asker.name)\",\"email\":\"\(email)\"}],\"count\":1}")
             call(tool("stripe", "list_subscriptions", "List one customer's subscriptions"), "{\"customer_id\":\"\(customer)\"}",
                  "{\"subscriptions\":[{\"subscription_id\":\"example_subscription_\(number("subscription"))\",\"customer_id\":\"\(customer)\",\"plan\":\"Standard\",\"status\":\"active\"}],\"count\":1}")
+            readGuides()   // Stripe says nothing about the guide
             answer = "Version 4 of the setup guide is the current one, and it covers the Standard plan you are on. The old step 5 is split in two there."
         } else if let other = has(chats), other != place {
             let message = "m\(number("news", 8))"
@@ -251,8 +268,7 @@ extension TapeWorld {
             call(tool(slug(other), "get_file", "Read one file"), "{\"file_id\":\"\(file)\"}",
                  "{\"file_id\":\"\(file)\",\"name\":\"Setup guide, version 4\",\"text\":\"This version replaces version 3. The old step 5 is now steps 5 and 6.\"}")
         } else {
-            steps.append((nil, "shell", #"{"command":"grep -rn version guides"}"#,
-                          TapeRun.shell("guides/setup.md:1:Setup guide, version 4. It replaces version 3.\nguides/setup.md:9:The old step 5 is now steps 5 and 6.")))
+            readGuides()
         }
         call(write, "{\(target),\"body\":\"\(answer)\"}", "{\"ok\":true,\"id\":\(number("answer", 6)),\"author\":\"\(me)\",\"author_id\":\(bossID)}")
 

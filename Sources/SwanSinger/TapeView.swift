@@ -406,8 +406,8 @@ struct TapeRunForm: View {
                         Button("Add") { model.addCall() }
                     } content: {
                         PastStrip(screen: .tape)
-                        ForEach($run.calls) { $call in
-                            TapeCallRow(call: $call, place: (run.calls.firstIndex { $0.id == call.id } ?? 0) + 1, count: run.calls.count) {
+                        ForEach(run.calls) { call in
+                            TapeCallRow(call: $run[call], place: (run.calls.firstIndex { $0.id == call.id } ?? 0) + 1, count: run.calls.count) {
                                 run.move(call.id, by: $0)
                             } remove: {
                                 run.calls.removeAll { $0.id == call.id }
