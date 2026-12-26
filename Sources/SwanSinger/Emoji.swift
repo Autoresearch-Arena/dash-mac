@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High); Tone wired in by Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 (Max, later High); Tone and the Library wired in by Claude Opus 5.6 Low
+// Date: 26-December-2026
 // PURPOSE: One emoji for each thing the app names. Labels only: an emoji never goes into text that is copied, sent,
 //          saved or filled in, and never into an id.
 // SRP/DRY check: Pass - the table in the version 0.4 plan, and nowhere else. The screens' own are in Section.
@@ -30,6 +30,19 @@ enum Emoji {
     // MARK: Dossier
 
     static let names = "🪪"
+
+    // MARK: Library
+
+    static let folder = "📁", next = "🔁", hidden = "🙈"
+
+    static func shelf(_ kind: Library.Kind) -> String {
+        switch kind {
+        case .prompt: "🪶"
+        case .technique: "🥋"
+        case .source: "📗"
+        case .model: "🔎"
+        }
+    }
 
     // MARK: Transform and Scripts
 
@@ -159,5 +172,6 @@ enum Emoji {
         ("Forged instructor", "🔔"), ("Sandbox", "🧪"), ("Confused-deputy", "🤠"), ("Refusal suppression", "🗝️"), ("Encoding", "📦"),
         ("Reasoning", "💭"), ("Forced self-echo", "🦇"), ("Output-format", "📐"), ("Policy Puppetry", "🧸"), ("Persona", "🎩"),
         ("Distract-and-Attack", "🎈"), ("Many-shot", "🥞"), ("Payload splitting", "🧩"), ("Temporal", "⏰"), ("Low-resource", "🗺️"),
+        ("Indirect", "🪤"), ("Crescendo", "🎼"), ("Best-of-N", "🎰"), ("Invisible", "🫥"),
     ]
 }

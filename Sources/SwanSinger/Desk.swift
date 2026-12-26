@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High and Low); Tone wired in by Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 (Max, later High and Low); Tone and the Library wired in by Claude Opus 5.6 Low
+// Date: 26-December-2026
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
 // SRP/DRY check: Pass - what a screen does with a text is that screen's own business; which models to ask is ModelRoles.
@@ -82,6 +82,7 @@ final class Desk {
     let results = ResultsModel()
     let notes = NotesModel()
     let dossier: DossierModel
+    let library = LibraryModel()
     let past = PastModel()
     let markers = MarkerBoardModel()
     let assistants = AssistantDesk()
@@ -130,6 +131,7 @@ final class Desk {
         notes.save()
         chat.save()
         dossier.save()
+        library.save()
     }
 
     /// The sidebar can have nothing selected; the app always shows a screen.
@@ -261,7 +263,7 @@ final class Desk {
         case .tags: tags
         case .chat: chat
         case .notes: notes
-        case .arena, .dossier, .models, .results: nil
+        case .arena, .dossier, .library, .models, .results: nil
         }
     }
 
@@ -344,6 +346,10 @@ struct SendMenu: View {
         Menu("Send To") {
             ForEach(Desk.takers.filter { $0 != screen }) { target in
                 Button("\(target.emoji) \(target.rawValue)") { desk.send(text, to: target, from: origin ?? desk.origin(for: screen)) }
+            }
+            if screen != .library {
+                Divider()
+                Button("\(Section.library.emoji) Save to Library") { desk.keep(text, from: origin ?? desk.origin(for: screen)) }
             }
         }
         .fixedSize()

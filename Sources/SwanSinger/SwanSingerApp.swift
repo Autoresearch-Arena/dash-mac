@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone and the assistants' connection wired in by Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone, the assistants' connection and the Library wired in by Claude Opus 5.6 Low
+// Date: 26-December-2026
 // PURPOSE: App entry: one window with every screen in the sidebar, the Settings window, and the menu commands.
 // SRP/DRY check: Pass - wiring only; each screen lives in its own file, and what they share is Desk.
 import AppKit
@@ -7,13 +7,14 @@ import SwanCore
 import SwiftUI
 
 enum Section: String, CaseIterable, Identifiable {
-    case arena = "Arena", dossier = "Dossier", transform = "Transform", mix = "Mix", tone = "Tone", scripts = "Scripts", tape = "Tape", tags = "Tags", chat = "Chat", models = "Models", results = "Results", notes = "Notes"
+    case arena = "Arena", dossier = "Dossier", library = "Library", transform = "Transform", mix = "Mix", tone = "Tone", scripts = "Scripts", tape = "Tape", tags = "Tags", chat = "Chat", models = "Models", results = "Results", notes = "Notes"
     var id: Self { self }
     /// Emoji name things, such as screens. The Mac's own symbols stay on buttons that do something.
     var emoji: String {
         switch self {
         case .arena: "🦢"
         case .dossier: "🗂️"
+        case .library: "📖"
         case .transform: "🪄"
         case .mix: "🎚️"
         case .tone: "👩🏿‍🎤"
@@ -26,12 +27,13 @@ enum Section: String, CaseIterable, Identifiable {
         case .notes: "📝"
         }
     }
-    /// Command-1 to Command-9 in sidebar order. Mix, Dossier and Tone came later and have Command-0, Command-D
-    /// and Command-T, so the others keep their number.
+    /// Command-1 to Command-9 in sidebar order. Mix, Dossier, Tone and Library came later and have Command-0,
+    /// Command-D, Command-T and Command-B, so the others keep their number.
     var shortcut: KeyEquivalent {
         if self == .dossier { return "d" }
         if self == .tone { return "t" }
-        let numbered = Self.allCases.filter { ![.mix, .dossier, .tone].contains($0) }
+        if self == .library { return "b" }
+        let numbered = Self.allCases.filter { ![.mix, .dossier, .tone, .library].contains($0) }
         return numbered.firstIndex(of: self).map { KeyEquivalent(Character("\($0 + 1)")) } ?? "0"
     }
 }
@@ -117,6 +119,7 @@ struct RootView: View {
                 switch desk.screen {
                 case .arena: ArenaView(model: desk.arena)
                 case .dossier: DossierView(model: desk.dossier)
+                case .library: LibraryView(model: desk.library)
                 case .transform: TransformView(model: desk.transform)
                 case .mix: MixView(model: desk.mix)
                 case .tone: ToneView(model: desk.tone)

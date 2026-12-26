@@ -241,8 +241,8 @@ struct GrowingBox: View {
     @Binding var text: String
     let singleLine: Bool
     let least: Double
-    /// What the board of markers calls it.
-    let name: String
+    /// What the board of markers calls it. Nil outside the Arena, where it puts nothing in.
+    let name: String?
 
     var body: some View {
         // The same text drawn unseen says how tall the box has to be. Its start is enough: the box stops growing long before.
