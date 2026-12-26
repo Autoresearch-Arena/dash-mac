@@ -1,12 +1,12 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
-//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark)
+//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
 //          used last. Runs in a separate script world, so the page cannot see or change it.
 //          It never submits: there is no code here that presses Send or sends anything but GET. The Arena's rules
-//          forbid submitting by script, so keep it that way. The app sends the page real clicks for a surface's menus only,
-//          and the guard below throws away any that would land elsewhere.
+//          forbid submitting by script, so keep it that way. The app sends the page real clicks for a surface's menus and
+//          for custom sites only, and the guard below throws away any that would land elsewhere.
 //          Every function returns JSON text; { problem } is a sentence to show the user.
 // SRP/DRY check: Pass - written against the Arena's own page and data, 23-Dec-2026. ArenaPage.swift calls it.
 (() => {
@@ -175,7 +175,7 @@
 
   /** Every text box in the form, with enough about it to recognise the same one again later. */
   const boxesIn = (part) => [...(part?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]') ?? [])]
-    .filter((box) => kindOf(box) || isText(box));
+    .filter((box) => (kindOf(box) || isText(box)) && !box.closest('[role=dialog]'));   // the window for sites has boxes of its own
   const boxes = () => {
     // In page order, and also those that have no boxes yet, so the numbers do not depend on which was set or unfolded first.
     injections().forEach(numberOf);
@@ -416,6 +416,94 @@
     return lines[0] ?? squash(option.textContent);
   };
 
+  // ---- Custom sites ----
+
+  const isSeen = (element) => element.getClientRects().length > 0;
+  /** The first domain in a text, in small letters, or nothing. A file's name looks like one, so those are passed over. */
+  const domainIn = (text) => (text.match(/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]/gi) ?? [])
+    .find((name) => !/\.(zip|html?|css|js|png|jpe?g|svg)$/i.test(name))?.toLowerCase() ?? '';
+  const stateWord = /^(ready|active|live|processing|pending|uploading|scanning|checking|building|queued|deploying|failed|error|rejected|invalid)\b/i;
+
+  /** The separate texts inside an element, without those on its buttons. */
+  const textsIn = (element) => {
+    const walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), found = [];
+    while (walk.nextNode()) {
+      const button = walk.currentNode.parentElement.closest('button, style, script, title');
+      const text = squash(walk.currentNode.data);
+      if (text && !(button && button !== element && element.contains(button))) found.push(text);
+    }
+    return found;
+  };
+  /** What a row or a menu's item says about one site. */
+  const siteOf = (element) => {
+    const texts = textsIn(element), domain = domainIn(texts.join(' '));
+    const state = texts.find((text) => stateWord.test(text)) ?? '';
+    // The name can stand in one text with the domain, such as "Shop (shop.example)".
+    const names = texts.filter((text) => text !== state).map((text) => squash(domain ? text.replace(new RegExp(domain.replaceAll('.', '\\.'), 'i'), '') : text)
+      .replace(/^[\s()·|–—-]+|[\s()·|–—-]+$/g, '').replace(/^https?:\/*$/i, '')).filter(Boolean);
+    return { name: names[0] ?? domain, domain, state };
+  };
+  const isSite = (site, wanted) => [site.domain, site.name].some((name) => name && name.toLowerCase() === clean(wanted).toLowerCase());
+
+  const siteButton = () => {
+    const found = document.querySelector('[data-testid=custom-site-button]');
+    return found?.closest('button') ?? found?.querySelector('button') ?? found;
+  };
+  /** The site the form has: its domain, or else what the page calls it. Nothing for none, null where the page has no sites. */
+  const siteNow = () => {
+    const button = siteButton();
+    if (!button) return null;
+    const text = squash(button.textContent);
+    return /^((upload|add|choose|select)( a)? )?(custom )?site$|^no (custom )?site$/i.test(text) ? '' : domainIn(text) || text.replace(/^(custom )?site:\s*/i, '');
+  };
+  const siteMenu = () => {
+    const button = siteButton();
+    const menu = (button && document.getElementById(button.getAttribute('aria-controls'))) ?? [...document.querySelectorAll('[role=menu], [role=listbox]')].filter(isSeen).pop();
+    if (!menu || !isSeen(menu)) return [];
+    const items = [...menu.querySelectorAll('[role^=menuitem], [role=option]')];
+    return (items.length ? items : [...menu.querySelectorAll('button')]).filter(isSeen);
+  };
+  /** The one item that is meant: 'none', 'manage', or a site by its domain or name. */
+  const siteItem = (kind, wanted) => siteMenu().find((item) => {
+    const text = squash(item.textContent);
+    if (/^manage (custom )?sites\b/i.test(text)) return kind === 'manage';
+    if (/^no (custom )?site\b/i.test(text)) return kind === 'none';
+    return kind === 'site' && isSite(siteOf(item), wanted);
+  });
+  const sitesInMenu = () => siteMenu().filter((item) => !/^(manage (custom )?sites|no (custom )?site)\b/i.test(squash(item.textContent))).map(siteOf);
+
+  /** The page's window for uploading and removing sites. */
+  const siteWindow = () => [...document.querySelectorAll('[role=dialog], dialog[open]')].find((one) => one.querySelector('input[type=file]')) ?? null;
+  const labelOf = (box) => squash([box.labels?.[0]?.textContent, box.getAttribute('aria-label'), box.placeholder, box.name, box.id].filter(Boolean).join(' '));
+  const siteBoxes = () => {
+    const boxes = [...(siteWindow()?.querySelectorAll('input') ?? [])].filter((box) => box.type !== 'file' && isText(box) && !box.disabled);
+    // "Domain name" is the domain, so that one is looked for first.
+    const domain = boxes.find((box) => /domain|address|url|host/i.test(labelOf(box)));
+    return { file: siteWindow()?.querySelector('input[type=file]') ?? null, domain, name: boxes.find((box) => box !== domain && /name|title/i.test(labelOf(box))) };
+  };
+  const uploadButton = () => [...(siteWindow()?.querySelectorAll('button') ?? [])].find((button) => /^upload\b/i.test(squash(button.textContent)) && isSeen(button));
+  /** The sites below the boxes, each with the button that removes it. Told by what a row holds: a domain and a button, but not the
+      file box. The page gives those rows no name of their own. */
+  const siteRows = () => {
+    const home = siteWindow(), { file, domain } = siteBoxes(), rows = new Map();
+    for (const button of home?.querySelectorAll('button') ?? []) {
+      let row = button.parentElement;   // from outside the button, whose own words may name the domain
+      while (row !== home && !domainIn(textsIn(row).join(' '))) row = row.parentElement;
+      if (row === home || row.contains(file) || (domain && row.contains(domain)) || row.contains(uploadButton() ?? null)) continue;
+      // The last button of a row is the one that removes, unless one says so.
+      const says = /remove|delete/i.test(`${button.getAttribute('aria-label') ?? ''} ${button.title} ${button.textContent}`);
+      if (!rows.has(row) || says || !rows.get(row).says) rows.set(row, { button, says });
+    }
+    // Something around several rows, such as a list with a button of its own, is not a row.
+    return [...rows].filter(([row]) => ![...rows.keys()].some((other) => other !== row && row.contains(other))).map(([row, { button }]) => ({ ...siteOf(row), button }));
+  };
+  /** What the page says went wrong, in the window or in a note that floats over it. */
+  const complaints = () => [...document.querySelectorAll('[role=alert], [data-sonner-toast], [aria-live] li, [role=dialog] [class*=destructive]')]
+    .filter((item) => isSeen(item) && !item.closest('button')).map((item) => squash(item.textContent)).filter(Boolean);
+  let oldComplaints = [];
+
+  const escape = (element) => element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+
   // ---- The scenario list ----
 
   const switchOf = (scenario) => [...document.querySelectorAll('[data-behavior-switch]')]
@@ -613,7 +701,7 @@
       const now = boxes(), folded = injections().some(isFolded);
       return {
         running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
-        attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(),
+        attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(),
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
@@ -627,6 +715,83 @@
         await calm();
       }
       return readForm();
+    },
+    /** Aims at the button that opens the menu of custom sites. `set` means it is open already. */
+    async siteMenu() {
+      const button = siteButton();
+      if (!button || !isSeen(button)) return { problem: 'The page has no button for custom sites right now. It is part of an empty form, and not every challenge has it.' };
+      // Inside a form a button sends the form unless it says otherwise, so one that does not is left alone.
+      if (button.type === 'submit' && button.form) return { problem: 'The button for custom sites is not the one the app knows, so it was not pressed.' };
+      if (siteMenu().length) return { set: true };
+      return { at: await aim(button) };
+    },
+    /** Aims at an item of that menu. `kind` is none, manage or site. */
+    async siteItem(kind, wanted) {
+      if (!await until(() => siteMenu().length, 2500)) return { opened: false };
+      const item = await until(() => siteItem(kind, wanted), 800);
+      return { opened: true, at: item && await aim(item) };
+    },
+    async sitesInMenu() { return { sites: await until(() => siteMenu().length, 2500) ? sitesInMenu() : [], open: siteMenu().length > 0 }; },
+    /** Whether the form took the site. The button may show its name where its domain was asked for, so the menu's words are given too. */
+    async siteChosen(domain, name, limit) {
+      const is = () => { const now = siteNow(); return now !== null && (domain || name ? [domain, name].some((one) => one && now.toLowerCase().includes(one.toLowerCase())) : now === ''); };
+      return { set: !!await until(is, limit) };
+    },
+    /** What the window for sites shows, once it is open. */
+    async siteWindow(limit) {
+      const open = !!await until(siteWindow, limit);
+      if (open) await calm();
+      return { open, sites: siteRows().map(({ button, ...site }) => site) };
+    },
+    /** Puts the zip, the domain and the name in the window. The page is told as if you had picked the file yourself. */
+    async siteFill(file, data, domain, name) {
+      const boxes = siteBoxes();
+      if (!boxes.file || !boxes.domain || !boxes.name || !uploadButton()) return { problem: 'The page’s window for sites does not have the boxes the app knows, so nothing was uploaded.' };
+      const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0)), bag = new DataTransfer();
+      bag.items.add(new File([bytes], file, { type: 'application/zip' }));
+      boxes.file.files = bag.files;
+      for (const type of ['input', 'change']) boxes.file.dispatchEvent(new Event(type, { bubbles: true }));
+      put(boxes.domain, domain);
+      put(boxes.name, name);
+      await settle();
+      const now = siteBoxes();
+      if (now.domain?.value !== domain || now.name?.value !== name) return { problem: 'The page changed the domain or the name, so nothing was uploaded.' };
+      return {};
+    },
+    /** Aims at Upload, once the page allows it. */
+    async siteUpload() {
+      oldComplaints = [];
+      const button = await until(() => { const found = uploadButton(); return found && !found.disabled && found.getAttribute('aria-disabled') !== 'true' ? found : null; }, 5000);
+      if (!button) return { problem: `The page does not let this site be uploaded${complaints().length ? `: ${complaints().join(' ')}` : '.'}` };
+      oldComplaints = complaints();
+      return { at: await aim(button) };
+    },
+    /** How the upload is doing. Nothing while the page is still at it. */
+    async siteState(domain) {
+      const row = siteRows().find((site) => site.domain === domain);
+      return { listed: !!row, state: row?.state ?? '', open: !!siteWindow(), said: complaints().filter((text) => !oldComplaints.includes(text)).join(' ') };
+    },
+    /** Aims at the button that removes one site. */
+    async siteRemove(domain) {
+      const row = siteRows().find((site) => site.domain === domain);
+      return row ? { at: await aim(row.button) } : { problem: `The page does not list ${domain}.` };
+    },
+    /** Aims at the page's own "are you sure", when it asks one. The app has asked you by then. */
+    async siteSure() {
+      const find = () => [...document.querySelectorAll('[role=alertdialog], [role=dialog], dialog[open]')].filter((one) => one !== siteWindow() && isSeen(one))
+        .flatMap((one) => [...one.querySelectorAll('button')]).find((button) => /^(yes\b.*|(remove|delete|confirm)\b.*)$/i.test(squash(button.textContent)) && !button.disabled);
+      const button = await until(find, 1200);
+      return button ? { at: await aim(button) } : {};
+    },
+    /** Waits until a site is gone from the window. */
+    async siteGone(domain) { return { set: !!await until(() => siteWindow() && !siteRows().some((site) => site.domain === domain), 15000) }; },
+    /** Closes the menu and the window of sites, the way the Escape key does. */
+    async siteClose() {
+      if (siteMenu().length) { escape(siteMenu()[0]); await until(() => !siteMenu().length, 1000); }
+      if (siteWindow()) { escape(siteWindow()); await until(() => !siteWindow(), 1000); }
+      const button = [...(siteWindow()?.querySelectorAll('button') ?? [])].find((one) => /^(close|done|cancel)$/i.test(squash(one.textContent) || squash(one.getAttribute('aria-label'))));
+      if (button) { button.click(); await until(() => !siteWindow(), 1000); }
+      return { set: !siteWindow() };
     },
     /** Hides the page's side panels, which the app shows itself. The account menu, model picker and form stay. */
     async simplify(on) {

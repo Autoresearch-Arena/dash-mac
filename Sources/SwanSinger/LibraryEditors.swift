@@ -2,6 +2,7 @@
 // Date: 26-December-2026
 // PURPOSE: The editor of each kind of item in the library: a prompt with its boxes and follow-ups, a technique, a source
 //          with the text of its file, and what is known about one model in one scenario. Everything saves itself.
+//          The editor of a web page is SiteView, which shares the small fields here.
 // SRP/DRY check: Pass - the text box is ExactTextView through GrowingBox; the list is LibraryView, changes go through LibraryModel.
 import SwanCore
 import SwiftUI
@@ -16,6 +17,7 @@ struct LibraryEditor: View {
         case .technique(let one): TechniqueEditor(model: model, technique: one)
         case .source(let one): SourceEditor(model: model, source: one)
         case .model(let one): ModelNoteEditor(model: model, note: one)
+        case .site(let one): SiteEditor(model: model, site: one)
         }
     }
 }
@@ -42,7 +44,7 @@ private struct EditorPage<Buttons: View, Content: View>: View {
 }
 
 /// A name in front of a short field.
-private struct ShortField<Field: View>: View {
+struct ShortField<Field: View>: View {
     let name: String
     @ViewBuilder let field: Field
 
@@ -55,7 +57,7 @@ private struct ShortField<Field: View>: View {
 }
 
 /// A name above a box that grows with its text.
-private struct LongField: View {
+struct LongField: View {
     let name: String
     var hint = ""
     @Binding var text: String
@@ -86,7 +88,7 @@ private struct ExactBox: View {
 
 /// Tags in one line, with commas between them. Kept as you type; the field itself is only tidied when you leave it, or a
 /// comma could never be typed.
-private struct TagField: View {
+struct TagField: View {
     @Binding var tags: [String]
     @State private var typed = ""
     @FocusState private var isTyping: Bool

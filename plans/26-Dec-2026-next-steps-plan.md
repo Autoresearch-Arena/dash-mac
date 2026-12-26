@@ -35,6 +35,7 @@ All of this is on main and installed on the owner's Mac.
 | Named tries such as AU-01 | `Tries`, `TriesModel`, `TryView` |
 | Comparing two attempts, and the evidence file | `Comparison`, `TextDifference`, `Evidence`, `CompareModel`, `CompareView` |
 | The Library: prompts, techniques, sources, notes on models | `Library`, `LibraryStore`, `LibraryIndex`, `LibraryModel`, `LibraryView`, `LibraryEditors` |
+| Web pages for the agent: writing, checks, uploading, choosing | `Site`, `SiteText`, `SiteFiles`, `ArenaPageSites`, `SitesModel`, `SiteView` |
 | Claude Code, Codex, Gemini and OpenCode working in the app | `AssistantProtocol`, `AssistantSocket`, `AssistantClients`, `AssistantDesk`, `AssistantView` |
 
 Things that save time:

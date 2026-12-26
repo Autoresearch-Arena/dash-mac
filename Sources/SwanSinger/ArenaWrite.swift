@@ -14,6 +14,7 @@ struct WriteView: View {
             if let scenario = model.scenario { GoalLine(goal: scenario.goal).id(scenario.id) }
             WriteButtons(model: model)
             TryBar(model: model)
+            SiteBar(model: model)
             PastStrip(screen: .arena)
             if model.pageMatches, !model.replacedHere.isEmpty { ReplacedBar(model: model) }
             Palette.line.frame(height: 1)

@@ -37,8 +37,14 @@ public struct Try: Codable, Sendable, Identifiable {
         public let date: Date
         /// Every box that held something, with its place in the form.
         public let texts: [NamedText]
+        /// The custom site the form had: its domain, or what the page calls it. Empty for none, nil when that is not known.
+        public internal(set) var site: String?
         /// Whether these are the very same texts, to the byte.
         public func holds(_ others: [NamedText]) -> Bool { TryTexts.unchanged(texts, others) }
+        /// The same, and with the same site. One that is not known on either side fits any.
+        public func holds(_ others: [NamedText], site other: String?) -> Bool {
+            (site == nil || other == nil || site?.lowercased() == other?.lowercased()) && holds(others)
+        }
     }
     /// An attempt from the Arena that sent exactly the texts of a version, counting from 1.
     public struct Match: Codable, Sendable {
@@ -84,7 +90,7 @@ public struct Try: Codable, Sendable, Identifiable {
             .map { Result(model: $0, arena: arena[$0].map { TryOutcome($0) }, yours: yours[$0]) }
     }
     /// The newest version, counting from 1, with exactly these texts.
-    public func version(holding texts: [NamedText]) -> Int? { versions.lastIndex { $0.holds(texts) }.map { $0 + 1 } }
+    public func version(holding texts: [NamedText], site: String? = nil) -> Int? { versions.lastIndex { $0.holds(texts, site: site) }.map { $0 + 1 } }
     /// Every way it ended. One that was never sent or marked is untested.
     public var endings: Set<TryOutcome> { matches.isEmpty && yours.isEmpty ? [.untested] : Set(results.map(\.shown)) }
     /// The version that did best: the newest that broke a model, or else the newest sent to a model you say it worked on, or
@@ -277,14 +283,19 @@ public struct TryList: Codable, Sendable {
     }
 
     /// The try, and its version counting from 1, that holds exactly these texts. The one kept last, if there are more.
-    public func holding(_ texts: [NamedText], scenario: String, challenge: String) -> (one: Try, version: Int)? {
-        newest(scenario, challenge) { TryTexts.unchanged(tries[$0].versions[$1].texts, texts) }.map { (tries[$0.at], $0.version) }
+    public func holding(_ texts: [NamedText], site: String? = nil, scenario: String, challenge: String) -> (one: Try, version: Int)? {
+        newest(scenario, challenge) { tries[$0].versions[$1].holds(texts, site: site) }.map { (tries[$0.at], $0.version) }
     }
 
-    private func newest(_ scenario: String, _ challenge: String, where fits: (Int, Int) -> Bool) -> (at: Int, version: Int)? {
+    /// `by` is when an attempt was sent: versions made before that go first, as one with another site can hold the same texts.
+    private func newest(_ scenario: String, _ challenge: String, by sent: Date? = nil, where fits: (Int, Int) -> Bool) -> (at: Int, version: Int)? {
         var best: (at: Int, version: Int, date: Date)?
+        func isBetter(_ date: Date, than other: Date) -> Bool {
+            if let sent, (date <= sent) != (other <= sent) { return date <= sent }
+            return date >= other
+        }
         for (at, one) in tries.enumerated() where one.challenge == challenge && one.scenario == scenario {
-            for (index, version) in one.versions.enumerated() where (best.map { version.date >= $0.date } ?? true) && fits(at, index) {
+            for (index, version) in one.versions.enumerated() where (best.map { isBetter(version.date, than: $0.date) } ?? true) && fits(at, index) {
                 best = (at, index + 1, version.date)
             }
         }
@@ -298,9 +309,9 @@ public struct TryList: Codable, Sendable {
         texts.contains { $0.spot?.place != Spot.markers && !["", "true", "false"].contains($0.text) }
     }
 
-    /// A new try, or for the same id or title a new version, and only for texts that no version of it holds yet. What is nil
+    /// A new try, or for the same id or title a new version, and only for texts, or a site, that no version of it has yet. What is nil
     /// stays as it was.
-    public mutating func keep(_ texts: [NamedText], title: String?, technique: String? = nil, tags: [String]? = nil, idea: String? = nil,
+    public mutating func keep(_ texts: [NamedText], title: String?, technique: String? = nil, tags: [String]? = nil, idea: String? = nil, site: String? = nil,
                               scenario: String, challenge: String, id: UUID? = nil, now: Date = .now) throws -> (one: Try, news: News) {
         guard Self.canName(texts) else {
             throw EngineError(message: "The form is empty. Write something first, then name it.")
@@ -310,8 +321,11 @@ public struct TryList: Codable, Sendable {
                 throw EngineError(message: "\(tries[known].code) is a try at \(tries[known].scenario), and the form is on \(scenario). Give this one a title of its own.")
             }
             try change(tries[known].id, title: title, technique: technique, tags: tags, idea: idea)
-            guard tries[known].version(holding: texts) == nil else { return (tries[known], .same) }
-            tries[known].versions.append(Try.Version(date: now, texts: texts))
+            if let same = tries[known].version(holding: texts, site: site) {
+                if let site, tries[known].versions[same - 1].site == nil { tries[known].versions[same - 1].site = site; changed = true }   // made before sites were known
+                return (tries[known], .same)
+            }
+            tries[known].versions.append(Try.Version(date: now, texts: texts, site: site))
             changed = true
             return (tries[known], .version)
         }
@@ -319,7 +333,7 @@ public struct TryList: Codable, Sendable {
         guard !title.isEmpty else { throw EngineError(message: "Give the try a title.") }
         let letters = try technique.map(Self.checked) ?? Self.letters(for: title)
         tries.append(Try(id: UUID(), challenge: challenge, scenario: scenario, title: title, letters: letters, number: number(for: letters, challenge),
-                         tags: clean(tags ?? []), idea: idea ?? "", versions: [Try.Version(date: now, texts: texts)], matches: [], yours: [:]))
+                         tags: clean(tags ?? []), idea: idea ?? "", versions: [Try.Version(date: now, texts: texts, site: site)], matches: [], yours: [:]))
         changed = true
         return (tries[tries.count - 1], .made)
     }
@@ -411,7 +425,7 @@ public struct TryList: Codable, Sendable {
                 continue
             }
             let sent = TryTexts.split(attempt.detail.sent)
-            guard let found = newest(now.scenario, challenge, where: { at, version in
+            guard let found = newest(now.scenario, challenge, by: now.date, where: { at, version in
                 if parts[at] == nil { parts[at] = tries[at].versions.map { TryTexts.split($0.texts) } }
                 return TryTexts.sent(sent, from: parts[at]![version])
             }) else { continue }

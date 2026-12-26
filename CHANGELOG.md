@@ -8,6 +8,17 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
 
+- What: 🏪 Sites, a fifth list in the Library. Write a web page for the agent under test, press Upload, and choose it for a tab with Use in This Tab.
+- Why: it meant making a zip by hand and going through the Arena's own window every time.
+- How it helps: the source is on the left, and on the right how it looks or everything an agent reads in it, comments and hidden parts included. The page is drawn without the network, as in the sandbox. What the Arena would refuse, and what would not load there, is said before you upload.
+- An HTML file, a folder or a zip can be brought in. Pictures and other files can be added to a site.
+- A line under Write shows which site the tab has. Copies of a tab get the same one, and a named try remembers it: the same text with another site is a new version.
+- The list shows how many of the Arena's ten places are taken. A site is only taken off the Arena after you say so.
+- Assistants can write a site, upload it and choose it for a tab. They cannot remove or replace one on the Arena.
+- Not known yet: whether the Arena fills in markers inside a site. Not tried yet on the real Arena page.
+
+## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
+
 - What: a tab for each try. Up to eight pages side by side, each with its own form, scenario, model and unsent text, on the Arena screen and beside Chat. A tab can be copied as often as there is room.
 - Why: a second idea or a second model meant wiping the form or waiting for the run.
 - How it helps: runs go on in the tabs behind, and the mark on a tab says how it is doing. Unsent text from before the update is in the first tab.

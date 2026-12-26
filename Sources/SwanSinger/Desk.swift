@@ -85,6 +85,7 @@ final class Desk {
     let notes = NotesModel()
     let dossier: DossierModel
     let library = LibraryModel()
+    let sites = SitesModel()
     let past = PastModel()
     let tries = TriesModel()
     let markers = MarkerBoardModel()
@@ -113,6 +114,7 @@ final class Desk {
         markers.desk = self
         assistants.desk = self
         compare.desk = self
+        sites.desk = self
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         dossier.changed = { [weak tape] in tape?.know($0) }
         tape.know(dossier.worlds)

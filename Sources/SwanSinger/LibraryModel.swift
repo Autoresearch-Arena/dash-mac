@@ -3,7 +3,7 @@
 // PURPOSE: State behind the Library screen: the library itself, what is picked and searched for, saving by itself, taking
 //          a change back, and adding files. Also what the rest of the app does with it: keeping a past attempt or a text as
 //          a prompt, and putting a prompt in the Arena's form.
-// SRP/DRY check: Pass - the items are SwanCore's Library, the files LibraryStore, searching LibraryIndex; assistants change
+// SRP/DRY check: Pass - the items are SwanCore's Library, the files LibraryStore, searching LibraryIndex; uploading a site is SitesModel; assistants change
 //          things through here too, so they show at once and can be taken back.
 import SwanCore
 import SwiftUI
@@ -143,6 +143,7 @@ final class LibraryModel {
         case .technique: return library.techniques.filter { showsHidden || !$0.isHidden }.map(Library.Item.technique)
         case .source: return library.sources.sorted { ($0.changed, $0.id) > ($1.changed, $1.id) }.map(Library.Item.source)
         case .model: return sorted(library.models) { [$0.challenge, $0.scenario, $0.model, $0.id] }.map(Library.Item.model)
+        case .site: return sorted(library.sites) { [Library.Item.site($0).title, $0.id] }.map(Library.Item.site)
         }
     }
 
@@ -238,6 +239,11 @@ final class LibraryModel {
             // Most of it holds for the next model as well, but not its name.
             (one.id, one.model, one.changed) = (Library.Kind.model.newID(), "", .now)
             add(.model(one))
+        case .site(var one):
+            // The Arena takes a domain once, so the copy needs its own.
+            (one.id, one.title, one.domain, one.made, one.changed) = (Library.Kind.site.newID(), one.title + " copy", "", .now, .now)
+            (one.uploaded, one.uploadedMark) = (nil, nil)
+            add(.site(one))
         case .source, nil: break   // a second copy of a paper is of no use
         }
     }
@@ -302,6 +308,10 @@ final class LibraryModel {
                 // Its file may have another name than when this was remembered.
                 (source.file, source.pages, source.length) = (now.file, now.pages, now.length)
                 wanted = .source(source)
+            } else if case .site(var site) = wanted, case .site(let now) = before {
+                // Taking a change back does not take back the upload.
+                (site.uploaded, site.uploadedMark) = (now.uploaded, now.uploadedMark)
+                wanted = .site(site)
             }
             var trial = library
             if let wanted { trial.put(wanted) } else if before != nil { try trial.remove(id) }
@@ -333,9 +343,66 @@ final class LibraryModel {
         }
     }
 
+    /// Something dropped on the screen. While the list of sites is open, web pages, zips and folders with a page in them become
+    /// sites, and any other file goes in the site that is open. Everything else is a source.
+    func add(_ places: [URL]) {
+        guard part == .site, !isSearching, places.allSatisfy(\.isFileURL) else { return addSources(places) }
+        let isSite = { (place: URL) in
+            ["html", "htm", "zip"].contains(place.pathExtension.lowercased()) || FileManager.default.fileExists(atPath: place.appending(path: Library.Site.index).path)
+        }
+        let sites = places.filter(isSite), files = places.filter { !isSite($0) }
+        if !sites.isEmpty { addSites(sites) }
+        if !files.isEmpty { if let id = selection, sites.isEmpty { addFiles(files, to: id) } else { addSites(files) } }   // says what is wrong with them
+    }
+
+    func addSites(_ places: [URL]) {
+        actionProblem = nil
+        adding += places.count
+        let store = store
+        Task {
+            var problems: [String] = []
+            for place in places {
+                do { add(.site(try await Task.detached { try await store.site(from: place) }.value)) } catch { problems.append(error.localizedDescription) }
+                adding -= 1
+            }
+            if !problems.isEmpty { actionProblem = problems.joined(separator: "\n") }
+        }
+    }
+
+    /// Pictures and the like for a site. One by the same name is replaced, and that can be taken back.
+    func addFiles(_ places: [URL], to id: String) {
+        actionProblem = nil
+        adding += 1
+        let store = store
+        Task {
+            defer { adding -= 1 }
+            do {
+                let files = try await Task.detached { try store.siteFiles(from: places) }.value
+                guard case .site(var site) = library.item(id) else { return }
+                files.forEach { site.put($0) }
+                site.changed = .now
+                put(.site(site), said: "\(files.count == 1 ? files[0].path : "\(files.count) files") went in “\(Library.Item.site(site).title.prefix(60))”.")
+            } catch { actionProblem = error.localizedDescription }
+        }
+    }
+
+    func data(of file: Library.Site.File) -> Data? { store.data(of: file) }
+    func packed(_ site: Library.Site) async throws -> Data {
+        let store = store
+        return try await Task.detached { try await store.zip(site) }.value
+    }
+
+    /// The Arena has the site as it was then, or, without a mark, no longer has it.
+    func wasUploaded(_ id: String, _ mark: String?) {
+        guard case .site(var site) = library.item(id) else { return }
+        (site.uploaded, site.uploadedMark) = (mark == nil ? nil : .now, mark)
+        library.put(.site(site))
+        saveSoon()
+    }
+
     /// Files are copied into the library; a web address becomes a link. The last one opens, unless you went on with something
     /// else while it was read. Then the bar on top says that it is there.
-    func add(_ places: [URL]) {
+    func addSources(_ places: [URL]) {
         actionProblem = nil
         adding += places.count
         let start = (part, query, selection, typed)

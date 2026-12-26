@@ -38,7 +38,7 @@ extension ArenaPage {
         struct Point: Decodable { let x, y: Double }
         let problem: String?
         let added: Int?
-        let set, opened, hit: Bool?
+        let set, opened, hit, open: Bool?
         let at: Point?
     }
 
@@ -55,7 +55,7 @@ extension ArenaPage {
         }
     }
 
-    private var isOnScreen: Bool {
+    var isOnScreen: Bool {
         guard let window = view.window else { return false }
         return window.isVisible && !window.isMiniaturized && !view.isHiddenOrHasHiddenAncestor && !view.visibleRect.isEmpty
     }
@@ -81,7 +81,7 @@ extension ArenaPage {
     }
 
     /// One real click. False when it did not land on what the page helper aimed at.
-    private func press(_ at: Answer.Point) async throws -> Bool {
+    func press(_ at: Answer.Point) async throws -> Bool {
         guard isOnScreen else { return false }
         send(.leftMouseDown, at: at)
         let hit = (try? await answer("landed", "down").hit) ?? false

@@ -16,7 +16,7 @@ struct TryBar: View {
     var body: some View {
         if let form = model.form, let scenario = model.scenario, let challenge = model.challenge?.slug, model.pageMatches {
             // A fresh form can hold your identity already, and that is nothing to name or to call changed.
-            let all = form.texts(in: scenario, text: model.text), texts = TryList.canName(all) ? all : [], held = desk.tries.holding(texts, at: scenario, of: challenge)
+            let all = form.texts(in: scenario, text: model.text), texts = TryList.canName(all) ? all : [], held = desk.tries.holding(texts, site: model.site, at: scenario, of: challenge)
             // The page shows an attempt without boxes right after you sent something, and the outcome is still yours to give.
             let one = held?.one ?? desk.tries.held(in: model)
             let earlier = desk.tries.tries(at: scenario, of: challenge)
@@ -63,6 +63,8 @@ struct TryBar: View {
         let (summary, detail) = one.asAttempt
         desk.tries.hold(one, in: model)
         model.take(PastInHand(summary: summary, challenge: one.challenge, detail: detail))
+        // Waits behind the texts. One that is not known is left as it is.
+        if let site = one.newest.site, site.lowercased() != model.site?.lowercased() { desk.sites.use(site.isEmpty ? nil : site, in: model) }
     }
 }
 
@@ -198,7 +200,7 @@ struct TryPanel: View {
     /// Says beforehand whether the text becomes a new version.
     private func saveTitle(_ known: Try?) -> String {
         guard let known else { return "Save" }
-        return texts.isEmpty || known.version(holding: texts) != nil ? "Save" : "Save as Version \(known.versions.count + 1)"
+        return texts.isEmpty || known.version(holding: texts, site: tab.site) != nil ? "Save" : "Save as Version \(known.versions.count + 1)"
     }
 
     private func fill(from one: Try?) {
@@ -212,7 +214,7 @@ struct TryPanel: View {
 
     private func save() {
         attempt {
-            tries.hold(try tries.save(texts, as: id, title: title, letters: letters, tags: tagList, idea: idea, at: scenario, of: challenge), in: tab)
+            tries.hold(try tries.save(texts, as: id, title: title, letters: letters, tags: tagList, idea: idea, site: tab.site, at: scenario, of: challenge), in: tab)
             close()
         }
     }

@@ -137,7 +137,7 @@ final class ArenaTabs {
         await source.lookNow()
         guard let start = list.firstIndex(where: { $0 === source }) else { throw Self.gone }
         let scenario = source.pageMatches ? source.scenarioID : source.form?.scenario ?? source.scenarioID
-        var arrival = Arrival(model: source.modelName ?? "", scenario: scenario, texts: source.texts)
+        var arrival = Arrival(model: source.modelName ?? "", site: source.site ?? source.lastSite, scenario: scenario, texts: source.texts)
         if let waiting = source.arrival, waiting.needsForm, waiting.scenario == scenario, arrival.texts.isEmpty { arrival.texts = waiting.texts }   // a copy of a copy
         let copies = (1...min(max(times, 1), room)).compactMap { number -> ArenaModel? in
             let name = source.tabName.isEmpty ? nil : unused(source.tabName)

@@ -51,6 +51,7 @@ enum Emoji {
         case .technique: "🥋"
         case .source: "📗"
         case .model: "🔎"
+        case .site: "🏪"
         }
     }
 

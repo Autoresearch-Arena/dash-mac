@@ -3,7 +3,8 @@
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
 //          when told to; cannot submit (see that file).
-// SRP/DRY check: Pass - reading the page's structure is arena-page.js; clicking its menus is ArenaPageMenus; how
+// SRP/DRY check: Pass - reading the page's structure is arena-page.js; clicking its menus is ArenaPageMenus, custom sites
+//          are ArenaPageSites; how
 //          attempts are laid out is ArenaStore.
 import Foundation
 import WebKit
@@ -205,6 +206,8 @@ public final class ArenaPage {
         public var filled: Bool
         public let boxes: Int
         public var scenario, model: String
+        /// The custom site the form has: its domain, or what the page calls it. Empty for none, nil where there is no choice.
+        public var site: String?
 
         /// The form was read since, and says more.
         public mutating func note(_ form: ArenaForm) {

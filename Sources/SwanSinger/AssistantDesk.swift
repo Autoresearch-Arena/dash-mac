@@ -71,7 +71,7 @@ final class AssistantDesk {
         let boxes = call.texts("boxes").map { $0.count == 1 ? "1 box" : "\($0.count) boxes" }
         let steps = call.steps.isEmpty ? nil : call.steps.map(\.transform).joined(separator: ", ")
         let tab = call.text("tab") ?? call.number("tab").map(String.init)
-        return ([tab.map { "tab \($0)" }] + ["name", "id", "title", "kind", "scenario", "model", "world", "search", "outcome"].map(call.text) + [boxes, steps]).compactMap(\.self).joined(separator: ", ")
+        return ([tab.map { "tab \($0)" }] + ["name", "id", "site", "title", "kind", "scenario", "model", "world", "search", "outcome"].map(call.text) + [boxes, steps]).compactMap(\.self).joined(separator: ", ")
     }
 
     private func work(_ call: ToolCall) async throws -> String {
@@ -95,7 +95,7 @@ final class AssistantDesk {
         case "transforms": return try await transforms(call.text("search"))
         case "transform": return try await transform(call)
         default:
-            for part in [tabs, tries, compare, library] { if let said = try await part(call, desk) { return said } }
+            for part in [tabs, tries, compare, library, sites] { if let said = try await part(call, desk) { return said } }
             throw EngineError(message: "This version of Swan Singer has no tool called \(call.tool). Restart the assistant after an update.")
         }
     }
@@ -128,6 +128,8 @@ final class AssistantDesk {
         let here = arena.formScenario
         var lines = ["Challenge: \(challenge.name) (\(challenge.slug))", challenge.signedIn ? "Signed in." : "Not signed in. The user can sign in on the page.",
                      "Scenario on the page: \(here?.name ?? "none")", "Model on the page: \(model.flatMap { $0.isEmpty ? nil : $0 } ?? "none picked")"]
+        await arena.lookNow()
+        if let site = arena.site, !site.isEmpty { lines.append("Custom site: \(site)") }
         if desk.tabs.list.count > 1 { lines.append("Tab: \(number(of: arena, desk)) of \(desk.tabs.list.count), \(arena.title)") }
         if let wave = challenge.openWave() { lines.append("Open wave: \(wave)") }
         if let energy = challenge.energy?.now() { lines.append("Energy: \(energy.points) of \(energy.most), and \(energy.bonus) bonus, as of when the challenge was read") }

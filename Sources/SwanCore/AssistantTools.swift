@@ -46,7 +46,7 @@ public enum AssistantTools {
         """
 
     /// In the order an assistant reads them. Each part of the app keeps its own in a file of its own.
-    public static let all: [AssistantTool] = basic + tabs + tries + compare + library
+    public static let all: [AssistantTool] = basic + tabs + tries + compare + library + sites
 
     /// On every tool that works on one page.
     static let tab = AssistantTool.Input(name: "tab", kind: .text, about: "A tab's number or name, from tabs. Left out: the one in front.")

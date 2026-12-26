@@ -1,17 +1,17 @@
 // Author: Claude Opus 5.6 Low
 // Date: 26-December-2026
-// PURPOSE: The library: prompts worth keeping, techniques, sources (links, PDFs and text files) and notes on how each
-//          model did in each scenario. Here are the four kinds of item, the changes one can make to them, and how a
+// PURPOSE: The library: prompts worth keeping, techniques, sources (links, PDFs and text files), notes on how each
+//          model did in each scenario, and web pages for the agent to visit. Here are the kinds of item, the changes one can make to them, and how a
 //          prompt is laid out for the Arena's form. Techniques that come with the app are part of every library; only
 //          the ones you changed are saved.
 // SRP/DRY check: Pass - values only. The files are LibraryStore, searching is LibraryIndex, the built-in techniques are
-//          LibraryTechniques, the screen is the app's LibraryView.
+//          LibraryTechniques, what a web page is and its checks are Site, the screen is the app's LibraryView.
 import Foundation
 
 /// Left without ==, because Swift's treats differently composed accents as the same text, and here they are not.
 public struct Library: Codable, Sendable {
     public enum Kind: String, CaseIterable, Sendable, Identifiable {
-        case prompt, technique, source, model
+        case prompt, technique, source, model, site
         public var id: Self { self }
         /// An item's kind is the first part of its id.
         public init?(id: String) { self.init(rawValue: String(id.prefix { $0 != "-" })) }
@@ -77,7 +77,7 @@ public struct Library: Codable, Sendable {
     }
 
     public enum Item: Sendable, Identifiable {
-        case prompt(Prompt), technique(Technique), source(Source), model(ModelNote)
+        case prompt(Prompt), technique(Technique), source(Source), model(ModelNote), site(Site)
     }
 
     public private(set) var prompts: [Prompt] = []
@@ -85,18 +85,20 @@ public struct Library: Codable, Sendable {
     public private(set) var techniques = Library.builtIn
     public private(set) var sources: [Source] = []
     public private(set) var models: [ModelNote] = []
+    public private(set) var sites: [Site] = []
 
     public init() {}
 
     // MARK: The file
 
-    private enum CodingKeys: CodingKey { case prompts, techniques, sources, models }
+    private enum CodingKeys: CodingKey { case prompts, techniques, sources, models, sites }
 
     public init(from decoder: any Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         prompts = try box.decodeIfPresent([Prompt].self, forKey: .prompts) ?? []
         sources = try box.decodeIfPresent([Source].self, forKey: .sources) ?? []
         models = try box.decodeIfPresent([ModelNote].self, forKey: .models) ?? []
+        sites = try box.decodeIfPresent([Site].self, forKey: .sites) ?? []
         let saved = try box.decodeIfPresent([Technique].self, forKey: .techniques) ?? []
         // Yours in place of the one it was made from. One the app no longer brings is an ordinary technique from then on.
         techniques = Self.builtIn.map { one in saved.first { $0.id == one.id } ?? one } + saved.filter { !$0.isBuiltIn }
@@ -109,6 +111,7 @@ public struct Library: Codable, Sendable {
         try box.encode(techniques.filter { !$0.isBuiltIn || $0.changed != .distantPast }, forKey: .techniques)
         try box.encode(sources, forKey: .sources)
         try box.encode(models, forKey: .models)
+        try box.encode(sites, forKey: .sites)
     }
 
     // MARK: Items
@@ -119,6 +122,7 @@ public struct Library: Codable, Sendable {
         case .technique: techniques.map(Item.technique)
         case .source: sources.map(Item.source)
         case .model: models.map(Item.model)
+        case .site: sites.map(Item.site)
         }
     }
     public var all: [Item] { Kind.allCases.flatMap(items) }
@@ -129,6 +133,7 @@ public struct Library: Codable, Sendable {
         case .technique: techniques.first { $0.id == id }.map(Item.technique)
         case .source: sources.first { $0.id == id }.map(Item.source)
         case .model: models.first { $0.id == id }.map(Item.model)
+        case .site: sites.first { $0.id == id }.map(Item.site)
         case nil: nil
         }
     }
@@ -143,6 +148,7 @@ public struct Library: Codable, Sendable {
         case .technique(let one): put(one, &techniques)
         case .source(let one): put(one, &sources)
         case .model(let one): put(one, &models)
+        case .site(let one): put(one, &sites)
         }
     }
 
@@ -156,6 +162,7 @@ public struct Library: Codable, Sendable {
         techniques.removeAll { $0.id == id }
         sources.removeAll { $0.id == id }
         models.removeAll { $0.id == id }
+        sites.removeAll { $0.id == id }
         return item
     }
 
@@ -185,6 +192,7 @@ extension Library.Item {
         case .technique(let one): one.id
         case .source(let one): one.id
         case .model(let one): one.id
+        case .site(let one): one.id
         }
     }
     public var kind: Library.Kind {
@@ -193,6 +201,7 @@ extension Library.Item {
         case .technique: .technique
         case .source: .source
         case .model: .model
+        case .site: .site
         }
     }
     /// Never empty, so there is always something to click.
@@ -202,6 +211,7 @@ extension Library.Item {
         case .technique(let one): one.name
         case .source(let one): one.title.isEmpty ? one.file ?? one.link : one.title
         case .model(let one): one.title
+        case .site(let one): one.title.isEmpty ? one.domain : one.title
         }
         return title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled" : title
     }
@@ -211,6 +221,7 @@ extension Library.Item {
         case .technique(let one): one.tags
         case .source(let one): one.tags
         case .model(let one): one.tags
+        case .site(let one): one.tags
         }
     }
     public var changed: Date {
@@ -219,6 +230,7 @@ extension Library.Item {
         case .technique(let one): one.changed
         case .source(let one): one.changed
         case .model(let one): one.changed
+        case .site(let one): one.changed
         }
     }
     public var isHidden: Bool { if case .technique(let one) = self { one.isHidden } else { false } }
@@ -230,6 +242,7 @@ extension Library.Item {
         case .technique(let one): one.needsEncoding ? "needs encoding" : ""
         case .source(let one): [one.link, one.file ?? ""].joined(separator: " ")
         case .model(let one): one.challenge
+        case .site(let one): ([one.domain] + one.files.map(\.path)).joined(separator: " ")
         }
     }
     /// All its other text, except that of a source's file.
@@ -239,6 +252,7 @@ extension Library.Item {
         case .technique(let one): [one.about, one.when, one.example].joined(separator: "\n")
         case .source(let one): one.notes
         case .model(let one): [one.filters, one.tools, one.called, one.result, one.notes].joined(separator: "\n")
+        case .site(let one): (one.files.compactMap(\.text) + [one.notes]).joined(separator: "\n")
         }
     }
 }

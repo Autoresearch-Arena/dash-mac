@@ -1,6 +1,6 @@
 // Author: Claude Opus 5.6 Low
 // Date: 26-December-2026
-// PURPOSE: What the assistants' tools for the library of prompts, techniques, sources and notes on models do: find, read,
+// PURPOSE: What the assistants' tools for the library of prompts, techniques, sources, notes on models and sites do: find, read,
 //          save and delete. Every change goes through LibraryModel, where the user sees it and can take it back.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsLibrary in SwanCore; taking calls is AssistantDesk.
 import Foundation
@@ -22,7 +22,7 @@ extension AssistantDesk {
 
     private func kind(_ call: ToolCall) throws -> Library.Kind? {
         guard let name = call.text("kind") else { return nil }
-        guard let kind = Library.Kind(rawValue: name.lowercased()) else { throw EngineError(message: "A kind is prompt, technique, source or model.") }
+        guard let kind = Library.Kind(rawValue: name.lowercased()) else { throw EngineError(message: "A kind is prompt, technique, source, model or site.") }
         return kind
     }
 
@@ -62,6 +62,7 @@ extension AssistantDesk {
         case .prompt(let one): [one.folder, one.texts.count > 1 ? "\(one.texts.count) boxes" : "", one.followUps.isEmpty ? "" : "\(one.followUps.count) follow-ups", short(one.texts.first?.text ?? "")]
         case .technique(let one): [short(one.about), one.needsEncoding ? "needs encoding" : ""]
         case .source(let one): [one.link, one.pages.map { "\($0) pages" } ?? "", one.length > 0 ? "\(one.length) characters" : "", short(one.notes)]
+        case .site(let one): [one.domain, "\(one.files.count) \(one.files.count == 1 ? "file" : "files")", short(one.notes)]
         case .model(let one): [one.challenge, short([one.result, one.filters, one.notes].first { !$0.isEmpty } ?? "")]
         }
         let tags = item.tags.isEmpty ? "" : "tags \(item.tags.joined(separator: ", "))"
@@ -82,10 +83,19 @@ extension AssistantDesk {
         case .model(let one):
             parts = ["Model: \(one.model)\nScenario: \(one.scenario.isEmpty ? "all" : one.scenario)\nChallenge: \(one.challenge.isEmpty ? "any" : one.challenge)", block("Filters", one.filters),
                      block("Tools", one.tools), block("Called", one.called), block("Result", one.result), block("Notes", one.notes)]
+        case .site(let one):
+            parts = ["Domain: \(one.domain.isEmpty ? "none yet" : one.domain)"] + one.files.map { file in file.text.map { "File \(file.path)\n\(Markup.fenced($0, as: "text"))" } ?? "File \(file.path), not text, \(file.size) bytes" }
+            parts += [block("Notes", one.notes), Self.state(one)]
         case .source(let one):
             parts = [one.link.isEmpty ? nil : "Link: \(one.link)", block("Notes", one.notes), try await file(of: one, from: max(0, call.number("offset") ?? 0), library)]
         }
         return (head + parts).compactMap(\.self).joined(separator: "\n\n")
+    }
+
+    /// What is wrong with a site, in the words the screen has too.
+    private static func state(_ site: Library.Site) -> String {
+        let wrong = site.problems + site.warnings
+        return wrong.isEmpty ? "Ready to upload." : "To mend:\n\(wrong.map { "- \($0)" }.joined(separator: "\n"))"
     }
 
     /// One part of a source's text, last, with nothing after it.
@@ -105,13 +115,13 @@ extension AssistantDesk {
     private func save(_ call: ToolCall, _ desk: Desk) throws -> String {
         let library = desk.library
         let old = call.text("id") == nil ? nil : try item(call, library)
-        guard let kind = try old?.kind ?? kind(call) else { throw EngineError(message: "Say which kind it is: prompt, technique, source or model. Or give the id of the item to change.") }
+        guard let kind = try old?.kind ?? kind(call) else { throw EngineError(message: "Say which kind it is: prompt, technique, source, model or site. Or give the id of the item to change.") }
         let fields = call.texts("fields") ?? [:], boxes = call.texts("boxes"), next = call.list("follow_ups"), tags = call.list("tags").map { Library.tags($0.joined(separator: ",")) }
         // A list among the fields has no place there, and must not be dropped without a word.
         let given = ((try? JSONSerialization.jsonObject(with: call.arguments)) as? [String: Any])?["fields"] as? [String: Any]
         if let wrong = given?.keys.sorted().first(where: { fields[$0] == nil }) { throw EngineError(message: "Nothing was saved. The field \(wrong) has to be a text. tags, boxes and follow_ups go beside fields, not in it.") }
         guard !fields.isEmpty || boxes?.isEmpty == false || next != nil || tags != nil else { throw EngineError(message: "There is nothing to save. Give fields, boxes, follow_ups or tags.") }
-        guard kind == .prompt || boxes == nil && next == nil else { throw EngineError(message: "Only a prompt has boxes and follow_ups. Use fields.") }
+        guard kind == .prompt || next == nil && (kind == .site || boxes == nil) else { throw EngineError(message: "Only a prompt has boxes and follow_ups, and a site has boxes for its files. Use fields.") }
 
         /// Every field has to be known, so that a misspelled one is not lost without a word.
         func fill<One>(_ one: inout One, _ known: KeyValuePairs<String, WritableKeyPath<One, String>>, also: [String] = []) throws {
@@ -168,10 +178,22 @@ extension AssistantDesk {
             }
             (one.tags, one.changed) = (tags ?? one.tags, .now)
             new = .model(one)
+        case .site:
+            var one = if case .site(let old) = old { old } else { Library.Site() }
+            try fill(&one, ["title": \.title, "domain": \.domain, "notes": \.notes])
+            one.domain = Library.Site.domain(one.domain)
+            for (name, text) in boxes ?? [:] {
+                guard let path = Library.Site.path(name) else { throw EngineError(message: "Nothing was saved. \(name) cannot be the name of a file in a site.") }
+                if text.isEmpty, path != Library.Site.index { one.files.removeAll { $0.path == path } } else { one.put(.init(path: path, text: text)) }
+            }
+            try needs(one.title, "a title in fields")
+            (one.tags, one.changed) = (tags ?? one.tags, .now)
+            new = .site(one)
         }
         library.put(byAssistant: new)
         library.save()
-        return "\(old == nil ? "Added" : "Changed"): \(new.id) | \(Self.line(new))" + (library.fileProblem.map { "\n\n\($0)" } ?? "")
+        let state = if case .site(let site) = new { "\n\n\(Self.state(site))" } else { "" }
+        return "\(old == nil ? "Added" : "Changed"): \(new.id) | \(Self.line(new))\(state)" + (library.fileProblem.map { "\n\n\($0)" } ?? "")
     }
 
     private func delete(_ call: ToolCall, _ library: LibraryModel) throws -> String {

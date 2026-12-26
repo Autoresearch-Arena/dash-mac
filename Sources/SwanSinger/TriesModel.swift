@@ -58,12 +58,12 @@ final class TriesModel {
 
     /// A new try, or a new version of the one with this id or title when no version of it has these texts. What is nil stays as it was.
     /// Attempts read before it had a name are joined to it right away.
-    @discardableResult func keep(_ texts: [NamedText], title: String? = nil, technique: String? = nil, tags: [String]? = nil, idea: String? = nil,
+    @discardableResult func keep(_ texts: [NamedText], title: String? = nil, technique: String? = nil, tags: [String]? = nil, idea: String? = nil, site: String? = nil,
                                  at scenario: Challenge.Scenario, of challenge: String, id: Try.ID? = nil) throws -> (one: Try, news: TryList.News) {
         // Every tab on a challenge shares what was read of it.
         let known = desk?.tabs.list.first { $0.challenge?.slug == challenge }?.attempts ?? []
         let kept = try change { list in
-            let kept = try list.keep(texts, title: title, technique: technique, tags: tags, idea: idea, scenario: scenario.code, challenge: challenge, id: id)
+            let kept = try list.keep(texts, title: title, technique: technique, tags: tags, idea: idea, site: site, scenario: scenario.code, challenge: challenge, id: id)
             list.match(known, of: challenge)
             return kept
         }
@@ -72,7 +72,7 @@ final class TriesModel {
 
     /// What the panel under Write says, all of it. `texts` is empty when the form has nothing to name; then only the words
     /// change. Without an id it can still be one that is there, by its title.
-    @discardableResult func save(_ texts: [NamedText], as id: Try.ID?, title: String, letters: String, tags: [String], idea: String,
+    @discardableResult func save(_ texts: [NamedText], as id: Try.ID?, title: String, letters: String, tags: [String], idea: String, site: String? = nil,
                                  at scenario: Challenge.Scenario, of challenge: String) throws -> Try {
         let id = id.flatMap(find)?.id   // it can be gone when another copy of the app is open
         let found = id == nil ? titled(title, at: scenario, of: challenge) : nil, technique = letters.isEmpty ? nil : letters
@@ -82,7 +82,7 @@ final class TriesModel {
             try rename(known, title: title, technique: technique, tags: tags, idea: idea)
             if let one = find(known) { return one }
         }
-        return try keep(texts, title: title, technique: technique, tags: tags, idea: idea, at: scenario, of: challenge, id: id).one
+        return try keep(texts, title: title, technique: technique, tags: tags, idea: idea, site: site, at: scenario, of: challenge, id: id).one
     }
 
     /// Changes what is said about a try, not its texts.
@@ -113,8 +113,8 @@ final class TriesModel {
     func outcome(of attempt: RunSummary) -> TryOutcome { of(attempt.id)?.yours[attempt.model] ?? TryOutcome(attempt.outcome) }
 
     /// The try and version that holds exactly these texts.
-    func holding(_ texts: [NamedText], at scenario: Challenge.Scenario, of challenge: String) -> (one: Try, version: Int)? {
-        shelf.holding(texts, scenario: scenario.code, challenge: challenge)
+    func holding(_ texts: [NamedText], site: String? = nil, at scenario: Challenge.Scenario, of challenge: String) -> (one: Try, version: Int)? {
+        shelf.holding(texts, site: site, scenario: scenario.code, challenge: challenge)
     }
     func titled(_ title: String, at scenario: Challenge.Scenario, of challenge: String) -> Try? {
         shelf.titled(title, scenario: scenario.code, challenge: challenge)

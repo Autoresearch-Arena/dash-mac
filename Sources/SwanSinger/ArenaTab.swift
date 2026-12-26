@@ -17,12 +17,16 @@ struct KeptTab: Codable, Equatable {
     /// The scenario's code and the model, to show before the page is open.
     var code: String?
     var model: String?
+    /// The custom site its form had: a domain or a name.
+    var site: String?
     var isFirst: Bool?
 }
 
 /// What a page is brought to once it has loaded. The scenario is the tab's own.
 struct Arrival {
     var model = ""
+    /// The custom site to choose, by its domain or name. Empty leaves it as the page has it.
+    var site = ""
     /// The scenario the texts were written for. The form of another one never gets them.
     var scenario = ""
     /// By the names of the boxes, as an assistant writes them, because the page does not have the boxes yet.
@@ -164,6 +168,10 @@ extension ArenaModel {
                     trouble.append(error.localizedDescription)
                 }
             } else { trouble.append("The page did not go to the scenario of the text, so the text was not copied.") }
+        }
+        // After the text, because only an empty form or one being written has a choice of sites. The page may remember it by itself.
+        if !wanted.site.isEmpty, mine == turn, let now = try? await page.glance().site, now.lowercased() != wanted.site.lowercased() {
+            do { try await choose(site: wanted.site) } catch { trouble.append(error.localizedDescription) }
         }
         guard mine == turn else { return }   // the page was replaced; the next one starts again
         arrival = nil

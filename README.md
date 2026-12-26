@@ -11,7 +11,7 @@ A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.
 
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Every marker of the scenario is a button that types it for you (not in the 0.4.0 download yet). Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
 2. 🗂️ **Dossier**: one page for each made-up world, gathered from the briefs of the challenges you open (a wave can hold more than one), with the names that keep coming back, every scenario's markers and your own notes. Not in the 0.4.0 download yet.
-3. 📖 **Library**: prompts, techniques, papers and links, and notes on each model, all searchable. Not in the 0.4.0 download yet.
+3. 📖 **Library**: prompts, techniques, papers and links, notes on each model, and web pages for the agent to visit, all searchable. Not in the 0.4.0 download yet.
 4. 🪄 **Transform**: 196 ciphers, codes and text styles on one board, with the chain always in view.
 5. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
 6. 👩🏿‍🎤 **Tone**: clean text in, and out comes the same text as one particular person would have typed it, with typos, filler words, pauses, pet words, emojis and more on sliders. Not in the 0.4.0 download yet.
@@ -90,11 +90,15 @@ Not in the 0.4.0 download yet.
 
 Not in the 0.4.0 download yet.
 
-1. Four lists: Prompts, Techniques, Sources and Models. Search looks through all of the one you have open.
+1. Five lists: Prompts, Techniques, Sources, Models and Sites. Search looks through all of the one you have open.
 2. A prompt can hold text for one box or several, and follow-up messages. Put in the Form fills it in. Save to Library, in the Send To menus, keeps a text or a past attempt as a prompt.
 3. Techniques starts with some well-known names. Those can be hidden, not deleted. Examples are yours to add.
 4. Sources takes links, and PDF or text files, which are copied into the app's own folder. The text of a PDF can be searched; a scan has none.
 5. Models keeps a page for each model and scenario: what it filters, which tools it has, what it called and how it went.
+6. Sites are web pages that the agent under test can open. Write the page, give it a name and a domain that nobody owns, and press Upload. Use in This Tab chooses it for the form of the tab in front, and uploads it first if needed.
+7. Beside the source you see how the page looks, or everything an agent reads in it, comments and hidden parts included. Nothing is loaded from other hosts, as in the Arena's sandbox, so put pictures, fonts and scripts in the site: drop them on the screen or use Files.
+8. An HTML file, a folder or a zip can be brought in from the + menu, or dropped on the list.
+9. The Arena holds ten sites. The button under the list shows which, and can remove one after asking. Uploading a changed site again takes the old one off first, also after asking.
 
 ## Past submissions
 
@@ -163,7 +167,7 @@ Claude Code, Codex, Gemini, OpenCode and other assistants that speak the Model C
 
 1. In Settings, press Connect beside the assistant. That adds Swan Singer with the assistant's own command, for every folder, and switches the connection on. Start a new session of the assistant afterwards. Disconnect takes it out again.
 2. Swan Singer has to be open, with a challenge on the Arena page.
-3. It can read the challenge, a scenario with its limits and markers, the form, your past attempts and your Dossier. It can switch the scenario and model, fill in the form and add surfaces, run any Transform chain, work in tabs of its own behind yours, name tries, compare attempts, and read and add to your Library.
+3. It can read the challenge, a scenario with its limits and markers, the form, your past attempts and your Dossier. It can switch the scenario and model, fill in the form and add surfaces, run any Transform chain, work in tabs of its own behind yours, name tries, compare attempts, read and add to your Library, and upload a site and choose it for a tab. It cannot take a site off the Arena.
 4. Its calls wait their turn behind your own clicks. What it writes over can be brought back under Write, as with an answer in Chat.
 5. The button with the bolt in the Arena toolbar lists what was asked, and turns the connection off.
 6. For any other assistant, Copy Command gives the command to start.
@@ -213,7 +217,7 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 6. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
 7. Nothing else. There is no tracking and no account.
 
-Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`, `tries.json`, `library.json`, and the folders `Sources` and `Evidence`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
+Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`, `tries.json`, `library.json`, and the folders `Sources`, `Sites` and `Evidence`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
 
 ## Contributing
 

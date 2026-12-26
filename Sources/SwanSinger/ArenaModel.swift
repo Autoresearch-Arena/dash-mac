@@ -90,6 +90,8 @@ final class ArenaModel {
     /// The model and the scenario's code from last time, until the page is open.
     @ObservationIgnored let lastModel: String
     @ObservationIgnored let lastCode: String
+    /// The site the form had when there last was one, for copies and for the next launch.
+    @ObservationIgnored private(set) var lastSite: String
     /// The page was opened before you signed in, so it does not know that you have since.
     @ObservationIgnored private(set) var isSignedOut = false
     private(set) var isClosed = false
@@ -112,7 +114,7 @@ final class ArenaModel {
     init(shared: ArenaShared = ArenaShared(), kept: KeptTab = KeptTab(isFirst: true)) {
         self.shared = shared
         (tab, tabName, tryID, isFirst) = (kept.id, kept.name ?? "", kept.tryID, kept.isFirst == true)
-        (lastModel, lastCode) = (kept.model ?? "", kept.code ?? "")
+        (lastModel, lastCode, lastSite) = (kept.model ?? "", kept.code ?? "", kept.site ?? "")
         drawer = ArenaDrawer(memory: shared.drawer)
         let last = kept.isFirst == true ? "" : ".\(kept.id)"
         drafts = shared.settings.dictionary(forKey: "arenaDrafts" + last) as? [String: String] ?? [:]
@@ -120,13 +122,13 @@ final class ArenaModel {
         scenarioID = kept.scenario ?? ""
         guard let slug = kept.slug else { return }
         known = shared.challenge(slug)
-        arrival = Arrival(model: lastModel)
+        arrival = Arrival(model: lastModel, site: lastSite)
     }
 
     /// What is kept of this tab between launches. The unsent text has places of its own.
     var kept: KeptTab {
         KeptTab(id: tab, name: tabName.isEmpty ? nil : tabName, tryID: tryID, slug: known?.slug, scenario: scenarioID.isEmpty ? nil : scenarioID,
-                code: code, model: modelName, isFirst: isFirst ? true : nil)
+                code: code, model: modelName, site: lastSite.isEmpty ? nil : lastSite, isFirst: isFirst ? true : nil)
     }
     private func keep(_ texts: [String: String], at name: String) {
         guard !isClosed else { return }
@@ -160,6 +162,8 @@ final class ArenaModel {
         let isNew = now.running && glance?.running != true
         if isNew { judged = Set(attempts.filter { $0.summary.outcome != .pending }.map(\.id)) }
         else if !now.running, now.boxes > 0 || now.folded || now.scenario != glance?.scenario { judged = nil }
+        // Not before the page was brought to what was kept, or a page that begins without a site would wipe it.
+        if let site = now.site, arrival == nil { lastSite = site }
         if now != glance {
             glance = now
             shared.tabs?.keep()

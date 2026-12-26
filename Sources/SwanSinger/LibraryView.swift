@@ -1,9 +1,9 @@
 // Author: Claude Opus 5.6 Low
 // Date: 26-December-2026
-// PURPOSE: The Library screen: prompts, techniques, sources and notes on models, a list of one of them on the left, or
-//          whatever a search finds in all four, and the editor of the picked one on the right. Files and links can be
+// PURPOSE: The Library screen: prompts, techniques, sources, notes on models and web pages for the agent, a list of one of them on the left, or
+//          whatever a search finds in all of them, and the editor of the picked one on the right. Files and links can be
 //          dropped anywhere on it.
-// SRP/DRY check: Pass - layout only; state is LibraryModel, the four editors are LibraryEditors.
+// SRP/DRY check: Pass - layout only; state is LibraryModel, the editors are LibraryEditors and SiteView.
 import SwanCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -16,6 +16,7 @@ extension Library.Kind {
         case .technique: "Techniques"
         case .source: "Sources"
         case .model: "Models"
+        case .site: "Sites"
         }
     }
     var emptyText: String {
@@ -24,6 +25,7 @@ extension Library.Kind {
         case .technique: "Everything is hidden. Show Hidden, below, brings the techniques back."
         case .source: "Drop a PDF, a text file or a link here. The text of a PDF can be searched and read by an assistant."
         case .model: "What one model does in one scenario: what it filters, which tools it has, what it called, and how it went."
+        case .site: "A web page the agent under test can open at a made-up address. Press + for a new one, or drop an HTML file, a folder or a zip here."
         }
     }
 }
@@ -36,7 +38,7 @@ struct LibraryView: View {
     var body: some View {
         HSplitView {
             LibraryShelf(model: model)
-                .frame(minWidth: 230, idealWidth: 270, maxWidth: 310, maxHeight: .infinity)
+                .frame(minWidth: 290, idealWidth: 300, maxWidth: 340, maxHeight: .infinity)
             VStack(spacing: 0) {
                 LibraryBars(model: model)
                 if let id = model.selection, let item = model.library.item(id) {
@@ -45,7 +47,7 @@ struct LibraryView: View {
                 } else if model.isSearching, model.isLooking {
                     ProgressView("Searching").controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if model.isSearching {
-                    EmptyPane(emoji: Section.library.emoji, title: "Nothing matches", text: "A search looks for every word in all four lists, whatever the order, capitals and accents.")
+                    EmptyPane(emoji: Section.library.emoji, title: "Nothing matches", text: "A search looks for every word in all the lists, whatever the order, capitals and accents.")
                 } else {
                     EmptyPane(emoji: Emoji.shelf(model.part), title: "No \(model.part.plural.lowercased()) yet", text: model.part.emptyText)
                 }
@@ -99,20 +101,21 @@ private struct LibraryShelf: View {
     @Bindable var model: LibraryModel
     @Environment(Desk.self) private var desk
     @State private var isChoosing = false
+    @State private var choosesSites = false
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 6) {
                 HStack(spacing: 4) {
                     ForEach(Library.Kind.allCases) { kind in
-                        Button { model.part = kind } label: { Text(kind.plural).font(.system(size: 11)).lineLimit(1).frame(maxWidth: .infinity) }
+                        Button { model.part = kind } label: { Text(kind.plural).font(.system(size: 11)).lineLimit(1).fixedSize().padding(.horizontal, 3).frame(maxWidth: .infinity) }
                             .buttonStyle(KeyStyle(height: 24, isLit: model.part == kind && !model.isSearching))
                             .accessibilityAddTraits(model.part == kind ? .isSelected : [])
                     }
                 }
                 HStack(spacing: 6) {
                     TextField("Search all of it", text: $model.query).textFieldStyle(.roundedBorder).onExitCommand { model.query = "" }
-                    AddMenu(model: model, isChoosing: $isChoosing)
+                    AddMenu(model: model, isChoosing: $isChoosing, choosesSites: $choosesSites)
                 }
                 .controlSize(.small)
             }
@@ -133,9 +136,13 @@ private struct LibraryShelf: View {
                 Palette.line.frame(height: 1)
                 Toggle("Show Hidden", isOn: $model.showsHidden).controlSize(.small).frame(maxWidth: .infinity, alignment: .leading).padding(8)
             }
+            if model.part == .site, !model.isSearching {
+                Palette.line.frame(height: 1)
+                ArenaSitesBar(sites: desk.sites)
+            }
         }
-        .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.pdf, .text], allowsMultipleSelection: true) { result in
-            if case .success(let files) = result { model.add(files) }
+        .fileImporter(isPresented: $isChoosing, allowedContentTypes: choosesSites ? [.html, .zip, .folder] : [.pdf, .text], allowsMultipleSelection: true) { result in
+            if case .success(let files) = result { if choosesSites { model.addSites(files) } else { model.addSources(files) } }
         }
     }
 
@@ -148,7 +155,7 @@ private struct LibraryShelf: View {
             let name = switch item {
             case .prompt(let one): Library.folder(one.folder).isEmpty ? "" : "\(Emoji.folder) \(Library.folder(one.folder))"
             case .model(let one): one.challenge.isEmpty ? "Any challenge" : one.challenge
-            case .technique, .source: ""
+            case .technique, .source, .site: ""
             }
             if groups.last?.name == name { groups[groups.count - 1].items.append(item) } else { groups.append((name, [item])) }
         }
@@ -175,7 +182,7 @@ private struct LibraryRow: View {
         switch item {
         case .technique(let one): one.isHidden ? Emoji.hidden : one.isBuiltIn ? Emoji.technique(one.name) : Emoji.shelf(.technique)
         case .model(let one): Emoji.family(one.model) == Emoji.unknown ? Emoji.shelf(.model) : Emoji.family(one.model)
-        case .prompt, .source: Emoji.shelf(item.kind)
+        case .prompt, .source, .site: Emoji.shelf(item.kind)
         }
     }
     private var place: String {
@@ -184,6 +191,7 @@ private struct LibraryRow: View {
         case .technique: "Technique"
         case .source(let one): one.pages.map { "\($0) \($0 == 1 ? "page" : "pages")" } ?? one.link
         case .model(let one): one.challenge
+        case .site(let one): one.domain
         }
     }
 }
@@ -191,6 +199,7 @@ private struct LibraryRow: View {
 private struct AddMenu: View {
     let model: LibraryModel
     @Binding var isChoosing: Bool
+    @Binding var choosesSites: Bool
     @Environment(Desk.self) private var desk
 
     var body: some View {
@@ -199,7 +208,7 @@ private struct AddMenu: View {
             Button("\(Emoji.shelf(.prompt)) Prompt from the Arena’s Form") { desk.keepForm() }.disabled(desk.arena.form?.fields.contains { !desk.arena.text($0).isEmpty } != true)
             Button("\(Emoji.shelf(.technique)) Technique") { model.add(.technique(Library.Technique())) }
             Divider()
-            Button("\(Emoji.shelf(.source)) PDF or Text File…") { isChoosing = true }
+            Button("\(Emoji.shelf(.source)) PDF or Text File…") { (choosesSites, isChoosing) = (false, true) }
             Button("\(Emoji.shelf(.source)) Link") { model.add(.source(Library.Source())) }
             Divider()
             Button("\(Emoji.shelf(.model)) Note on a Model") {
@@ -208,6 +217,9 @@ private struct AddMenu: View {
                 (note.challenge, note.scenario, note.model) = (desk.arena.challenge?.slug ?? "", desk.arena.scenario?.code ?? "", desk.arena.seen?.model ?? "")
                 model.add(.model(note))
             }
+            Divider()
+            Button("\(Emoji.shelf(.site)) Site") { model.add(.site(Library.Site())) }
+            Button("\(Emoji.shelf(.site)) Site from a File, Folder or Zip…") { (choosesSites, isChoosing) = (true, true) }
         }
         .labelStyle(.iconOnly).fixedSize().help("Add something to the library")
     }

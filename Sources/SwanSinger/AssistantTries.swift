@@ -74,6 +74,7 @@ extension AssistantDesk {
         }
         return ["\(one.code) | \(one.scenario) | \(one.title) | \(one.versions.count == 1 ? "1 version" : "\(one.versions.count) versions"), newest \(one.newest.date.formatted(.iso8601))",
                 one.tags.isEmpty ? nil : "Tags: \(one.tags.joined(separator: ", "))", one.idea.isEmpty ? nil : "Idea: \(one.idea)",
+                one.newest.site.flatMap { $0.isEmpty ? nil : "Custom site: \($0)" },
                 "Ended: \(ended.isEmpty ? "untested" : ended.joined(separator: "; "))"].compactMap(\.self).joined(separator: "\n")
     }
 
@@ -99,10 +100,11 @@ extension AssistantDesk {
             arena.form = try await arena.page?.form()
             guard let form = arena.form, let scenario = arena.formScenario else { throw EngineError(message: "The page shows no form. Use go_to with a scenario.") }
             guard !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form. Its New button brings an empty form.") }
-            let kept = try desk.tries.keep(form.texts(in: scenario), title: call.text("title"), technique: call.text("technique"), tags: call.list("tags"), idea: call.text("idea"),
+            let site = try? await arena.page?.glance().site   // part of the try: the same words with another site are another version
+            let kept = try desk.tries.keep(form.texts(in: scenario), title: call.text("title"), technique: call.text("technique"), tags: call.list("tags"), idea: call.text("idea"), site: site,
                                            at: scenario, of: challenge.slug, id: known?.id)
             desk.tries.hold(kept.one, in: arena)
-            let version = kept.one.version(holding: form.texts(in: scenario)) ?? kept.one.versions.count
+            let version = kept.one.version(holding: form.texts(in: scenario), site: site) ?? kept.one.versions.count
             let what = switch kept.news {
             case .made: "This is \(kept.one.code), a new try."
             case .version: "This is version \(kept.one.versions.count) of \(kept.one.code)."
@@ -149,10 +151,14 @@ extension AssistantDesk {
             _ = try await arena.putNow(form.fillings(for: one.newest.texts, in: scenario))
             guard let now = arena.form else { throw EngineError(message: "The form could not be read back.") }
             desk.tries.hold(one, in: arena)
+            var trouble = arena.problem
+            if let site = one.newest.site, let there = try? await arena.page?.glance().site, there.lowercased() != site.lowercased() {
+                do { try await arena.choose(site: site.isEmpty ? nil : site) } catch { trouble = [trouble, error.localizedDescription].compactMap(\.self).joined(separator: " ") }
+            }
             // Told from the page, so a box that did not take its text, or a surface of something else, is not passed over.
             let isWhole = one.newest.holds(now.texts(in: scenario))
             return ["\(one.code), version \(one.versions.count), is \(isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs.")",
-                    arena.problem, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
+                    trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
         }
     }
 }
