@@ -11,7 +11,9 @@ import SwanCore
 @MainActor @Observable
 final class TriesModel {
     /// In the order they were made.
-    private(set) var list: [Try] = [] {
+    var list: [Try] { shelf.tries }
+    /// All of the file, as it was last read or written.
+    private var shelf = TryList() {
         didSet {
             byAttempt = list.enumerated().reduce(into: [:]) { found, one in for match in one.element.matches { found[match.attempt] = one.offset } }
             searchTexts = list.map { PastModel.plain(([$0.code, $0.title, $0.idea] + $0.tags).joined(separator: "\n")) }
@@ -30,7 +32,7 @@ final class TriesModel {
     @ObservationIgnored private var searchTexts: [String] = []
 
     func start() {
-        do { list = try store.read().tries } catch {
+        do { shelf = try store.read() } catch {
             problem = "Your named tries could not be read. The file stays as it is, and is kept under another name when you name the next one."
         }
     }
@@ -38,7 +40,7 @@ final class TriesModel {
     /// For the tests: a folder of their own, so real tries are never touched.
     func use(folder: URL) {
         store = TriesStore(folder: folder)
-        (list, working, problem) = ([], [:], nil)
+        (shelf, working, problem) = (TryList(), [:], nil)
         start()
     }
 
@@ -48,7 +50,7 @@ final class TriesModel {
     @discardableResult private func change<Value>(_ work: (inout TryList) throws -> Value) throws -> Value {
         let done = try store.change(work)
         if let aside = done.aside { problem = "Your earlier tries could not be read. They were kept as \(aside), and a new list was started." }
-        list = done.list.tries
+        shelf = done.list
         return done.value
     }
 
@@ -97,18 +99,13 @@ final class TriesModel {
 
     /// The try and version that holds exactly these texts.
     func holding(_ texts: [NamedText], at scenario: Challenge.Scenario, of challenge: String) -> (one: Try, version: Int)? {
-        shelf { $0.holding(texts, scenario: scenario.code, challenge: challenge) } ?? nil
+        shelf.holding(texts, scenario: scenario.code, challenge: challenge)
     }
     func titled(_ title: String, at scenario: Challenge.Scenario, of challenge: String) -> Try? {
-        shelf { $0.titled(title, scenario: scenario.code, challenge: challenge) } ?? nil
+        shelf.titled(title, scenario: scenario.code, challenge: challenge)
     }
     func nextCode(technique: String, title: String, of challenge: String) -> String {
-        shelf { $0.nextCode(technique: technique.isEmpty ? nil : technique, title: title, challenge: challenge) } ?? ""
-    }
-    /// Reads `list` first, so that a view asking this is drawn again when the list changes.
-    private func shelf<Value>(_ ask: (TryList) -> Value) -> Value? {
-        _ = list.count
-        return (try? store.read()).map(ask)
+        shelf.nextCode(technique: technique.isEmpty ? nil : technique, title: title, challenge: challenge)
     }
 
     /// Those at one scenario, or at the whole challenge, the newest first.

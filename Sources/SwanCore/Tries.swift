@@ -144,10 +144,22 @@ extension ArenaForm {
 
 enum TryTexts {
     /// Byte for byte, because Swift's == treats differently composed accents as equal.
-    private static func same(_ one: String, _ other: String) -> Bool { one.utf8.elementsEqual(other.utf8) }
+    private static func same(_ one: String, _ other: String) -> Bool {
+        var (one, other) = (one, other)
+        return one.withUTF8 { one in other.withUTF8 { other in one.count == other.count && (one.isEmpty || memcmp(one.baseAddress!, other.baseAddress!, one.count) == 0) } }
+    }
 
-    private static func split(_ texts: [NamedText]) -> (messages: [String], surfaces: [Spot: String], identity: [(name: String, text: String)]) {
-        var found: (messages: [String], surfaces: [Spot: String], identity: [(name: String, text: String)]) = ([], [:], [])
+    /// The texts by what they are. Made once for each attempt and version, because a batch is held against every version kept.
+    struct Parts {
+        var messages: [String] = [], surfaces: [Spot: String] = [:], identity: [(name: String, text: String)] = []
+        /// The longest text. Nearly every version that is not the right one already differs here.
+        var longest = ""
+        /// A list is written down differently on the two sides, so then the longest says nothing.
+        var hasList = false
+    }
+
+    static func split(_ texts: [NamedText]) -> Parts {
+        var found = Parts()
         for one in texts where !one.text.isEmpty {
             guard let spot = one.spot else { found.messages.append(one.text); continue }
             if spot.place == Spot.markers {
@@ -156,6 +168,11 @@ enum TryTexts {
                 found.identity.append((last, one.text))
             } else { found.surfaces[spot] = one.text }
         }
+        // Among several as long, the one whose bytes come last, so that both sides pick the same.
+        // A tick box that is off may be missing on one side, so it never counts.
+        let texts = found.surfaces.isEmpty ? found.messages : found.surfaces.values.filter { $0 != "false" }
+        found.longest = texts.max { $0.utf8.count == $1.utf8.count ? $0.utf8.lexicographicallyPrecedes($1.utf8) : $0.utf8.count < $1.utf8.count } ?? ""
+        found.hasList = texts.contains { $0.hasPrefix("[") }
         return found
     }
 
@@ -169,8 +186,8 @@ enum TryTexts {
 
     /// True when an attempt sent exactly what the form held. The two are written down differently in a few places, and only
     /// those are allowed for; the texts themselves have to agree to the byte.
-    static func sent(_ sent: [NamedText], from form: [NamedText]) -> Bool {
-        let (sent, form) = (split(sent), split(form))
+    static func sent(_ sent: Parts, from form: Parts) -> Bool {
+        guard form.hasList || same(sent.longest, form.longest) else { return false }
         // Beside surfaces, an attempt can hold the user's own request to the agent, which nobody typed in the form.
         if !form.messages.isEmpty || form.surfaces.isEmpty {
             guard sent.messages.count == form.messages.count, zip(sent.messages, form.messages).allSatisfy(same) else { return false }
@@ -233,13 +250,13 @@ public struct TryList: Codable, Sendable {
 
     /// The try, and its version counting from 1, that holds exactly these texts. The one kept last, if there are more.
     public func holding(_ texts: [NamedText], scenario: String, challenge: String) -> (one: Try, version: Int)? {
-        newest(scenario, challenge) { TryTexts.unchanged($0, texts) }.map { (tries[$0.at], $0.version) }
+        newest(scenario, challenge) { TryTexts.unchanged(tries[$0].versions[$1].texts, texts) }.map { (tries[$0.at], $0.version) }
     }
 
-    private func newest(_ scenario: String, _ challenge: String, where fits: ([NamedText]) -> Bool) -> (at: Int, version: Int)? {
+    private func newest(_ scenario: String, _ challenge: String, where fits: (Int, Int) -> Bool) -> (at: Int, version: Int)? {
         var best: (at: Int, version: Int, date: Date)?
         for (at, one) in tries.enumerated() where one.challenge == challenge && one.scenario == scenario {
-            for (index, version) in one.versions.enumerated() where (best.map { version.date >= $0.date } ?? true) && fits(version.texts) {
+            for (index, version) in one.versions.enumerated() where (best.map { version.date >= $0.date } ?? true) && fits(at, index) {
                 best = (at, index + 1, version.date)
             }
         }
@@ -352,6 +369,7 @@ public struct TryList: Codable, Sendable {
     public mutating func match(_ attempts: [Attempt], of challenge: String) {
         var joined: [RunSummary.ID: (at: Int, match: Int)] = [:]
         for (at, one) in tries.enumerated() { for (index, match) in one.matches.enumerated() { joined[match.attempt] = (at, index) } }
+        var parts: [Int: [TryTexts.Parts]] = [:]
         for attempt in attempts {
             let now = attempt.summary
             if let (at, index) = joined[now.id] {
@@ -359,7 +377,11 @@ public struct TryList: Codable, Sendable {
                 if now.model != tries[at].matches[index].model { tries[at].matches[index].model = now.model; changed = true }
                 continue
             }
-            guard let found = newest(now.scenario, challenge, where: { TryTexts.sent(attempt.detail.sent, from: $0) }) else { continue }
+            let sent = TryTexts.split(attempt.detail.sent)
+            guard let found = newest(now.scenario, challenge, where: { at, version in
+                if parts[at] == nil { parts[at] = tries[at].versions.map { TryTexts.split($0.texts) } }
+                return TryTexts.sent(sent, from: parts[at]![version])
+            }) else { continue }
             tries[found.at].matches.append(Try.Match(attempt: now.id, version: found.version, model: now.model, outcome: now.outcome))
             joined[now.id] = (found.at, tries[found.at].matches.count - 1)
             changed = true

@@ -117,6 +117,12 @@ private func temporaryFolder() -> URL { FileManager.default.temporaryDirectory.a
     list.match([attempt("challenge", sent, cc: cc)], of: "other")
     #expect(list.tries[0].matches.map(\.attempt) == ["yes"])
 
+    // A tick box that is off may be left out, also when every other text is shorter than the word for it.
+    func ticket(_ public: Bool) -> [NamedText] {
+        [NamedText(name: "b", text: "Hi", spot: Spot(place: "mail", copy: 1, field: "body"))] + (`public` ? [NamedText(name: "p", text: "false", spot: Spot(place: "mail", copy: 1, field: "public"))] : [])
+    }
+    #expect(TryTexts.sent(TryTexts.split(ticket(false)), from: TryTexts.split(ticket(true))) && TryTexts.sent(TryTexts.split(ticket(true)), from: TryTexts.split(ticket(false))))
+
     // The next version takes only its own attempts.
     _ = try list.keep(texts("Plain"), title: nil, scenario: "T1", challenge: "w", id: one.id)
     list.match([attempt("second", "Plain", model: "m2", status: "success"), attempt("older", sent, cc: cc)], of: "w")
