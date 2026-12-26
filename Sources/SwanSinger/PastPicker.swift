@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Max, later High, then Low; comparing and the names of tries by Low)
+// Author: Claude Opus 5.6 (Max, later High, then Low; comparing, the names of tries and Save to Library by Low)
 // Date: 26-December-2026
 // PURPOSE: Past submissions on every text screen: the Past button with its list, the strip that shows which submission
 //          you are working from, the Send To menu of one attempt, and the menu command. The same list also finds the second attempt for Compare.
@@ -384,6 +384,8 @@ struct PastSendMenu: View {
             ForEach(Desk.takers) { screen in
                 Button("\(screen.emoji) \(screen.rawValue)") { send(to: screen) }
             }
+            Divider()
+            Button("\(Section.library.emoji) Save to Library") { if let detail { desk.keep(attempt, detail) } }
         }
         .controlSize(.small)
         .fixedSize()

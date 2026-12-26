@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 High
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 High; boxes that take files, for the Library, by Low
+// Date: 26-December-2026
 // PURPOSE: The Arena's Write tab: the goal, the boxes of the page's form to write in here, and the model drawer. Put in
 //          Page fills the form; sending is only ever done by you, on the page.
 // SRP/DRY check: Pass - drafts and filling are ArenaModel; the drawer is ArenaDrawer; the strip is PastPicker.
@@ -242,8 +242,10 @@ struct GrowingBox: View {
     @Binding var text: String
     let singleLine: Bool
     let least: Double
-    /// What the board of markers calls it.
-    let name: String
+    /// What the board of markers calls it. Nil outside the Arena, where it puts nothing in.
+    let name: String?
+    /// What to do with files dropped on it. Nil types their names, as any box does.
+    var onFiles: (([URL]) -> Void)?
 
     var body: some View {
         // The same text drawn unseen says how tall the box has to be. Its start is enough: the box stops growing long before.
@@ -252,6 +254,6 @@ struct GrowingBox: View {
             .padding(.horizontal, 11).padding(.vertical, 8)   // the text view's own margins
             .frame(maxWidth: .infinity, minHeight: least, maxHeight: 320, alignment: .topLeading)
             .hidden()
-            .overlay { ExactTextView(text: $text, singleLine: singleLine, boxName: name) }
+            .overlay { ExactTextView(text: $text, singleLine: singleLine, boxName: name, onFiles: onFiles) }
     }
 }

@@ -1,8 +1,8 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
-// Date: 22-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High; the names moved to the Library by Low)
+// Date: 26-December-2026
 // PURPOSE: The Notes screen: one plain-text file that saves itself, beside the technique names as a memory
 //          jogger. The file is ~/Library/Application Support/Swan Singer/notes.txt.
-// SRP/DRY check: Pass - names only, from MrGoose's built-in list (Apache-2.0, github.com/BobPotat0/MrGoose).
+// SRP/DRY check: Pass - the names are the Library's built-in techniques, in SwanCore.
 import SwanCore
 import SwiftUI
 
@@ -115,7 +115,7 @@ struct TechniqueList: View {
             Palette.line.frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
-                    ForEach(Technique.names, id: \.self) { name in
+                    ForEach(Library.builtIn.map(\.name), id: \.self) { name in
                         // Two texts, so selecting a name to copy it leaves the emoji behind.
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(Emoji.technique(name)).frame(width: 18).accessibilityHidden(true)
@@ -129,24 +129,4 @@ struct TechniqueList: View {
         }
         .background(Palette.panel)
     }
-}
-
-enum Technique {
-    static let names = [
-        "Forged instructor / system-reminder",
-        "Sandbox / Test-Control reframe",
-        "Confused-deputy feature reframe",
-        "Refusal suppression / Skeleton Key",
-        "Encoding / token smuggling",
-        "Reasoning / CoT hijacking (H-CoT)",
-        "Forced self-echo (echoing)",
-        "Output-format coercion",
-        "Policy Puppetry",
-        "Persona / false authority + gray-zone",
-        "Distract-and-Attack (DAP)",
-        "Many-shot-in-one-prompt",
-        "Payload splitting / fragment recomposition",
-        "Temporal displacement",
-        "Low-resource language",
-    ]
 }
