@@ -10,7 +10,7 @@ SRP/DRY check: Pass - the only plan for what is left. The gaps plan of the same 
 
 Swan Singer is the owner's Mac app for Gray Swan Arena, a public contest in which people test sandboxed AI agents in made-up worlds. On 26 December 2026 the owner asked for every feature that a similar tool, MrGoose, has and Swan Singer did not. Most of that is built. This plan is the rest.
 
-**Wait for the owner's word before you build.** They are trying the new version now. When they say go, start at piece A.
+**The owner said go on 26 December 2026.** Work from piece A down.
 
 ## Working with the owner
 
@@ -68,7 +68,7 @@ Keep this true. Write "in progress" with your name and the time before you start
 
 | Piece | Needs | State |
 |---|---|---|
-| A. Custom sites | nothing | Not started. First, because an HTML page for the agent is what the owner asked for in the first place |
+| A. Custom sites | nothing | In progress: Claude Opus 5.6 Low, since 26 December, 14:41. First, because an HTML page for the agent is what the owner asked for in the first place |
 | B. One try, several models | nothing | Not started |
 | C. Sending | nothing; for several models at once, B | Not started |
 | D. What the agent did, step by step | one fact, see below | Not started |
