@@ -22,6 +22,7 @@ struct SetupView: View {
                 ModelsStep(desk: desk)
                 RolesStep(roles: desk.roles, models: desk.models)
                 ResultsStep(results: desk.results)
+                AssistantStep(assistants: desk.assistants)
                 SetupFoot()
             }
             .font(.system(size: 12))
@@ -44,7 +45,7 @@ private struct SetupTop: View {
             Text(Section.arena.emoji).font(.system(size: 40)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Set up Swan Singer").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Words("Four short steps, all optional. What you choose is kept in your own settings on this Mac, never in the app itself.")
+                Words("Five short steps, all optional. What you choose is kept in your own settings on this Mac, never in the app itself.")
             }
         }
         .padding(.horizontal, 4)
@@ -52,7 +53,7 @@ private struct SetupTop: View {
 }
 
 /// A quiet sentence that takes as many lines as it needs.
-private struct Words: View {
+struct Words: View {
     let text: String
     init(_ text: String) { self.text = text }
 
@@ -61,7 +62,7 @@ private struct Words: View {
     }
 }
 
-private struct Step<Content: View>: View {
+struct Step<Content: View>: View {
     let number: Int
     let emoji, title: String
     var done = false
@@ -100,7 +101,7 @@ private struct ShowButton: View {
     }
 }
 
-// MARK: The four steps
+// MARK: The steps
 
 private struct ArenaStep: View {
     let desk: Desk

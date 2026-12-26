@@ -45,12 +45,14 @@ scripts/build-app.sh --install
 
 ## Set it up
 
-The app comes with nobody's settings in it. The first time you open it, a small Settings window goes through four short steps. All of them are optional, and Transform, Mix, Tape, Tags, Notes and most of Scripts work without any. Open it again with Command-comma, or with Set Up Swan Singer in the Help menu.
+The app comes with nobody's settings in it. The first time you open it, a small Settings window goes through five short steps. All of them are optional, and Transform, Mix, Tape, Tags, Notes and most of Scripts work without any. Open it again with Command-comma, or with Set Up Swan Singer in the Help menu.
 
 1. 🦢 **Sign in to the Arena.** Press Show the Arena and sign in on the page, as you would in a browser. You stay signed in on this Mac. The step gets its check mark once you open a challenge.
 2. 🧠 **Connect your models.** The easiest start is LM Studio on this Mac: Get LM Studio takes you to its site, and Start Server switches it on. If you have Tailscale, your own machines on it are looked at by themselves. Add Another Machine takes you to the Models screen, where you can type an address.
 3. ⭐ **Pick who answers.** Choose a main model. If you like, add a 🛟 fallback that steps in when the main one does not answer, and a 🐇 small fast translator.
 4. 🏆 **Your saved results.** Skip this unless you save your Arena results to a folder yourself. The app keeps the attempts it reads from the Arena on its own.
+
+5. 🔧 **Let an assistant work here.** Switch it on and press Connect beside Claude Code, Codex or Gemini. See Connect an assistant. Not in the 0.4.0 download yet.
 
 One more, on the 📼 Tape screen: its OpenClaw examples use a made-up bot, server and sender, and come a second time set in the white box worlds of your Dossier once you have opened a challenge. Type your own under Channel and people and press Keep as Mine, and every OpenClaw example starts with them. Forget Mine goes back.
 
@@ -118,7 +120,7 @@ Everything you choose is kept in a settings file in your own user folder, never 
 
 ## Connect your models
 
-The four steps above are enough to start. This is the detail.
+The steps above are enough to start. This is the detail.
 
 1. LM Studio on this Mac: open Models and press Start Server if it is off. Load and Unload work there too.
 2. LM Studio on another machine: turn on Serve on Local Network in LM Studio there. Then add its address, or find it through Tailscale.
@@ -132,6 +134,18 @@ The four steps above are enough to start. This is the detail.
 10. OpenCode's own models appear when its background service is running. The agent starts on Plan, which is meant to look without changing files. Every permission it asks for is shown to you to allow once or refuse. It works in the folder you chose under Results, or in an empty folder of Swan Singer's own, and carries on if you quit in the middle of an answer.
 11. Your Subscriptions lists the Codex, Claude Code and Gemini command-line tools found on this Mac. Sign in to each one in Terminal first; the app never sees the sign-in. What you type goes to that company, as it would from the tool itself. Each question is one run in an empty folder with the tool told to look only (Claude has no tools, Codex is read-only and can still read files, Gemini is in plan mode), and the answer arrives all at once.
 12. Pictures: press the paperclip in Chat, paste, or drop them on the chat, up to eight with a message. The model has to be one that can see; most servers say so if it cannot. PNG and JPEG go as they are, hidden details such as a photo's location included, unless they are over 5 MB. Your Subscriptions gets text only. Sent pictures are kept in the app's own folder and go away when you delete the chat.
+
+## Connect an assistant
+
+Claude Code, Codex, Gemini and other assistants that speak the Model Context Protocol can work in Swan Singer. Not in the 0.4.0 download yet.
+
+1. In Settings, press Connect beside the assistant. That adds Swan Singer with the assistant's own command, for every folder, and switches the connection on. Start a new session of the assistant afterwards. Disconnect takes it out again.
+2. Swan Singer has to be open, with a challenge on the Arena page.
+3. It can read the challenge, a scenario with its limits and markers, the form, your past attempts and your Dossier. It can switch the scenario and model, fill in the form and add surfaces, and run any Transform chain.
+4. Its calls wait their turn behind your own clicks. What it writes over can be brought back under Write, as with an answer in Chat.
+5. The button with the bolt in the Arena toolbar lists what was asked, and turns the connection off.
+6. For any other assistant, Copy Command gives the command to start.
+7. It runs on this Mac only, through a private file in the app's own folder. Nothing listens on the network.
 
 ## Scripts
 
@@ -173,8 +187,9 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 2. Chat, and the model under the Arena's boxes: your text goes to the model you picked, when you press Send or Ask. In a chat about a scenario, the brief with its markers, the texts in the page's boxes, what the page shows of an attempt and your last result go along. When an answer has filled in something the Arena would refuse, the list of mistakes is sent back to the same assistant by itself, twice at most and never to a paid model; the menu named Sees turns each of them off. If the main model fails, the same text goes to the fallback you picked.
 3. Scripts: Translate sends your text to your own model. With no model picked there is a Google button instead, which sends it to Google. Respell sends nothing.
 4. Dossier: Ask My Model sends what the briefs say about that world, and its markers, to your main model, or the fallback, when you press it. Your notes are not sent.
-5. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
-6. Nothing else. There is no tracking and no account.
+5. An assistant you connected: whatever it reads through Swan Singer goes to the company behind it. That can be briefs, attempts, the form, and your Dossier with its notes.
+6. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
+7. Nothing else. There is no tracking and no account.
 
 Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
 

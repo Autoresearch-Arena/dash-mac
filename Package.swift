@@ -14,5 +14,6 @@ let package = Package(
                                                 .copy("Resources/token-families.json")]),
         .executableTarget(name: "SwanSinger", dependencies: ["SwanCore"]),
         .testTarget(name: "SwanCoreTests", dependencies: ["SwanCore"], resources: [.copy("Resources/golden.json")]),
+        .testTarget(name: "SwanSingerTests", dependencies: ["SwanSinger", "SwanCore"]),
     ]
 )

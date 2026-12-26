@@ -6,6 +6,14 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
+
+- What: Claude Code, Codex and Gemini can now work in Swan Singer. A fifth step in Settings has a switch and a Connect button for each one found on your Mac.
+- Why: only MrGoose could be driven by an assistant. This is the first part of closing that gap; the plan is `plans/26-Dec-2026-close-the-gaps-plan.md`.
+- How it helps: an assistant can read the challenge, a scenario with its markers, the form, your attempts and your Dossier, switch the scenario and model, fill in the form, and run any Transform chain. It is told at once what the Arena would refuse.
+- Its calls wait behind your clicks and none is lost. A button in the Arena toolbar lists what was asked.
+- Settings says "five short steps" now.
+
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
 
 - What: 🧷 the Markerboard. Every marker of the scenario you are on, as small buttons in one column between your writing and the Arena page, on both 🦢 Arena and 💬 Chat. One click puts the marker at your cursor.

@@ -1,8 +1,9 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone wired in by Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone and the assistants' connection wired in by Claude Opus 5.6 Low
 // Date: 25-December-2026
 // PURPOSE: App entry: one window with every screen in the sidebar, the Settings window, and the menu commands.
 // SRP/DRY check: Pass - wiring only; each screen lives in its own file, and what they share is Desk.
 import AppKit
+import SwanCore
 import SwiftUI
 
 enum Section: String, CaseIterable, Identifiable {
@@ -38,6 +39,11 @@ enum Section: String, CaseIterable, Identifiable {
 @main
 enum Start {
     @MainActor static func main() {
+        // An assistant such as Claude Code starts the program this way: no window, only its questions to the open app.
+        if CommandLine.arguments.contains("--assistant") {
+            AssistantHelper.run(version: AssistantDesk.version)
+            return
+        }
         // scripts/picture.sh asks for a picture of one screen instead of the app.
         if let at = CommandLine.arguments.firstIndex(of: "--picture") {
             Picture.take(Array(CommandLine.arguments.dropFirst(at + 1).prefix(5)))

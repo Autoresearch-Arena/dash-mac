@@ -56,6 +56,7 @@ struct ArenaView: View {
         .navigationTitle(model.challenge?.name ?? "Arena")
         .toolbar {
             if model.busy { ProgressView().controlSize(.small) }
+            AssistantButton()
             Button("All Challenges", systemImage: "house") { model.goHome() }
             Button("Refresh", systemImage: "arrow.clockwise") { model.refresh() }.disabled(model.busy || model.slug == nil)
                 .keyboardShortcut("r").help("Read the challenge again")

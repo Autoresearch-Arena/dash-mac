@@ -84,6 +84,7 @@ final class Desk {
     let dossier: DossierModel
     let past = PastModel()
     let markers = MarkerBoardModel()
+    let assistants = AssistantDesk()
     /// Why the last text could not go back into the Arena, and the text itself, so it can still be copied.
     private(set) var stuck: (reason: String, text: String)?
     private var origins: [Section: Origin] = [:]
@@ -103,6 +104,7 @@ final class Desk {
         tone = ToneModel(transform: transform)
         past.desk = self
         markers.desk = self
+        assistants.desk = self
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         dossier.changed = { [weak tape] in tape?.know($0) }
         tape.know(dossier.worlds)
@@ -116,6 +118,7 @@ final class Desk {
         started = true
         arena.start()
         past.start()
+        assistants.start()
         Task {
             await models.start()
             // Chat and Scripts share a list of their own, which may have been read before the last machine was found.

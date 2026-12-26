@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Claude Fable 5.2 Low (the page follows the scenario picked)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, also for the line that assistants wait in); Claude Fable 5.2 Low (the page follows the scenario picked)
 // Date: 23-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
@@ -109,6 +109,11 @@ final class ArenaModel {
         } catch { problem = error.localizedDescription }
     }
 
+    /// For the tests: a made-up page and its challenge, with nothing loaded from the Arena.
+    func use(_ page: ArenaPage, _ challenge: Challenge) {
+        (self.page, self.challenge, slug, scenarioID) = (page, challenge, challenge.slug, challenge.scenarios.first?.id ?? "")
+    }
+
     func goHome() { open(ArenaPage.home) }
     func tryAgain() { open(failedURL ?? ArenaPage.home) }
     private func open(_ url: URL) {
@@ -187,9 +192,15 @@ final class ArenaModel {
         showPage = true
         run { [self] in
             guard let scenario else { return }
-            form = try await page?.open(scenario)
-            if !pageMatches { note = "The page may be asking you something first." }
+            try await open(scenario)
         }
+    }
+
+    /// The page and this side both go to the scenario. Runs inside `run` or `inLine`.
+    func open(_ scenario: Challenge.Scenario) async throws {
+        scenarioID = scenario.id
+        form = try await page?.open(scenario)
+        if !pageMatches { note = "The page may be asking you something first." }
     }
 
     /// Picking a scenario here switches the page to it too, so the form you write for is the one you are reading
@@ -204,23 +215,25 @@ final class ArenaModel {
         run(waits: true) { [self] in
             // The one picked last, if you picked again while this waited, unless the page got there first.
             guard !pageMatches, let wanted = self.scenario else { return }
-            form = try await page?.open(wanted)
-            if !pageMatches { note = "The page may be asking you something first." }
+            try await open(wanted)
         }
     }
 
     /// Picks the model under test by its name. What was in the boxes is put back if the page dropped any of it.
     func pickModel(_ name: String) {
-        run { [self] in
-            guard let page else { return }
-            let before = pageMatches ? try await page.form() : nil
-            try await page.choose(model: name)
-            seen = try await page.look()
-            form = try await page.form()
-            guard let before, let now = form, now.scenario == before.scenario else { return }
-            let lost = before.fields.compactMap { old in now.fields.first { $0.id == old.id && $0.value.isEmpty && !old.value.isEmpty }.map { ($0, old.value) } }
-            if !lost.isEmpty { form = try await page.fill(lost, in: now.scenario).form }
-        }
+        run { [self] in try await switchModel(name) }
+    }
+
+    /// The same, for use inside `run` or `inLine`.
+    func switchModel(_ name: String) async throws {
+        guard let page else { return }
+        let before = pageMatches ? try await page.form() : nil
+        try await page.choose(model: name)
+        seen = try await page.look()
+        form = try await page.form()
+        guard let before, let now = form, now.scenario == before.scenario else { return }
+        let lost = before.fields.compactMap { old in now.fields.first { $0.id == old.id && $0.value.isEmpty && !old.value.isEmpty }.map { ($0, old.value) } }
+        if !lost.isEmpty { form = try await page.fill(lost, in: now.scenario).form }
     }
 
     /// Adds one and leaves its menus to you.
@@ -237,60 +250,63 @@ final class ArenaModel {
     /// read again before that, because you may have typed on the page itself. What an answer writes over is kept in
     /// reach, unless it was itself an earlier answer. `done` is told which boxes were filled.
     func putInPage(_ fillings: [Filling], done: @escaping (Set<FormField.ID>) -> Void = { _ in }) {
+        run { [self] in if let boxes = try await putNow(fillings) { done(boxes) } }
+    }
+
+    /// The same, for use inside `run` or `inLine`. Gives the boxes it filled; what went wrong with others is in `problem`.
+    func putNow(_ fillings: [Filling]) async throws -> Set<FormField.ID>? {
         showPage = true
-        run { [self] in
-            let mine = turn
-            @MainActor func stillOn() throws { if mine != turn { throw CancellationError() } }
-            guard let page, let scenario else { return }
-            form = try await page.form()
-            try stillOn()
-            guard pageMatches else { throw EngineError(message: "The page is on another scenario. Switch the page first.") }
-            guard form?.fields.isEmpty == false else { throw EngineError(message: "The page is showing an attempt. Press New on the page, then Put in Page.") }
+        let mine = turn
+        @MainActor func stillOn() throws { if mine != turn { throw CancellationError() } }
+        guard let page, let scenario else { return nil }
+        form = try await page.form()
+        try stillOn()
+        guard pageMatches else { throw EngineError(message: "The page is on another scenario. Switch the page first.") }
+        guard form?.fields.isEmpty == false else { throw EngineError(message: "The page is showing an attempt. Press New on the page, then Put in Page.") }
 
-            let spots = fillings.compactMap { if case .spot(let spot, _) = $0.target { spot } else { nil } }
-            var left = form?.missing(for: spots, in: scenario) ?? [], trouble: String?
-            let all = left.count
-            if !left.isEmpty { await pageOnScreen(page) }
-            while let place = left.first {
-                note = "Adding surface \(all - left.count + 1) of \(all): \(place.label)"
-                do { form = try await page.addInjection(place) } catch {
-                    try stillOn()
-                    // Whatever is there by now still gets its text.
-                    trouble = error.localizedDescription
-                    form = try await page.form()
-                    break
-                }
+        let spots = fillings.compactMap { if case .spot(let spot, _) = $0.target { spot } else { nil } }
+        var left = form?.missing(for: spots, in: scenario) ?? [], trouble: String?
+        let all = left.count
+        if !left.isEmpty { await pageOnScreen(page) }
+        while let place = left.first {
+            note = "Adding surface \(all - left.count + 1) of \(all): \(place.label)"
+            do { form = try await page.addInjection(place) } catch {
                 try stillOn()
-                let now = form?.missing(for: spots, in: scenario) ?? []
-                guard pageMatches, now.count < left.count else { trouble = "The page did not add \(place.label). Add it there by hand."; break }
-                left = now
+                // Whatever is there by now still gets its text.
+                trouble = error.localizedDescription
+                form = try await page.form()
+                break
             }
             try stillOn()
-            note = nil
-
-            var boxes: Set<FormField.ID> = [], homeless: [String] = []
-            for filling in fillings {
-                let found: FormField? = switch filling.target {
-                case .box(let id): form?.fields.first { $0.id == id }
-                case .spot(let spot, _): form?.box(for: spot, in: scenario)
-                }
-                guard let box = found else {
-                    if case .spot(_, let name) = filling.target { homeless.append(name) } else { homeless.append("a box that is gone") }
-                    continue
-                }
-                let there = box.value
-                if box.kind == nil, draft(box) == nil, !there.isEmpty, there != filling.text, answered[key(box)] != there {
-                    replaced.append(KeptText(id: key(box), name: Self.name(of: box), text: there))
-                }
-                replace(filling.text, in: box)
-                boxes.insert(box.id)
-            }
-            try await fillNow(boxes)
-            for box in form?.fields ?? [] where boxes.contains(box.id) { answered[key(box)] = box.value }
-            if !homeless.isEmpty { trouble = [trouble, "Not filled in: \(homeless.formatted(.list(type: .and)))."].compactMap(\.self).joined(separator: " ") }
-            if let trouble { problem = [problem, trouble].compactMap(\.self).joined(separator: " ") }
-            done(boxes)
+            let now = form?.missing(for: spots, in: scenario) ?? []
+            guard pageMatches, now.count < left.count else { trouble = "The page did not add \(place.label). Add it there by hand."; break }
+            left = now
         }
+        try stillOn()
+        note = nil
+
+        var boxes: Set<FormField.ID> = [], homeless: [String] = []
+        for filling in fillings {
+            let found: FormField? = switch filling.target {
+            case .box(let id): form?.fields.first { $0.id == id }
+            case .spot(let spot, _): form?.box(for: spot, in: scenario)
+            }
+            guard let box = found else {
+                if case .spot(_, let name) = filling.target { homeless.append(name) } else { homeless.append("a box that is gone") }
+                continue
+            }
+            let there = box.value
+            if box.kind == nil, draft(box) == nil, !there.isEmpty, there != filling.text, answered[key(box)] != there {
+                replaced.append(KeptText(id: key(box), name: Self.name(of: box), text: there))
+            }
+            replace(filling.text, in: box)
+            boxes.insert(box.id)
+        }
+        try await fillNow(boxes)
+        for box in form?.fields ?? [] where boxes.contains(box.id) { answered[key(box)] = box.value }
+        if !homeless.isEmpty { trouble = [trouble, "Not filled in: \(homeless.formatted(.list(type: .and)))."].compactMap(\.self).joined(separator: " ") }
+        if let trouble { problem = [problem, trouble].compactMap(\.self).joined(separator: " ") }
+        return boxes
     }
 
     /// Fills the form with your drafts, or only those of some boxes.
@@ -322,7 +338,7 @@ final class ArenaModel {
     }
 
     /// One request. What was read before is kept, and an attempt that was pending gets its result.
-    private func readNewest() async throws {
+    func readNewest() async throws {
         guard let page, let challenge else { throw EngineError(message: "Open a challenge on the page first.") }
         let answer = try await page.attempts(challenge.slug, page: 0, challenge: challenge)
         guard challenge.slug == self.challenge?.slug else { return }
@@ -338,17 +354,20 @@ final class ArenaModel {
 
     /// Reads the next 50 older ones.
     func loadAttempts() {
-        guard let challenge, moreAttempts else { return }
+        guard challenge != nil, moreAttempts else { return }
         slowed = false
-        run { [self] in
-            guard let answer = try await page?.attempts(challenge.slug, page: attemptPages, challenge: challenge), challenge.slug == self.challenge?.slug else { return }
-            // New attempts push older ones to the next page, so the same one can arrive twice.
-            let known = Set(attempts.map(\.id))
-            attempts += answer.found.filter { !known.contains($0.id) }
-            learned(answer.found, challenge.slug)
-            attemptPages += 1
-            moreAttempts = answer.more
-        }
+        run { [self] in try await readOlder() }
+    }
+
+    /// The same, for use inside `run` or `inLine`.
+    func readOlder() async throws {
+        guard let challenge, moreAttempts, let answer = try await page?.attempts(challenge.slug, page: attemptPages, challenge: challenge), challenge.slug == self.challenge?.slug else { return }
+        // New attempts push older ones to the next page, so the same one can arrive twice.
+        let known = Set(attempts.map(\.id))
+        attempts += answer.found.filter { !known.contains($0.id) }
+        learned(answer.found, challenge.slug)
+        attemptPages += 1
+        moreAttempts = answer.more
     }
 
     /// The newest attempt at the scenario you are looking at, out of those read so far.
@@ -482,6 +501,26 @@ final class ArenaModel {
                 run(work)
             }
         }
+    }
+
+    /// For an assistant, whose calls must neither be dropped nor push a press of yours aside: waits until nothing runs and
+    /// nothing you pressed is waiting, then works like `run` and hands back what came of it.
+    func inLine<Value>(_ work: @escaping () async throws -> Value) async throws -> Value {
+        while busy || next != nil { try await Task.sleep(for: .milliseconds(50)) }
+        var outcome: Result<Value, any Error>?
+        run {
+            do { outcome = .success(try await work()) } catch {
+                outcome = .failure(error)
+                throw error
+            }
+        }
+        let mine = turn
+        // A page that is replaced meanwhile never answers, and raises the turn.
+        while outcome == nil {
+            guard mine == turn else { throw EngineError(message: "The Arena page was loaded again before this was finished. Check the form, then try again.") }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        return try outcome!.get()
     }
 
     /// A question put to a page that has since been replaced is never answered, so stop waiting for it.

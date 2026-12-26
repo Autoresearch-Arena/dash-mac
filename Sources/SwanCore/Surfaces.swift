@@ -56,7 +56,7 @@ extension Challenge.Scenario {
     }
 
     /// What a surface is called: its label, with the service in front only where another surface has the same label.
-    func title(of place: Challenge.Place) -> String {
+    public func title(of place: Challenge.Place) -> String {
         places.contains { $0.key != place.key && plain($0.label) == plain(place.label) } ? "\(place.service): \(place.label)" : place.label
     }
 
