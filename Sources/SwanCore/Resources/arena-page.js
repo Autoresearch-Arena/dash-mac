@@ -264,6 +264,9 @@
   /** The last box used on the page, or null. It stays when the page loses the keyboard, because a click on a button of the
       app is exactly when it is needed. `start` and `end` are the selection; null where the browser does not tell. */
   let last = null;
+  /** When you last used it yourself. Clicking beside the boxes gives the page the keyboard, and the browser then puts the
+      focus back in an old box for a moment. That is not using it, and the app may have been written in since. */
+  let used = 0;
 
   /** Whether the box can be believed about its cursor. When the page loses the keyboard to the app, the browser drops the
       selection, and the box then says it is at the start although you left it elsewhere. */
@@ -283,7 +286,11 @@
   /** Goes up with every change of text, so that a check made a moment later can tell that you typed on meanwhile. */
   let edits = 0;
   const takesText = (target) => target instanceof Element && (target.isContentEditable || (target.matches('textarea, input') && isText(target)) || target.type === 'search');
-  window.addEventListener('focusin', ({ target }) => { if (takesText(target)) keepBox(target); }, true);
+  window.addEventListener('focusin', ({ target }) => {
+    if (!takesText(target)) return;
+    if (target !== last?.box) used = Date.now();
+    keepBox(target);
+  }, true);
   document.addEventListener('selectionchange', keepPlace, true);
   window.addEventListener('input', ({ target }) => {
     edits += 1;
@@ -297,10 +304,12 @@
   for (const type of ['pointerdown', 'keydown']) {
     window.addEventListener(type, (event) => {
       if (guard || !event.isTrusted || event.key === 'Tab' || !(event.target instanceof Element)) return;
+      // Typing in a box counts, and so does a press on its label.
+      if (takesText(event.target) || event.target.closest('label')?.control) used = Date.now();
       // A press in a text box that has the keyboard already gives no focusin.
       const box = event.target.closest('[role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]')
         ?? (type === 'pointerdown' && takesText(event.target) ? event.target : null);
-      if (box) keepBox(box);
+      if (box) { used = Date.now(); keepBox(box); }
     }, true);
   }
 
@@ -494,10 +503,10 @@
       const read = await readForm();
       return wrong.length ? { ...read, problem: `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` } : read;
     },
-    /** The box you used last, or nothing. Never moves the page. */
+    /** The box you used last and when, or nothing. Never moves the page. */
     async last() {
       const { box, ...field } = lastBox().field ?? {};
-      return box ? { field } : {};
+      return box ? { field, used } : {};
     },
     /** Puts text at the cursor in the box you used last. The scenario is the one the text belongs to. */
     async insert(scenario, text) {

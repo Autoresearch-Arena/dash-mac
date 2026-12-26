@@ -661,3 +661,26 @@ private let marker = "{{someone.first}}"
     #expect(await problem { try await page.insert("x", in: "t2") } == "The page changed what was put in First name. Check it there.")
     #expect(try await js("box('n').value === 'a' && window.sent === undefined") as? Bool == true)
 }
+
+/// Text you wrote in the app must not lose its marker to an old box, just because you clicked somewhere on the page.
+@MainActor @Test func aClickBesideTheBoxesIsNotUsingOne() async throws {
+    let (page, window) = try await openWindow(writing)
+    defer { window.close() }
+    _ = try await page.view.evaluateJavaScript("box('n').style.cssText = 'position:fixed;top:80px;left:0;width:200px;height:30px'")
+    func click(_ y: Double) async throws {
+        window.makeFirstResponder(page.view)
+        page.send(.leftMouseDown, at: .init(x: 100, y: y))
+        page.send(.leftMouseUp, at: .init(x: 100, y: y))
+        try await Task.sleep(for: .milliseconds(300))
+    }
+    try await click(95)
+    let id = try await page.form().fields[0].id
+    #expect(try await page.lastBox()?.id == id)
+    window.makeFirstResponder(nil)   // a box of the app has the keyboard now
+    let since = Date.now
+    try await click(560)
+    #expect(try await page.lastBox(after: since) == nil)
+    #expect(try await page.lastBox()?.id == id)
+    try await click(95)
+    #expect(try await page.lastBox(after: since)?.id == id)
+}

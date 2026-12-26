@@ -3,7 +3,7 @@
 // PURPOSE: State behind the board of markers beside the writing on Arena and Chat: whether it is open, the board of the
 //          scenario you are on, the search, and where a click puts a marker. Boxes of the app and of the Arena page are
 //          told apart by which of them has the keyboard: the side that had it last gets the marker, at its cursor. If
-//          the page had it but no box there was used, the last box of the app does. With no box at all it is copied.
+//          the page had it but no box there was used since, the last box of the app does. With no box at all it is copied.
 //          Reads the open challenge, or the dossier for a chat about another one. It writes in one box and never sends.
 // SRP/DRY check: Pass - sorting is SwanCore's MarkerBoard, typing in the page is ArenaPage, looks are MarkerBoardView.
 import AppKit
@@ -34,6 +34,8 @@ final class MarkerBoardModel {
     @ObservationIgnored private var watching: (window: NSWindow, token: NSKeyValueObservation)?
     /// The box of the app that had the keyboard last. It keeps its cursor while something else has the keyboard.
     @ObservationIgnored private weak var lastView: NSTextView?
+    /// When it got the keyboard. A box of the page counts only if it was used after that.
+    @ObservationIgnored private var lastViewSince = Date.distantPast
     /// The page had the keyboard after that box.
     @ObservationIgnored private var isOnPage = false
     /// One click after the other, so that two quick ones land in order.
@@ -54,8 +56,9 @@ final class MarkerBoardModel {
     }
 
     private func find(_ tag: ScenarioTag) -> (World, World.Scene)? {
-        let open = desk?.arena.challenge.flatMap { $0.slug == tag.challenge ? Dossier.worlds(in: $0) : nil }
-        for world in open ?? desk?.dossier.worlds.filter({ $0.slug == tag.challenge }) ?? [] {
+        let open = desk?.arena.challenge.flatMap { $0.slug == tag.challenge ? Dossier.worlds(in: $0) : nil } ?? []
+        // The dossier also has scenarios that the Arena no longer lists.
+        for world in open + (desk?.dossier.worlds.filter { $0.slug == tag.challenge } ?? []) {
             if let scene = world.scenes.first(where: { $0.id == tag.id }) { return (world, scene) }
         }
         return nil
@@ -73,7 +76,7 @@ final class MarkerBoardModel {
 
     private func keyboardMoved(to responder: NSResponder?) {
         if let view = responder as? NSTextView, ExactTextView.boxName(of: view) != nil {
-            (lastView, isOnPage) = (view, false)
+            (lastView, lastViewSince, isOnPage) = (view, .now, false)
         } else if let view = responder as? NSView, let page = desk?.arena.page?.view, view.isDescendant(of: page) {
             isOnPage = true
         } else { return }   // the search, a button, another list: the place you were writing in stays
@@ -101,7 +104,7 @@ final class MarkerBoardModel {
     /// The box used last on the page, if it takes text and belongs to the scenario of the board.
     private func pageBox() async -> (ArenaPage, FormField)? {
         guard let arena = desk?.arena, let page = arena.page, page.view.window != nil, tag != nil, arena.tag == tag,
-              arena.form == nil || arena.pageMatches, let field = try? await page.lastBox(), field.kind == nil else { return nil }
+              arena.form == nil || arena.pageMatches, let field = try? await page.lastBox(after: appBox == nil ? .distantPast : lastViewSince), field.kind == nil else { return nil }
         return (page, field)
     }
 

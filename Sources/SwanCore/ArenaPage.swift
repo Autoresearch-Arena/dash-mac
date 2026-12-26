@@ -212,11 +212,15 @@ public final class ArenaPage {
         return (choices.isEmpty ? form : try await self.form(), problem)
     }
 
-    private struct Used: Decodable { let field: FormField? }
+    private struct Used: Decodable { let field: FormField?; var used: Double? }
 
     /// The form box on the page that was used last, also while the keyboard is elsewhere in the app. Nil when none was, or
     /// it is gone, folded away or of another scenario. It can be a tick box or a menu (`kind`), which takes no text.
-    public func lastBox() async throws -> FormField? { try await (ask("last") as Used).field }
+    /// Nil also when you did not use it after `date`, though the page may have had the keyboard since.
+    public func lastBox(after date: Date = .distantPast) async throws -> FormField? {
+        let last: Used = try await ask("last")
+        return (last.used ?? 0) / 1000 > date.timeIntervalSince1970 ? last.field : nil   // the page counts in milliseconds
+    }
 
     /// Puts text at the cursor in the box that was used last, or in place of what is selected there, as if it was typed.
     /// The cursor ends up after it. The scenario is the one the text belongs to; the page must be showing it.
