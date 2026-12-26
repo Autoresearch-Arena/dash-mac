@@ -8,9 +8,9 @@ SRP/DRY check: Pass - pointers only; the plan, the README and CODING_STANDARDS.m
 
 Swan Singer is a native Mac app for people competing in Gray Swan Arena, a public AI safety competition. The [README](README.md) says what it does.
 
-1. **What to work on:** [plans/23-Dec-2026-version-0.4-plan.md](plans/23-Dec-2026-version-0.4-plan.md). Its "Where this stands" table says what is done, what is taken and what is next. Claim a part there before you start it, and keep the table true.
+1. **What to work on:** [plans/26-Dec-2026-next-steps-plan.md](plans/26-Dec-2026-next-steps-plan.md). Read all of it first; it also says how the owner wants to work. Its "Where this stands" table says what is taken and what is next. Claim a piece there before you start it, and keep the table true. The older plans are the record of what is built.
 2. **How to write code here:** [CODING_STANDARDS.md](CODING_STANDARDS.md). Every code file has the short header, and every change in behaviour gets a [CHANGELOG](CHANGELOG.md) entry.
-3. **How to check it:** `swift test`, then `scripts/build-app.sh`, both without warnings. Never test against the live Arena, a real model or Google.
+3. **How to check it:** `scripts/build-app.sh`, without warnings. Write tests with the code, but run `swift test` only when the owner asks for it. Never open or test against the live Arena, and never call a real model or Google.
 4. **This repo is public.** No machine names, addresses, keys, accounts or real submissions, in code, commits or plans.
 5. **Send is the button with the energy cost.** On the Arena page, "Launch Batch" only stages an attempt; some pages label Send "Launch". The app cannot press Send yet. The owner said on 26 December 2026 that it may, so build it where a plan calls for it and do not treat it as forbidden. Text put in the form still has to be exact.
 6. **Never edit by hand:** `dash-engine.js`, `prelude.js` and `golden.json`. They are generated.

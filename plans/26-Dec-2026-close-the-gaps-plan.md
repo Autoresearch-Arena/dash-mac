@@ -8,6 +8,8 @@ SRP/DRY check: Pass - the only plan for this; the 0.4 plan covers the screens th
 -->
 # Closing the gaps with MrGoose
 
+**To build what is left, follow [26-Dec-2026-next-steps-plan.md](26-Dec-2026-next-steps-plan.md) instead.** It has what is now known about the Arena page and replaces pieces 0, 5, 6, 9, 10 and 11 below. This page stays as the record of why each piece was wanted and what is built.
+
 MrGoose is another helper for Gray Swan Arena. An assistant such as Claude Code can drive it, and it can do several things Swan Singer cannot. On 26 December 2026 the owner asked for a plan that closes all of those gaps.
 
 When this is done, Claude Code, Codex or Gemini can work in Swan Singer directly: read a scenario, look around its made-up world, write a try into its own tab, set it up for several models, and read what the agent under test did. Nobody needs MrGoose installed.
@@ -20,20 +22,20 @@ Keep this table true. Before you start a piece, write "in progress" with your na
 
 | Piece | Needs | State |
 |---|---|---|
-| 0. Look at the live page, with the owner | the owner, signed in | Not started |
+| 0. Look at the live page, with the owner | the owner, signed in | Partly done, 26 Dec 2026; the answers are in the next-steps plan |
 | 1. The connection | nothing | Built, Claude Opus 5.6 Low, 26 Dec 2026; a real Claude Code session read the live page through it; filling in the live form not tried yet |
 | 2. First tools: everything the app can do today | 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; a real Claude Code session read the live page through it; filling in the live form not tried yet |
 | 3. Connect button, light and list of calls | 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; a real Claude Code session read the live page through it; filling in the live form not tried yet |
 | 4. A tab for each try | the waiting line from 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; not yet used on the live page |
-| 5. One try, several models | 0, 4 | Not started |
-| 6. What the agent did, step by step | 0 | Not started |
+| 5. One try, several models | 0, 4 | Now piece B of the next-steps plan |
+| 6. What the agent did, step by step | 0 | Now piece D of the next-steps plan |
 | 7. Names and outcomes for tries | 4 | Built, Claude Opus 5.6 Low, 26 Dec 2026; whether live attempts come back with exactly the text of the form is not known yet |
 | 8. Two results side by side | 6, 7 | Built, Claude Opus 5.6 Low, 26 Dec 2026; the agent's steps join once piece 6 has them |
-| 9. Looking around a scenario's world | 0 | Not started |
-| 10. Chat challenges and follow-up messages | 0, 7 | Not started |
-| 11. The rest of the tools, sending among them | 0, 2, 5 to 10 | Tabs, tries, mark, compare and library are built; the rest waits for 5, 6, 9 and 10 |
+| 9. Looking around a scenario's world | 0 | Now piece E of the next-steps plan |
+| 10. Chat challenges and follow-up messages | 0, 7 | Now piece F of the next-steps plan |
+| 11. The rest of the tools, sending among them | 0, 2, 5 to 10 | Tabs, tries, mark, compare and library are built; the rest is in the next-steps plan |
 | 13. The library: prompts, techniques, sources, notes on each model | 7 | Built, Claude Opus 5.6 Low, 26 Dec 2026 |
-| 12. Fit together: review, README, changelog, look at the app | all | Not started |
+| 12. Fit together: review, README, changelog, look at the app | all | Goes with each piece of the next-steps plan |
 
 Pieces 1 to 3 come first, because they are useful by themselves: after them an assistant can already read, fill and check the form. Piece 4 can start as soon as piece 1 has pushed its one change to ArenaModel.
 
@@ -253,6 +255,6 @@ One builder for each row. In the app folder unless it says core. On 26 December 
 
 ## Left out on purpose
 
-1. An HTML file for the agent to read. It was talked about on 25 December and set aside, because nobody has seen a scenario that takes one. If piece 0 turns one up, add it here.
+1. An HTML file for the agent to read was set aside at first. The Arena form does take one, as a custom site, so it is now the first piece of the next plan.
 2. General clicking and typing on web pages, which MrGoose offers its assistants. Named tools are quicker and break less often. Add it if they turn out not to be enough.
 3. Saving a copy of MrGoose's own library. If the owner has work in it to bring over, that is a separate small job.
