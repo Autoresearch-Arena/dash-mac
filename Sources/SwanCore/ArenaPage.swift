@@ -230,6 +230,8 @@ public final class ArenaPage {
         /// The page's Send button. Nil when there is no form.
         public struct Send: Decodable, Sendable, Equatable { public let cost: Int?; public let off: Bool }
         public var send: Send?
+        /// What the page shows beside its only box, for a challenge that is a chat. Empty for any other form.
+        public var told: String?
 
         /// The form was read since, and says more.
         public mutating func note(_ form: ArenaForm) {

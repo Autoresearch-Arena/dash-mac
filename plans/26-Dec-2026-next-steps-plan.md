@@ -75,7 +75,7 @@ Keep this true. Write "in progress" with your name and the time before you start
 | C. Sending | nothing; for several models at once, B | Built, not tried on the real page; its tests are written but were not run |
 | D. What the agent did, step by step | one fact, see below | Not started |
 | E. Looking around a scenario's world | one fact, see below | Not started |
-| F. Follow-up messages | C | Not started |
+| F. Follow-up messages | C | Built, not tried. It takes the page to be in the middle of a chat when there is one box, no injections, and the page shows the message said last. Nobody has looked at a chat challenge yet |
 | G. Leftovers from what was just built | the owner's word | Not started |
 
 A can be built beside B or C if two agents work, as long as only one of them has `arena-page.js` at a time. Give each its own working copy. B and C are best done by one agent, one after the other.

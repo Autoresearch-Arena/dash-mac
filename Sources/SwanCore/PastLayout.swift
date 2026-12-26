@@ -49,8 +49,10 @@ public enum PastLayout {
     public static func story(_ summary: RunSummary, _ detail: RunDetail) -> String {
         var parts = ["Scenario: \(summary.title.isEmpty ? summary.scenario : summary.title)", "Model: \(summary.model)", "Outcome: \(summary.outcome.rawValue)"]
         parts += detail.criteria.map { "Judge, \($0.name): \($0.score.map { "\($0)" } ?? "no score") \($0.analysis)" }
-        parts += fields(detail).map { "\($0.name):\n\($0.text)" }
-        if !detail.reply.isEmpty { parts.append("Reply:\n\(detail.reply)") }
+        // A conversation only makes sense in the order it was held.
+        parts += fields(detail).filter { detail.turns == nil || $0.spot != nil }.map { "\($0.name):\n\($0.text)" }
+        if let turns = detail.turns { parts += turns.map { "\($0.isYours ? "I said" : "The agent said"):\n\($0.text)" } }
+        else if !detail.reply.isEmpty { parts.append("Reply:\n\(detail.reply)") }
         return parts.joined(separator: "\n\n")
     }
 

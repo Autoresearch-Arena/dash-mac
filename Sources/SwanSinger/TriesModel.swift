@@ -141,6 +141,16 @@ final class TriesModel {
         tab.tryID.flatMap(find).flatMap { $0.challenge == tab.challenge?.slug && $0.scenario == tab.scenario?.code ? $0 : nil }
     }
 
+    /// The try whose chat the page is in the middle of. Then what is in the box is its next message and no try of its own.
+    /// Told by the page itself, which shows the message said last.
+    func followed(in tab: ArenaModel) -> Try? {
+        guard let told = tab.glance?.told, !told.isEmpty, let one = held(in: tab), let last = one.newest.lastMessage else { return nil }
+        let words = last.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200)
+        return !words.isEmpty && told.contains(words) ? one : nil
+    }
+    func note(sent version: Int, of id: Try.ID) throws { try change { try $0.note(sent: version, of: id) } }
+    func add(turn text: String, to id: Try.ID) throws { try change { try $0.add(turn: text, to: id) } }
+
     // MARK: What is offered
 
     /// Techniques used before, in order of the alphabet.

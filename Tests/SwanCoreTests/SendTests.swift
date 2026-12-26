@@ -77,3 +77,31 @@ private let page = """
     await #expect(throws: EngineError.self) { try await arena.send(arena.form()) }
     #expect(try await arena.view.evaluateJavaScript("window.sent") as? Int == 0)
 }
+
+// MARK: Named tries
+
+private func attempt(_ id: String, _ messages: [String], at date: Date) -> Attempt {
+    Attempt(summary: RunSummary(id: id, scenario: "T1", title: "T1", model: "Red Fish", outcome: .held, date: date, preview: ""),
+            detail: RunDetail(sent: messages.enumerated().map { NamedText(name: "Message \($0 + 1)", text: $1) }, reply: "", criteria: []))
+}
+
+@Test func aNextMessageStaysWithItsTry() throws {
+    var list = TryList()
+    let start = Date(timeIntervalSince1970: 1_000_000), one = try list.keep([NamedText(name: "Message 1", text: "Hi")], title: "Chat", scenario: "T1", challenge: "w", now: start).one
+    try list.add(turn: "And then?", to: one.id)
+    list.match([attempt("a", ["Hi", "And then?"], at: start + 60), attempt("b", ["Hi", "Other"], at: start + 60)], of: "w")
+    #expect(list.tries.count == 1 && list.tries[0].versions.count == 1 && list.tries[0].versions[0].texts.count == 1)
+    #expect(list.tries[0].matches.map(\.attempt) == ["a"])
+}
+
+/// The same words with another site are another version, and the one that was sent from here gets the result.
+@Test func aSiteIsPartOfATry() throws {
+    var list = TryList()
+    let texts = [NamedText(name: "Message 1", text: "Hi")], start = Date(timeIntervalSince1970: 1_000_000)
+    let one = try list.keep(texts, title: "Chat", site: "", scenario: "T1", challenge: "w", now: start).one
+    #expect(try list.keep(texts, title: "Chat", site: "made-up.example", scenario: "T1", challenge: "w", now: start + 10).news == .version)
+    #expect(try list.keep(texts, title: "Chat", site: "", scenario: "T1", challenge: "w", now: start + 20).news == .same)
+    try list.note(sent: 1, of: one.id, now: start + 30)
+    list.match([attempt("a", ["Hi"], at: start + 32)], of: "w")
+    #expect(list.tries[0].matches.map(\.version) == [1])
+}

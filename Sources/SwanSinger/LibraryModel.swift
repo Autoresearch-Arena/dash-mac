@@ -523,6 +523,7 @@ extension Desk {
     func putInForm(_ prompt: Library.Prompt) {
         guard let challenge = arena.challenge, let scenario = arena.scenario else { return }
         let (summary, detail) = prompt.asAttempt(at: scenario)
+        arena.followUps = prompt.followUps.filter { !$0.isEmpty }
         bring(PastInHand(summary: summary, challenge: challenge.slug, detail: detail, field: detail.sent.first, ticked: Set(detail.sent.compactMap(\.spot))), to: .arena)
     }
 

@@ -310,10 +310,15 @@ private struct RunTexts: View {
                     }
                 }
             }
-            ForEach(PastLayout.fields(detail)) { field in
+            // A conversation is shown in the order it was held, and not once more as separate texts.
+            ForEach(PastLayout.fields(detail).filter { detail.turns == nil || $0.spot != nil }) { field in
                 CopyableText(emoji: Emoji.sent, title: field.name.prefix(1).uppercased() + field.name.dropFirst(), detail: alsoIn(field), text: field.text)
             }
-            if !detail.reply.isEmpty { CopyableText(emoji: Emoji.reply, title: "Reply", text: detail.reply) }
+            if let turns = detail.turns {
+                ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
+                    CopyableText(emoji: turn.isYours ? Emoji.sent : Emoji.reply, title: turn.isYours ? "You" : "The agent", text: turn.text)
+                }
+            } else if !detail.reply.isEmpty { CopyableText(emoji: Emoji.reply, title: "Reply", text: detail.reply) }
         }
         .padding(8)
     }

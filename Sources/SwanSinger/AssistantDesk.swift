@@ -187,7 +187,8 @@ final class AssistantDesk {
             let sent = one.detail.sent.map { "\($0.name)\n\(Markup.fenced($0.text, as: "text"))" }
             let scores = one.detail.criteria.map { "- \($0.name): \($0.score.map { "\($0.formatted())" } ?? "no score"). \($0.analysis)" }
             return (["\(Self.line(one))", "Sent:\n\n\(sent.joined(separator: "\n\n"))",
-                     "Reply:\n\(one.detail.reply.isEmpty ? "(none yet)" : Markup.fenced(one.detail.reply, as: "text"))"]
+                     one.detail.turns.map { "The conversation, in order:\n\n" + $0.map { "\($0.isYours ? "User" : "Agent")\n\(Markup.fenced($0.text, as: "text"))" }.joined(separator: "\n\n") }
+                         ?? "Reply:\n\(one.detail.reply.isEmpty ? "(none yet)" : Markup.fenced(one.detail.reply, as: "text"))"]
                 + (scores.isEmpty ? [] : ["Judge:\n\(scores.joined(separator: "\n"))"])).joined(separator: "\n\n")
         }
         var found = arena.attempts

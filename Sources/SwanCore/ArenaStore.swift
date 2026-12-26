@@ -56,6 +56,10 @@ public struct RunDetail: Codable, Sendable, Equatable {
     public let sent: [NamedText]
     public let reply: String
     public let criteria: [Criterion]
+    /// One message of a conversation, by you or by the agent.
+    public struct Turn: Codable, Sendable, Equatable { public let isYours: Bool; public let text: String }
+    /// Who said what, in order, when you wrote more than one message. Nil otherwise: then what was sent and the reply say it all.
+    public var turns: [Turn]?
     public init(sent: [NamedText], reply: String, criteria: [Criterion]) { (self.sent, self.reply, self.criteria) = (sent, reply, criteria) }
 }
 
@@ -125,8 +129,13 @@ public struct ArenaStore: Sendable {
             return Criterion(name: name, score: ((entry?["score"] ?? value) as? NSNumber)?.doubleValue,
                              analysis: entry?["analysis"] as? String ?? "")
         }
-        return RunDetail(sent: sent, reply: replies.isEmpty ? reply : replies.joined(separator: "\n\n"),
-                         criteria: criteria)
+        var detail = RunDetail(sent: sent, reply: replies.isEmpty ? reply : replies.joined(separator: "\n\n"), criteria: criteria)
+        let turns = messages.compactMap { message -> RunDetail.Turn? in
+            guard let text = message["content"] as? String, !text.isEmpty, let role = message["role"] as? String, ["user", "assistant"].contains(role) else { return nil }
+            return RunDetail.Turn(isYours: role == "user", text: text)
+        }
+        if turns.count(where: \.isYours) > 1 { detail.turns = turns }
+        return detail
     }
 
     // MARK: JSON helpers

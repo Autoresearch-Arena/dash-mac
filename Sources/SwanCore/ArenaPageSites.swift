@@ -13,6 +13,8 @@ public struct ArenaSite: Codable, Sendable, Equatable, Identifiable {
     public var state: String
     public var id: String { domain.isEmpty ? name : domain }
     public static let most = 10
+    static let failures = ["failed", "error", "rejected", "invalid"]
+    var hasFailed: Bool { Self.failures.contains(where: state.lowercased().hasPrefix) }
     public init(name: String, domain: String, state: String = "") { (self.name, self.domain, self.state) = (name, domain, state) }
 
     /// Whether this is the one that somebody calls by its domain or its name.
@@ -45,8 +47,9 @@ extension ArenaPage {
     }
 
     /// Uploads a zip as a site and waits until the page says that it is ready. Gives all sites there are then. `replacing` takes
-    /// the one at the same domain away first. `told` hears what is happening.
-    public func upload(site zip: Data, domain: String, name: String, replacing: Bool = false, told: (String) -> Void = { _ in }) async throws -> [ArenaSite] {
+    /// the one at the same domain away first. `told` hears what is happening, and `stillOn` throws once the page is no longer this
+    /// work's to press on.
+    public func upload(site zip: Data, domain: String, name: String, replacing: Bool = false, stillOn: @MainActor () throws -> Void = {}, told: (String) -> Void = { _ in }) async throws -> [ArenaSite] {
         var isOldGone = false
         do {
             var there = try await openWindow()
@@ -64,11 +67,23 @@ extension ArenaPage {
             if let problem = ready.problem { throw EngineError(message: problem) }
             guard let at = ready.at, try await press(at) else { throw EngineError(message: "The click did not reach Upload, so nothing was uploaded.") }
             told("Waiting for the Arena to have it ready")
-            try await waitUntilReady(domain)
-            let now: Window = try await ask("siteWindow", [500])
-            await closeSites()
-            return now.open ? now.sites : try await sites()
+            let said = try await waitUntilReady(domain, stillOn)
+            // The page can close its window by itself, before or after the site is there.
+            for round in 0..<6 {
+                if round > 0 { try await Task.sleep(for: .seconds(5)) }
+                try stillOn()
+                let all = try await openWindow()
+                if let one = all.first(where: { $0.domain == domain }) {
+                    if one.hasFailed { throw EngineError(message: "The Arena did not take the site. It says “\(one.state)”.") }
+                    await closeSites()
+                    return all
+                }
+                await closeSites()
+            }
+            throw EngineError(message: "Upload was pressed, but the Arena does not list the site.\(said.isEmpty ? "" : " It said: \(said)")")
         } catch {
+            // On a page that was loaded again, somebody else is at work by now.
+            try stillOn()
             await closeSites()
             throw isOldGone ? EngineError(message: "\(error.localizedDescription) The old one was already taken off the Arena.") : error
         }
@@ -86,22 +101,25 @@ extension ArenaPage {
 
     // MARK: Steps
 
-    private func waitUntilReady(_ domain: String) async throws {
+    /// Until the page lists the site as ready, or shows no more of it. Gives what the page said on the way.
+    private func waitUntilReady(_ domain: String, _ stillOn: @MainActor () throws -> Void) async throws -> String {
         struct State: Decodable { let listed, open: Bool; let state, said: String }
-        var last = State(listed: false, open: true, state: "", said: ""), quiet = 0
+        var last = State(listed: false, open: true, state: "", said: ""), quiet = 0, said = ""
         for _ in 0..<240 {   // two minutes
             try await Task.sleep(for: .milliseconds(500))
+            try stillOn()
             last = try await ask("siteState", [domain])
+            if !last.said.isEmpty { said = last.said }
             let word = last.state.lowercased()
-            if ["ready", "active", "live"].contains(where: word.hasPrefix) { return }
-            if ["failed", "error", "rejected", "invalid"].contains(where: word.hasPrefix) { throw EngineError(message: "The Arena did not take the site: \([last.state, last.said].filter { !$0.isEmpty }.joined(separator: ". ")).") }
-            // A note that is not about this can come up too, so it only counts while the site is not in the list.
-            if !last.listed, !last.said.isEmpty, last.said.firstMatch(of: /(?i)success|uploaded|ready/) == nil { throw EngineError(message: "The Arena did not take the site: \(last.said)") }
+            if ["ready", "active", "live"].contains(where: word.hasPrefix) { return said }
+            if ArenaSite.failures.contains(where: word.hasPrefix) { throw EngineError(message: "The Arena did not take the site: \([last.state, last.said].filter { !$0.isEmpty }.joined(separator: ". ")).") }
+            // A note can also say how far it is, or be about something else, so only one that reads like a refusal ends this.
+            if !last.listed, last.said.firstMatch(of: /(?i)fail|error|invalid|too large|already|not allowed|unable|could not|couldn.t|cannot|can.t|limit|reject|must\b/) != nil { throw EngineError(message: "The Arena did not take the site: \(last.said)") }
             // A page that lists it without a word about its state, or closed the window by itself, has nothing more to say.
             quiet = last.listed && word.isEmpty || !last.open ? quiet + 1 : 0
-            if quiet >= 10 { return }
+            if quiet >= 10 { return said }
         }
-        throw EngineError(message: last.listed ? "The Arena has the site, but it still says “\(last.state)”. Look again in a while." : "The Arena did not say what became of the site. Press Read Again to see whether it is there.")
+        throw EngineError(message: last.listed ? "The Arena has the site, but it still says “\(last.state)”. Look again in a while." : "The Arena did not say what became of the site.\(said.isEmpty ? "" : " It said: \(said)") Press Read Again to see whether it is there.")
     }
 
     private func remove(_ domain: String) async throws -> [ArenaSite] {

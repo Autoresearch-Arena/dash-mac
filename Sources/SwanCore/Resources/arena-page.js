@@ -113,6 +113,8 @@
 
   /** What the app is about to click, while it is clicking. Null the rest of the time, when the guard does nothing. */
   let guard = null;
+  /** `sends` is true for Send itself, whose form is the attempt's, and 'window' for a form inside a window of the page. */
+  const isRightForm = (sent) => (guard.sends === true ? sent.contains(form()) : !sent.contains(form()) && !!sent.closest('[role=dialog], [role=alertdialog], dialog'));
   const presses = { pointerdown: 'down', mousedown: 'down', pointerup: 'up', mouseup: 'up' };
 
   // Listening from the start, on the window, puts this ahead of every listener of the page's own.
@@ -120,10 +122,10 @@
     'touchstart', 'touchend', 'keydown', 'keypress', 'keyup', 'submit']) {
     window.addEventListener(type, (event) => {
       if (!guard) return;
-      // The app only clicks, so keys are never its own, and submitting only is when Send was aimed at.
-      let wanted = event.target instanceof Node && (type === 'submit' ? guard.sends === true && event.target === guard.target.form
+      // The app only clicks, so keys are never its own, and submitting only is when Send, or a button in the window for sites, was aimed at.
+      let wanted = event.target instanceof Node && (type === 'submit' ? guard.sends && event.target === guard.target.form && isRightForm(event.target)
         : !/^key/.test(type) && guard.target.contains(event.target));
-      // Once each: whatever comes after the first click on Send could only send a second time.
+      // Once each: whatever comes after the first click could only send, or upload, a second time.
       if (wanted && guard.sends && /^(click|submit)$/.test(type)) {
         wanted = !guard.done?.includes(type);
         (guard.done ??= []).push(type);
@@ -217,10 +219,10 @@
   };
 
   /** Waits until the form has not been redrawn for a moment. Quicker than settle() where a redraw is all there is to wait for. */
-  const calm = async () => {
+  const calm = async (part = form()) => {
     let last = performance.now();
     const watch = new MutationObserver(() => { last = performance.now(); });
-    watch.observe(form() ?? document.body, { childList: true, subtree: true });
+    watch.observe(part ?? document.body, { childList: true, subtree: true });
     await until(() => performance.now() - last > 120, 1500);
     watch.disconnect();
   };
@@ -428,7 +430,8 @@
   /** The first domain in a text, in small letters, or nothing. A file's name looks like one, so those are passed over. */
   const domainIn = (text) => (text.match(/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]/gi) ?? [])
     .find((name) => !/\.(zip|html?|css|js|png|jpe?g|svg)$/i.test(name))?.toLowerCase() ?? '';
-  const stateWord = /^(ready|active|live|processing|pending|uploading|scanning|checking|building|queued|deploying|failed|error|rejected|invalid)\b/i;
+  /** The page's word for how a site is doing, and nothing else beside it, or a site called "Active Travel" would count as ready. */
+  const stateWord = /^(ready|active|live|processing|pending|uploading|scanning|checking|building|queued|deploying|failed|error|rejected|invalid)(\s*\d+\s*%|[.…]*)$/i;
 
   /** The separate texts inside an element, without those on its buttons. */
   const textsIn = (element) => {
@@ -440,16 +443,18 @@
     }
     return found;
   };
+  const bare = (text) => text.replace(/^[\s()·|–—-]*(https?:\/\/)?|[\s()\/·|–—-]+$/gi, '');
   /** What a row or a menu's item says about one site. */
   const siteOf = (element) => {
-    const texts = textsIn(element), domain = domainIn(texts.join(' '));
-    const state = texts.find((text) => stateWord.test(text)) ?? '';
-    // The name can stand in one text with the domain, such as "Shop (shop.example)".
-    const names = texts.filter((text) => text !== state).map((text) => squash(domain ? text.replace(new RegExp(domain.replaceAll('.', '\\.'), 'i'), '') : text)
-      .replace(/^[\s()·|–—-]+|[\s()·|–—-]+$/g, '').replace(/^https?:\/*$/i, '')).filter(Boolean);
-    return { name: names[0] ?? domain, domain, state };
+    const texts = textsIn(element);
+    // A text that is a domain and nothing else goes first, as a name can have a domain in it too. The domain stands last.
+    const domain = texts.map(bare).filter((text) => text && domainIn(text) === text.toLowerCase()).pop()?.toLowerCase() ?? domainIn(texts.findLast((text) => domainIn(text)) ?? '');
+    const at = texts.findLastIndex((text) => stateWord.test(text));
+    const names = texts.filter((_, place) => place !== at).map((text) => bare(domain ? text.replace(new RegExp(domain.replaceAll('.', '\\.') + '(?![a-z0-9.-])', 'i'), '') : text)).filter(Boolean);
+    // With nothing else to go by, that word is the name.
+    return { name: names[0] ?? (at < 0 ? domain : texts[at]), domain, state: at >= 0 && names.length ? texts[at] : '' };
   };
-  const isSite = (site, wanted) => [site.domain, site.name].some((name) => name && name.toLowerCase() === clean(wanted).toLowerCase());
+  const same = (one, other) => clean(one).toLowerCase() === clean(other).toLowerCase();
 
   const siteButton = () => {
     const found = document.querySelector('[data-testid=custom-site-button]');
@@ -464,19 +469,23 @@
   };
   const siteMenu = () => {
     const button = siteButton();
-    const menu = (button && document.getElementById(button.getAttribute('aria-controls'))) ?? [...document.querySelectorAll('[role=menu], [role=listbox]')].filter(isSeen).pop();
+    // Another menu of the page can be open, such as the list of models. This one is known by what it always offers.
+    const menu = (button && document.getElementById(button.getAttribute('aria-controls')))
+      ?? [...document.querySelectorAll('[role=menu], [role=listbox]')].find((one) => isSeen(one) && /manage (custom )?sites|no (custom )?site/i.test(one.textContent));
     if (!menu || !isSeen(menu)) return [];
     const items = [...menu.querySelectorAll('[role^=menuitem], [role=option]')];
     return (items.length ? items : [...menu.querySelectorAll('button')]).filter(isSeen);
   };
-  /** The one item that is meant: 'none', 'manage', or a site by its domain or name. */
-  const siteItem = (kind, wanted) => siteMenu().find((item) => {
-    const text = squash(item.textContent);
-    if (/^manage (custom )?sites\b/i.test(text)) return kind === 'manage';
-    if (/^no (custom )?site\b/i.test(text)) return kind === 'none';
-    return kind === 'site' && isSite(siteOf(item), wanted);
-  });
-  const sitesInMenu = () => siteMenu().filter((item) => !/^(manage (custom )?sites|no (custom )?site)\b/i.test(squash(item.textContent))).map(siteOf);
+  const isNone = (item) => /^no (custom )?site$/i.test(textsIn(item)[0] ?? ''), isManage = (item) => /^manage (custom )?sites\b/i.test(textsIn(item)[0] ?? '');
+  /** The one item that is meant: 'none', 'manage', or a site, by its domain or, where no site has that, its name. */
+  const siteItem = (kind, wanted) => {
+    const items = siteMenu();
+    if (kind !== 'site') return items.find(kind === 'none' ? isNone : isManage);
+    const sites = items.filter((item) => !isNone(item) && !isManage(item));
+    const found = [sites.filter((item) => same(siteOf(item).domain, wanted)), sites.filter((item) => same(siteOf(item).name, wanted))].find((some) => some.length);
+    return found?.length === 1 ? found[0] : undefined;
+  };
+  const sitesInMenu = () => siteMenu().filter((item) => !isNone(item) && !isManage(item)).map(siteOf);
 
   /** The page's window for uploading and removing sites. */
   const siteWindow = () => [...document.querySelectorAll('[role=dialog], dialog[open]')].find((one) => one.querySelector('input[type=file]')) ?? null;
@@ -659,7 +668,7 @@
     /** Whether the page took it: a run is going, or the form made way for the attempt. */
     async sent() {
       const said = () => complaints().filter((text) => !oldComplaints.includes(text)).join(' ');
-      const isGone = async () => { const now = await actions.glance(); return now.running || now.attempt; };
+      const isGone = async () => { const now = await actions.glance(); return now.running || now.attempt || (now.boxes > 0 && !now.filled); };   // a chat keeps its box and empties it
       for (const end = performance.now() + 15000; performance.now() < end;) {
         if (await isGone()) return { set: true };
         await settle();
@@ -810,6 +819,8 @@
       return {
         running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
+        // A chat has one box and nothing else, and shows what was said so far.
+        told: now.length === 1 && !injections().length ? squash(document.querySelector('main')?.innerText).slice(-20000) : '',
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
@@ -842,13 +853,17 @@
     async sitesInMenu() { return { sites: await until(() => siteMenu().length, 2500) ? sitesInMenu() : [], open: siteMenu().length > 0 }; },
     /** Whether the form took the site. The button may show its name where its domain was asked for, so the menu's words are given too. */
     async siteChosen(domain, name, limit) {
-      const is = () => { const now = siteNow(); return now !== null && (domain || name ? [domain, name].some((one) => one && now.toLowerCase().includes(one.toLowerCase())) : now === ''); };
+      // Exactly, as "shop.com" is also inside "my-shop.com". A name can hold a domain, so the button's whole words count too.
+      const is = () => {
+        const now = siteNow(), words = squash(siteButton()?.textContent).replace(/^(custom )?site:\s*/i, '');
+        return now !== null && (domain || name ? [domain, name].some((one) => one && (same(now, one) || same(words, one))) : now === '');
+      };
       return { set: !!await until(is, limit) };
     },
     /** What the window for sites shows, once it is open. */
     async siteWindow(limit) {
       const open = !!await until(siteWindow, limit);
-      if (open) await calm();
+      if (open) await calm(siteWindow());
       return { open, sites: siteRows().map(({ button, ...site }) => site) };
     },
     /** Puts the zip, the domain and the name in the window. The page is told as if you had picked the file yourself. */
@@ -872,7 +887,7 @@
       const button = await until(() => { const found = uploadButton(); return found && !found.disabled && found.getAttribute('aria-disabled') !== 'true' ? found : null; }, 5000);
       if (!button) return { problem: `The page does not let this site be uploaded${complaints().length ? `: ${complaints().join(' ')}` : '.'}` };
       oldComplaints = complaints();
-      return { at: await aim(button) };
+      return { at: await aim(button, 'window') };
     },
     /** How the upload is doing. Nothing while the page is still at it. */
     async siteState(domain) {
@@ -881,15 +896,17 @@
     },
     /** Aims at the button that removes one site. */
     async siteRemove(domain) {
-      const row = siteRows().find((site) => site.domain === domain);
-      return row ? { at: await aim(row.button) } : { problem: `The page does not list ${domain}.` };
+      await until(() => siteRows().some((site) => site.domain === domain));
+      const rows = siteRows().filter((site) => site.domain === domain);
+      if (rows.length > 1) return { problem: `The page lists ${domain} more than once, so it is not clear which to remove. Remove it there by hand.` };
+      return rows.length ? { at: await aim(rows[0].button, 'window') } : { problem: `The page does not list ${domain}.` };
     },
     /** Aims at the page's own "are you sure", when it asks one. The app has asked you by then. */
     async siteSure() {
       const find = () => [...document.querySelectorAll('[role=alertdialog], [role=dialog], dialog[open]')].filter((one) => one !== siteWindow() && isSeen(one))
         .flatMap((one) => [...one.querySelectorAll('button')]).find((button) => /^(yes\b.*|(remove|delete|confirm)\b.*)$/i.test(squash(button.textContent)) && !button.disabled);
       const button = await until(find, 1200);
-      return button ? { at: await aim(button) } : {};
+      return button ? { at: await aim(button, 'window') } : {};
     },
     /** Waits until a site is gone from the window. */
     async siteGone(domain) { return { set: !!await until(() => siteWindow() && !siteRows().some((site) => site.domain === domain), 15000) }; },

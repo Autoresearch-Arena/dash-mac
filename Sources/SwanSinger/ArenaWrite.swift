@@ -15,6 +15,7 @@ struct WriteView: View {
             if let scenario = model.scenario { GoalLine(goal: scenario.goal).id(scenario.id) }
             WriteButtons(model: model)
             TryBar(model: model)
+            FollowUpBar(model: model)
             ModelsBar(model: model)
             SiteBar(model: model)
             PastStrip(screen: .arena)

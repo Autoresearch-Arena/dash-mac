@@ -29,8 +29,6 @@ struct Arrival {
     var model = ""
     /// More than one when the form is to be set up for several.
     var models: [String] = []
-    /// The custom site to choose, by its domain or name. Empty leaves it as the page has it.
-    var site = ""
     /// The scenario the texts were written for. The form of another one never gets them.
     var scenario = ""
     /// By the names of the boxes, as an assistant writes them, because the page does not have the boxes yet.
@@ -182,10 +180,8 @@ extension ArenaModel {
                 do { try await setModels(several) } catch { batch = []; trouble.append(error.localizedDescription) }
             }
         }
-        // After the text, because only an empty form or one being written has a choice of sites. The page may remember it by itself.
-        if !wanted.site.isEmpty, mine == turn, let now = try? await page.glance().site, now.lowercased() != wanted.site.lowercased() {
-            do { try await choose(site: wanted.site) } catch { trouble.append(error.localizedDescription) }
-        }
+        // After the text. While an attempt is showing there is no choice of sites, and then it waits for the next form.
+        if mine == turn { do { try await bringSite() } catch { trouble.append(error.localizedDescription) } }
         guard mine == turn else { return }   // the page was replaced; the next one starts again
         arrival = nil
         if !trouble.isEmpty { problem = trouble.joined(separator: " ") }

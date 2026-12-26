@@ -34,6 +34,8 @@ extension Desk {
         guard !send.off else { throw EngineError(message: "Nothing was sent. The page does not let this be sent yet\(form.todo.isEmpty ? "." : ": \(form.todo.joined(separator: "; ")).")") }
 
         let texts = form.texts(in: scenario), site = before.site, models = tab.modelsUnderTest
+        tab.saw(before)
+        let followed = tries.followed(in: tab)   // before it is sent, as the page looks different afterwards
         let sent = try await page.send(form)
         if mine == tab.turn, let now = try? await page.glance() { tab.saw(now) }
         let cost = send.cost.map { "\($0) energy" } ?? "an amount the page did not show"
@@ -42,7 +44,12 @@ extension Desk {
             throw EngineError(message: "Send was pressed once, but the page does not show a run.\(said) Look at the page and at Attempts before you send again; it may have gone in.")
         }
         var said = "Sent to \(models.isEmpty ? "the model on the page" : models.count > 3 ? "\(models.count) models" : models.formatted(.list(type: .and))). It cost \(cost)."
-        do { if let one = try name(texts, site: site, at: scenario, of: challenge.slug, in: tab) { said += " This is \(one.code), \(one.title)." } } catch { said += " It has no name yet: \(error.localizedDescription)" }
+        if let followed, let text = texts.first(where: { $0.spot == nil })?.text {
+            try tries.add(turn: text, to: followed.id)
+            said += " This is message \((followed.newest.turns?.count ?? 0) + 2) of \(followed.code)."
+        } else { do { if let one = try name(texts, site: site, at: scenario, of: challenge.slug, in: tab) {
+                try tries.note(sent: one.version(holding: texts, site: site) ?? one.versions.count, of: one.id)
+                said += " This is \(one.code), \(one.title)." } } catch { said += " It has no name yet: \(error.localizedDescription)" } }
         if mine == tab.turn, let left = await tab.energyLeft() { said += " \(left) energy left." }
         return said
     }
@@ -108,6 +115,28 @@ extension ArenaModel {
 }
 
 // MARK: The buttons
+
+/// In a chat that has begun: the next of a prompt's follow-ups, to put in the box.
+struct FollowUpBar: View {
+    let model: ArenaModel
+    @Environment(Desk.self) private var desk
+
+    var body: some View {
+        if let next = model.followUps.first, desk.tries.followed(in: model) != nil, let box = model.form?.fields.first(where: { $0.kind == nil }) {
+            HStack(spacing: 6) {
+                NameLabel(emoji: Emoji.next, text: next.split(whereSeparator: \.isWhitespace).joined(separator: " ")).help(next)
+                Spacer(minLength: 0)
+                Button("Put In") {
+                    model.replace(next, in: box)
+                    model.followUps.removeFirst()
+                }
+                .help("Puts the prompt's next follow-up in the message box, under Write")
+                Button("Close", systemImage: "xmark") { model.followUps = [] }.labelStyle(.iconOnly).help("Leave out the \(model.followUps.count) that are left")
+            }
+            .controlSize(.small).disabled(model.busy).padding(.horizontal, 8).padding(.bottom, 5)
+        }
+    }
+}
 
 /// Under Write: which models the form is set up for, and the list to pick them from.
 struct ModelsBar: View {

@@ -56,7 +56,7 @@ final class SitesModel {
 
     // MARK: The same for assistants
 
-    func readNow() async throws { onArena = try await onPage("", "Reading the Arena’s list") { try await $0.sites() }; forgetGone() }
+    func readNow() async throws { onArena = try await onPage("", "Reading the Arena’s list") { page, _ in try await page.sites() }; forgetGone() }
 
     @discardableResult func uploadNow(_ id: String, replacing: Bool = false) async throws -> String {
         guard let desk, case .site(let site) = desk.library.library.item(id) else { throw EngineError(message: "This site is not in the library any more.") }
@@ -67,8 +67,8 @@ final class SitesModel {
         let zip = try await desk.library.packed(site)
         doing = nil
         do {
-            onArena = try await onPage(id, "Opening the Arena’s window for sites") { [self] page in
-                try await page.upload(site: zip, domain: domain, name: name, replacing: replacing) { doing = (id, $0) }
+            onArena = try await onPage(id, "Opening the Arena’s window for sites") { [self] page, stillOn in
+                try await page.upload(site: zip, domain: domain, name: name, replacing: replacing, stillOn: stillOn) { doing = (id, $0) }
             }
         } catch { await lookAgain(); throw error }
         desk.library.wasUploaded(id, mark, domain)
@@ -77,7 +77,7 @@ final class SitesModel {
     }
 
     func removeNow(_ domain: String) async throws {
-        do { onArena = try await onPage("", "Taking \(domain) off the Arena") { try await $0.remove(site: domain) } } catch { await lookAgain(); throw error }
+        do { onArena = try await onPage("", "Taking \(domain) off the Arena") { page, _ in try await page.remove(site: domain) } } catch { await lookAgain(); throw error }
         said = "\(domain) is off the Arena."
         forgetGone()
     }
@@ -98,7 +98,7 @@ final class SitesModel {
     }
 
     /// Works on the page of the tab in front, or, when that shows an attempt, of another that has the button for sites.
-    private func onPage<Value>(_ id: String, _ step: String, _ work: @escaping (ArenaPage) async throws -> Value) async throws -> Value {
+    private func onPage<Value>(_ id: String, _ step: String, _ work: @escaping (ArenaPage, @MainActor () throws -> Void) async throws -> Value) async throws -> Value {
         guard let desk else { throw CancellationError() }
         guard doing == nil else { throw EngineError(message: "Something else is being done with your sites. Wait until it is finished.") }
         doing = (id, step)
@@ -109,8 +109,9 @@ final class SitesModel {
             guard let page = tab.page else { throw EngineError(message: "Open a challenge on the Arena page first.") }
             let mine = tab.turn, loan = await tab.takeScreen(page)
             defer { tab.giveBack(loan) }
-            if mine != tab.turn { throw CancellationError() }
-            return try await work(page)
+            @MainActor func stillOn() throws { if mine != tab.turn { throw CancellationError() } }
+            try stillOn()
+            return try await work(page, stillOn)
         }
     }
 }
@@ -119,6 +120,14 @@ extension ArenaModel {
     /// The custom site its form has: the domain, or what the page calls it. Empty for none, nil while there is no form to have one.
     var site: String? { glance?.site }
 
+    /// Chooses the site this tab had before, or the tab it was copied from, once there is a form that has a choice. The page may
+    /// remember it by itself. For use inside `run`.
+    func bringSite() async throws {
+        guard !wantsSite.isEmpty, let there = try? await page?.glance().site else { return }
+        didTrySite = true
+        if there.lowercased() != wantsSite.lowercased() { try await choose(site: wantsSite) } else { wantsSite = "" }
+    }
+
     /// Chooses a site for the form, or none. For use inside `run` or `inLine`.
     func choose(site name: String?) async throws {
         guard let page else { throw EngineError(message: "The page of this tab is not open yet.") }
@@ -126,6 +135,7 @@ extension ArenaModel {
         defer { giveBack(loan) }
         if mine != turn { throw CancellationError() }
         try await page.choose(site: name)
+        wantsSite = ""
         if let now = try? await page.glance(), mine == turn { saw(now) }
     }
 }

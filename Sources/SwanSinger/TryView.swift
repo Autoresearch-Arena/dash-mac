@@ -16,7 +16,7 @@ struct TryBar: View {
     var body: some View {
         if let form = model.form, let scenario = model.scenario, let challenge = model.challenge?.slug, model.pageMatches {
             // A fresh form can hold your identity already, and that is nothing to name or to call changed.
-            let all = form.texts(in: scenario, text: model.text), texts = TryList.canName(all) ? all : [], held = desk.tries.holding(texts, site: model.site, at: scenario, of: challenge)
+            let all = form.texts(in: scenario, text: model.text), followed = desk.tries.followed(in: model), texts = followed == nil && TryList.canName(all) ? all : [], held = desk.tries.holding(texts, site: model.site, at: scenario, of: challenge)
             // The page shows an attempt without boxes right after you sent something, and the outcome is still yours to give.
             let one = held?.one ?? desk.tries.held(in: model)
             let earlier = desk.tries.tries(at: scenario, of: challenge)
@@ -35,6 +35,7 @@ struct TryBar: View {
                     TryPanel(tries: desk.tries, tab: model, scenario: scenario, challenge: challenge, texts: texts, one: one,
                              models: model.challenge?.models.map(\.name) ?? [], onPage: model.isBatch ? "" : model.seen?.model ?? "") { isOpen = false }
                 }
+                if let followed { Text("message \((followed.newest.turns?.count ?? 0) + 2)").foregroundStyle(Palette.quiet).lineLimit(1).help("What you write now goes on in the same chat and stays with this try") }
                 Spacer(minLength: 0)
                 if !earlier.isEmpty {
                     Menu("Tries") {

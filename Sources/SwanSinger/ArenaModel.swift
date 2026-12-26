@@ -60,6 +60,8 @@ final class ArenaModel {
     var seen: (model: String, text: String)? { didSet { if let seen { glance?.model = seen.model } } }
     /// The models the form was set up for here, when there are several. The page itself only says how many.
     var batch: [String] = [] { didSet { if batch != oldValue { shared.tabs?.keep() } } }
+    /// What a prompt from the library still has to say in this chat.
+    var followUps: [String] = []
     /// What an answer in Chat last put in each box of the page.
     @ObservationIgnored private var answered: [String: String] = [:]
     /// The box you were last in, by the same key as its draft.
@@ -93,7 +95,10 @@ final class ArenaModel {
     @ObservationIgnored let lastModel: String
     @ObservationIgnored let lastCode: String
     /// The site the form had when there last was one, for copies and for the next launch.
-    @ObservationIgnored private(set) var lastSite: String
+    @ObservationIgnored private(set) var lastSite: String { didSet { if lastSite != oldValue { shared.tabs?.keep() } } }
+    /// The site from before, until the page has it again. Tried once for each time the page is loaded.
+    @ObservationIgnored var wantsSite: String
+    @ObservationIgnored var didTrySite = false
     /// The page was opened before you signed in, so it does not know that you have since.
     @ObservationIgnored private(set) var isSignedOut = false
     private(set) var isClosed = false
@@ -116,7 +121,7 @@ final class ArenaModel {
     init(shared: ArenaShared = ArenaShared(), kept: KeptTab = KeptTab(isFirst: true)) {
         self.shared = shared
         (tab, tabName, tryID, isFirst) = (kept.id, kept.name ?? "", kept.tryID, kept.isFirst == true)
-        (lastModel, lastCode, lastSite) = (kept.model ?? "", kept.code ?? "", kept.site ?? "")
+        (lastModel, lastCode, lastSite, wantsSite) = (kept.model ?? "", kept.code ?? "", kept.site ?? "", kept.site ?? "")
         drawer = ArenaDrawer(memory: shared.drawer)
         let last = kept.isFirst == true ? "" : ".\(kept.id)"
         drafts = shared.settings.dictionary(forKey: "arenaDrafts" + last) as? [String: String] ?? [:]
@@ -125,7 +130,7 @@ final class ArenaModel {
         batch = kept.models ?? []
         guard let slug = kept.slug else { return }
         known = shared.challenge(slug)
-        arrival = Arrival(model: lastModel, models: batch, site: lastSite)
+        arrival = Arrival(model: lastModel, models: batch)
     }
 
     /// What is kept of this tab between launches. The unsent text has places of its own.
@@ -165,8 +170,12 @@ final class ArenaModel {
         let isNew = now.running && glance?.running != true
         if isNew { judged = Set(attempts.filter { $0.summary.outcome != .pending }.map(\.id)) }
         else if !now.running, now.boxes > 0 || now.folded || now.scenario != glance?.scenario { judged = nil }
-        // Not before the page was brought to what was kept, or a page that begins without a site would wipe it.
-        if let site = now.site, arrival == nil { lastSite = site }
+        // What the page says counts once it has the site from before, or a form that begins without one would wipe it.
+        if let site = now.site {
+            if site.lowercased() == wantsSite.lowercased() { wantsSite = "" }
+            if wantsSite.isEmpty { lastSite = site } else if !site.isEmpty { (wantsSite, lastSite) = ("", site) }   // you chose another on the page
+            else if arrival == nil, !didTrySite, now.boxes > 0 { run { [self] in try await bringSite() } }
+        }
         if arrival == nil, !batch.isEmpty, !now.model.isEmpty, !now.model.lowercased().hasPrefix("batch") { batch = [] }
         if now != glance {
             glance = now
@@ -682,6 +691,7 @@ final class ArenaModel {
         if let placing { unfinished = Unfinished(past: placing.past, reason: "The page was loaded again before the attempt was back under Write. Press Use Again to carry on.",
                                                  texts: placing.texts) }
         (next, placing, half) = (nil, nil, nil)
+        didTrySite = false
     }
 }
 

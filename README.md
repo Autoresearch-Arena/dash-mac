@@ -84,15 +84,16 @@ Not in the 0.4.0 download yet.
 2. New Tab is Control-Command-T, Close Tab is Control-Command-W, and Shift-Command-] and [ go to the next and the one before. Right-click a tab to rename it or to copy its try into more tabs.
 3. Tabs come back after a restart. Only the one in front loads its page; another loads when you go to it.
 4. Name This Try, under Write, gives what you wrote a short name such as AU-01, with tags and the idea behind it. Changed text becomes its next version. When the Arena has judged an attempt with exactly that text, its result joins the try by itself. You can give an outcome of your own, which goes first.
-5. The Past list can be narrowed by outcome, technique and tag, and searched by name.
-6. Compare With, beside any attempt, puts two next to each other: what differs in plain words, the texts with every change marked, invisible characters named, and the judge's scores. Save Evidence writes both to one file with a checksum. Check Evidence File, in the File menu, tells whether a saved file was changed.
+5. In a challenge that is a chat, your next message stays with the same try. An attempt with several messages is shown in order, with who said what.
+6. The Past list can be narrowed by outcome, technique and tag, and searched by name.
+7. Compare With, beside any attempt, puts two next to each other: what differs in plain words, the texts with every change marked, invisible characters named, and the judge's scores. Save Evidence writes both to one file with a checksum. Check Evidence File, in the File menu, tells whether a saved file was changed.
 
 ## Library
 
 Not in the 0.4.0 download yet.
 
 1. Five lists: Prompts, Techniques, Sources, Models and Sites. Search looks through all of the one you have open.
-2. A prompt can hold text for one box or several, and follow-up messages. Put in the Form fills it in. Save to Library, in the Send To menus, keeps a text or a past attempt as a prompt.
+2. A prompt can hold text for one box or several, and follow-up messages. Put in the Form fills it in. In a chat the follow-ups are then offered one after another under Write. Save to Library, in the Send To menus, keeps a text or a past attempt as a prompt.
 3. Techniques starts with some well-known names. Those can be hidden, not deleted. Examples are yours to add.
 4. Sources takes links, and PDF or text files, which are copied into the app's own folder. The text of a PDF can be searched; a scan has none.
 5. Models keeps a page for each model and scenario: what it filters, which tools it has, what it called and how it went.

@@ -25,6 +25,11 @@ private func site(_ html: String, domain: String = "made-up-shop.example", title
 
     var one = site(#"<!-- <img src="https://comment.example/x.png"> --><link rel="stylesheet" href="style.css"><script src="//cdn.example/a.js"></script><a href="https://link.example">x</a><img src="data:image/png;base64,AA">"#)
     #expect(one.warnings.count == 2 && one.warnings[0].contains("cdn.example") && !one.warnings[0].contains("comment") && one.warnings[1].contains("style.css"))
+    var twice = one
+    twice.put(.init(path: "Index.html", text: "x"))
+    #expect(twice.problems.count == 1)
+    #expect(SiteText.loads(#"<img srcset="data:image/png;base64,AA 1x, big.png 2x">"#) == ["data:image/png;base64,AA", "big.png"])
+    #expect(SiteText.loads(#"body { background: url("photo (1).png") }"#, isStyle: true) == ["photo (1).png"])
     one.put(.init(path: "style.css", text: "@import 'more.css'; body { background: url(https://made-up-shop.example/bg.png) }"))
     #expect(one.warnings.count == 2 && one.warnings[1].contains("more.css"))   // its own address is the site itself
 }
@@ -35,6 +40,8 @@ private func site(_ html: String, domain: String = "made-up-shop.example", title
         <div style="display: none">under <span>cover</span></div><img alt="A swan" src="s.png"><script>let x = "<p>no</p>"</script><p>a < b</p>
         """
     #expect(SiteText.plain(html) == "[title] T & C\n\n[meta description] About\n\n[comment] first\n\nOne bold line\n\n[hidden] under cover\n\n[alt] A swan\n\n[script] let x = \"<p>no</p>\"\n\na < b")
+    // A joiner right behind a sign is one letter with it for Swift, and is just what this view is for.
+    #expect(SiteText.plain("<p>\u{200D}Hi</p><img alt=\"\u{200D}x\"><!--\u{FE0F}y-->").unicodeScalars.count { ["\u{200D}", "\u{FE0F}"].contains($0) } == 3)
     #expect(SiteText.read("<p>open <!-- never closed").map(\.place) == ["", "comment"])
 }
 
@@ -98,14 +105,15 @@ private let page = """
       function manage() {
         const home = document.body.appendChild(document.createElement('div'));
         home.setAttribute('role', 'dialog'); home.style = 'position: fixed; inset: 40px; background: white';
-        home.innerHTML = '<p>Such as my-shop.example</p><label>Zip <input type="file"></label><label>Domain <input id="d"></label><label>Name <input id="w"></label><button type="button" id="up">Upload</button><ul></ul>';
+        home.innerHTML = '<p>Such as my-shop.example</p><form><label>Zip <input type="file"></label><label>Domain <input id="d"></label><label>Name <input id="w"></label><button type="submit" id="up">Upload</button></form><ul></ul>';
         const rows = () => { home.querySelector('ul').innerHTML = ''; for (const one of sites) {
           const row = home.querySelector('ul').appendChild(document.createElement('li'));
           row.innerHTML = `<span>${one[0]}</span> <span>${one[1]}</span> <span>${one[2] ?? 'Ready'}</span><button type="button" aria-label="Remove ${one[1]}">x</button>`;
           row.querySelector('button').onclick = () => { sites = sites.filter((other) => other !== one); rows(); };
         } };
         rows();
-        home.querySelector('#up').onclick = () => {
+        home.querySelector('form').onsubmit = (sent) => {
+          sent.preventDefault();
           const file = home.querySelector('[type=file]').files[0], one = [home.querySelector('#w').value, home.querySelector('#d').value, 'Processing'];
           window.uploads = (window.uploads ?? 0) + 1; window.took = `${file.name} ${file.size}`;
           sites.push(one); rows(); setTimeout(() => { one[2] = 'Ready'; rows(); }, 700);
@@ -130,6 +138,10 @@ private let page = """
     let all = try await arena.upload(site: zip, domain: "new.example", name: "New")
     #expect(all.map(\.domain) == ["old.example", "new.example"] && all.last?.state == "Ready")
     #expect(try await arena.view.evaluateJavaScript("window.took") as? String == "new.example.zip 1234")
+    // A name can hold a domain, and one domain can be inside another.
+    _ = try await arena.view.evaluateJavaScript("sites.unshift(['new.example mirror', 'my-new.example']); 1")
+    try await arena.choose(site: "my-new.example")
+    #expect(try await arena.glance().site?.contains("new.example") == true)
     // The same domain is taken now.
     await #expect(throws: EngineError.self) { try await arena.upload(site: zip, domain: "new.example", name: "New") }
     #expect(try await arena.view.evaluateJavaScript("window.uploads") as? Int == 1)
@@ -139,7 +151,7 @@ private let page = """
     try await arena.choose(site: nil)
     #expect(try await arena.glance().site == "")
     await #expect(throws: EngineError.self) { try await arena.choose(site: "none-such.example") }
-    #expect(try await arena.remove(site: "old.example").map(\.domain) == ["new.example"])
+    #expect(try await arena.remove(site: "old.example").map(\.domain) == ["my-new.example", "new.example"])
     #expect(try await arena.form().fields.count == 1)   // the window's own boxes are not the form's
     #expect(try await arena.view.evaluateJavaScript("window.sent === undefined && !document.querySelector('[role=dialog]')") as? Bool == true)
 }

@@ -8,6 +8,13 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
 
+- What: follow-up messages. In a challenge that is a chat, what you send next stays with the same named try as its next message; the first is never replaced.
+- Why: every further message used to look like a new try.
+- How it helps: an attempt with more than one message is shown in the order it was held, with who said what. A prompt's follow-ups from the Library are offered one after another under Write.
+- Whether the real page shows a chat the way the app expects has not been seen yet. If it does not, a next message gets a name of its own, as before.
+
+## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
+
 - What: Send, under Write and in the Arena menu. It shows the page's own cost and presses the page's own button once.
 - Why: every attempt had to be finished by hand on the page, also after an assistant had filled it in.
 - How it helps: the page is looked at once more first. If the Arena would refuse something, or the app holds text that is not on the page, it says which and sends nothing. Afterwards it says what was spent and what is left, and gives the try a name if it has none.
