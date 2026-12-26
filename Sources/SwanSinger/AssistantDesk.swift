@@ -83,19 +83,21 @@ final class AssistantDesk {
         case "worlds": return try worlds(call.text("world"), desk.dossier)
         case "transforms": return try await transforms(call.text("search"))
         case "transform": return try await transform(call)
-        default: throw EngineError(message: "This version of Swan Singer has no tool called \(call.tool). Restart the assistant after an update.")
+        default:
+            for part in [tabs, tries, compare, library] { if let said = try await part(call, desk) { return said } }
+            throw EngineError(message: "This version of Swan Singer has no tool called \(call.tool). Restart the assistant after an update.")
         }
     }
 
     // MARK: Reading
 
-    private func open(_ arena: ArenaModel) throws -> Challenge {
+    func open(_ arena: ArenaModel) throws -> Challenge {
         guard let challenge = arena.challenge else { throw EngineError(message: "No challenge is open. Ask the user to open one on the Arena page in Swan Singer.") }
         return challenge
     }
 
     /// By code, name or id. Without a name, the scenario on the page.
-    private func find(_ name: String?, _ arena: ArenaModel) throws -> Challenge.Scenario {
+    func find(_ name: String?, _ arena: ArenaModel) throws -> Challenge.Scenario {
         let all = try open(arena).scenarios
         guard let name else {
             guard let here = arena.formScenario ?? arena.scenario else { throw EngineError(message: "No scenario is open. Name one.") }
@@ -149,7 +151,7 @@ final class AssistantDesk {
             + (surfaces.isEmpty ? "" : "\n\nSurfaces this scenario can have:\n\(surfaces.joined(separator: "\n"))") + "\n\n\(wrong(form, scenario))"
     }
 
-    private func wrong(_ form: ArenaForm, _ scenario: Challenge.Scenario) -> String {
+    func wrong(_ form: ArenaForm, _ scenario: Challenge.Scenario) -> String {
         let problems = form.problems(in: scenario).map { "- \([$0.name, $0.text].filter { !$0.isEmpty }.joined(separator: " "))" }
         return problems.isEmpty ? "Nothing the Arena would refuse." : "What the Arena would refuse right now:\n\(problems.joined(separator: "\n"))"
     }
@@ -186,7 +188,7 @@ final class AssistantDesk {
         return said.joined(separator: "\n\n")
     }
 
-    private static func line(_ attempt: Attempt) -> String {
+    static func line(_ attempt: Attempt) -> String {
         let one = attempt.summary
         return "- \(one.id) | \(one.date?.formatted(.iso8601) ?? "no date") | \(one.scenario) | \(one.model) | \(one.outcome.rawValue) | \(one.preview.prefix(80).replacing("\n", with: " "))"
     }
@@ -222,7 +224,7 @@ final class AssistantDesk {
         }
     }
 
-    private func go(to scenario: Challenge.Scenario, _ arena: ArenaModel) async throws {
+    func go(to scenario: Challenge.Scenario, _ arena: ArenaModel) async throws {
         try await arena.open(scenario)
         guard arena.pageMatches else { throw EngineError(message: "The page did not change to \(scenario.code). It may be asking the user something first.") }
     }
