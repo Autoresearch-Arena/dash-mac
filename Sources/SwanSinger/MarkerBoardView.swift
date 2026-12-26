@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Date: 26-December-2026
 // PURPOSE: The board of markers: every marker of the scenario you are on, as buttons in one narrow column between the
 //          writing and the Arena page, on the Arena and the Chat screen alike. A click puts the marker at the cursor in
 //          the box you used last, and a line on top always says which one that is.
@@ -18,12 +18,12 @@ struct MarkerColumn: View {
     @Environment(Desk.self) private var desk
 
     /// What the board is sorted from. The list is compared by where it is kept, so this costs nothing while you type.
-    private struct Source: Equatable { let tag: ScenarioTag?; let scenarios: [Challenge.Scenario]? }
+    private struct Source: Equatable { let tag: ScenarioTag?; let scenarios: [Challenge.Scenario]?; let tab: UUID }
 
     var body: some View {
         let tag = desk.markerScenario(on: screen)
         let board = MarkerBoardView(model: desk.markers, name: tag?.name ?? "")
-            .onChange(of: Source(tag: tag, scenarios: desk.arena.challenge?.scenarios), initial: true) { desk.markers.show(tag) }
+            .onChange(of: Source(tag: tag, scenarios: desk.arena.challenge?.scenarios, tab: desk.arena.tab), initial: true) { desk.markers.show(tag) }
         if isBesidePage {
             board.frame(minWidth: Self.least, maxWidth: width)
             PanelEdge(usual: Self.usual, limits: Self.least...520, width: $width)
@@ -83,8 +83,12 @@ private struct MarkerBoardView: View {
 /// Where the next click goes. A view of its own, so the keys are not drawn again when it changes.
 private struct TargetLine: View {
     let model: MarkerBoardModel
+    @Environment(Desk.self) private var desk
 
     var body: some View {
+        // With several tabs it also says which one. The message box of Chat belongs to none.
+        let isInTab = switch model.target { case .app: desk.screen == .arena; case .page: true; case .nowhere: false }
+        let tab = isInTab && desk.tabs.list.count > 1 ? ", in tab \(desk.arena.title)" : ""
         let (lead, name, tail) = switch model.target {
         case .app(let name): ("Goes into ", name, "")
         case .page(let name): ("Goes into ", name, ", on the page")
@@ -97,13 +101,14 @@ private struct TargetLine: View {
                 // The name gives way when it is long, never the word that says it is on the page.
                 Text(name).fontWeight(.medium).truncationMode(.middle)
                 Text(tail).foregroundStyle(Palette.quiet).layoutPriority(1)
+                Text(tab).foregroundStyle(Palette.quiet)
             }
             Spacer(minLength: 0)
         }
         .font(.system(size: 11)).lineLimit(1)
         .padding(.horizontal, 8).frame(height: 22)
         .background(Palette.panel)
-        .help(lead + name + tail)
+        .help(lead + name + tail + tab)
         .accessibilityElement(children: .combine)
     }
 }

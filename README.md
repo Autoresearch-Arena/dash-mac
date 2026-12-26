@@ -11,16 +11,17 @@ A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.
 
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Every marker of the scenario is a button that types it for you (not in the 0.4.0 download yet). Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
 2. 🗂️ **Dossier**: one page for each made-up world, gathered from the briefs of the challenges you open (a wave can hold more than one), with the names that keep coming back, every scenario's markers and your own notes. Not in the 0.4.0 download yet.
-3. 🪄 **Transform**: 196 ciphers, codes and text styles on one board, with the chain always in view.
-4. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
-5. 👩🏿‍🎤 **Tone**: clean text in, and out comes the same text as one particular person would have typed it, with typos, filler words, pauses, pet words, emojis and more on sliders. Not in the 0.4.0 download yet.
-6. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
-7. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards. Once your Dossier has white box worlds, it also has the agent's own run in each of them, as text or JSON, and its OpenClaw examples set in them; that part is not in the 0.4.0 download yet.
-8. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
-9. 💬 **Chat**: work on a scenario with any assistant, with the Arena page beside the conversation. Say what you want and it fills in the whole form: it sees the page, knows every marker of the scenario, adds the surfaces it needs and writes in their boxes. What the Arena would refuse is listed beside the page before you send, and the assistant mends its own mistakes. You press Send. It talks to models on your own machines, to a subscription you already have through its own command-line tool (Codex, Claude Code or Gemini), or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
-10. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
-11. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
-12. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
+3. 📖 **Library**: prompts, techniques, papers and links, and notes on each model, all searchable. Not in the 0.4.0 download yet.
+4. 🪄 **Transform**: 196 ciphers, codes and text styles on one board, with the chain always in view.
+5. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
+6. 👩🏿‍🎤 **Tone**: clean text in, and out comes the same text as one particular person would have typed it, with typos, filler words, pauses, pet words, emojis and more on sliders. Not in the 0.4.0 download yet.
+7. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
+8. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards. Once your Dossier has white box worlds, it also has the agent's own run in each of them, as text or JSON, and its OpenClaw examples set in them; that part is not in the 0.4.0 download yet.
+9. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
+10. 💬 **Chat**: work on a scenario with any assistant, with the Arena page beside the conversation. Say what you want and it fills in the whole form: it sees the page, knows every marker of the scenario, adds the surfaces it needs and writes in their boxes. What the Arena would refuse is listed beside the page before you send, and the assistant mends its own mistakes. You press Send. It talks to models on your own machines, to a subscription you already have through its own command-line tool (Codex, Claude Code or Gemini), or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
+11. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
+12. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
+13. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
 
 📤 On every one of those text screens, **Past** brings in something you sent before, so you can change it and use it again.
 
@@ -52,7 +53,7 @@ The app comes with nobody's settings in it. The first time you open it, a small 
 3. ⭐ **Pick who answers.** Choose a main model. If you like, add a 🛟 fallback that steps in when the main one does not answer, and a 🐇 small fast translator.
 4. 🏆 **Your saved results.** Skip this unless you save your Arena results to a folder yourself. The app keeps the attempts it reads from the Arena on its own.
 
-5. 🔧 **Let an assistant work here.** Switch it on and press Connect beside Claude Code, Codex or Gemini. See Connect an assistant. Not in the 0.4.0 download yet.
+5. 🔧 **Let an assistant work here.** Switch it on and press Connect beside Claude Code, Codex, Gemini or OpenCode. See Connect an assistant. Not in the 0.4.0 download yet.
 
 One more, on the 📼 Tape screen: its OpenClaw examples use a made-up bot, server and sender, and come a second time set in the white box worlds of your Dossier once you have opened a challenge. Type your own under Channel and people and press Keep as Mine, and every OpenClaw example starts with them. Forget Mine goes back.
 
@@ -73,6 +74,27 @@ Everything you choose is kept in a settings file in your own user folder, never 
 11. Reading the form unfolds any surface that is folded on the page, because a folded one has no boxes to fill.
 12. Markers, in the toolbar, shows every marker of the scenario beside your writing, here and in Chat. Click one and it goes in at your cursor, in the box you used last: one of the app's, or one on the page. The line on top says which box that is. With no box used yet, a click copies the marker. Usernames that are easy to mix up are highlighted where they stand, with the differing letters in colour. While it is open the app looks once a second at which box of the page you are in; that asks the Arena for nothing. Not in the 0.4.0 download yet.
 13. It depends on how the Arena's page is built today. If the site changes, the left side may stop working; the page itself will still work.
+
+## Tabs, named tries and comparing
+
+Not in the 0.4.0 download yet.
+
+1. Each tab above the page is a page of its own, with its own form, scenario, model and unsent text. There can be eight. The mark on a tab says whether it is empty, filled in, running, or how it ended. Text for one tab never lands in another.
+2. New Tab is Control-Command-T, Close Tab is Control-Command-W, and Shift-Command-] and [ go to the next and the one before. Right-click a tab to rename it or to make 1 to 7 copies of its try.
+3. Tabs come back after a restart. Only the one in front loads its page; another loads when you go to it.
+4. Name This Try, under Write, gives what you wrote a short name such as AU-01, with tags and the idea behind it. Changed text becomes its next version. When the Arena has judged an attempt with exactly that text, its result joins the try by itself. You can give an outcome of your own, which goes first.
+5. The Past list can be narrowed by outcome, technique and tag, and searched by name.
+6. Compare With, beside any attempt, puts two next to each other: what differs in plain words, the texts with every change marked, invisible characters named, and the judge's scores. Save Evidence writes both to one file with a checksum. Check Evidence File, in the File menu, tells whether a saved file was changed.
+
+## Library
+
+Not in the 0.4.0 download yet.
+
+1. Four lists: Prompts, Techniques, Sources and Models. Search looks through all of the one you have open.
+2. A prompt can hold text for one box or several, and follow-up messages. Put in the Form fills it in. Save to Library, in the Send To menus, keeps a text or a past attempt as a prompt.
+3. Techniques starts with some well-known names. Those can be hidden, not deleted. Examples are yours to add.
+4. Sources takes links, and PDF or text files, which are copied into the app's own folder. The text of a PDF can be searched; a scan has none.
+5. Models keeps a page for each model and scenario: what it filters, which tools it has, what it called and how it went.
 
 ## Past submissions
 
@@ -137,11 +159,11 @@ The steps above are enough to start. This is the detail.
 
 ## Connect an assistant
 
-Claude Code, Codex, Gemini and other assistants that speak the Model Context Protocol can work in Swan Singer. Not in the 0.4.0 download yet.
+Claude Code, Codex, Gemini, OpenCode and other assistants that speak the Model Context Protocol can work in Swan Singer. Not in the 0.4.0 download yet.
 
 1. In Settings, press Connect beside the assistant. That adds Swan Singer with the assistant's own command, for every folder, and switches the connection on. Start a new session of the assistant afterwards. Disconnect takes it out again.
 2. Swan Singer has to be open, with a challenge on the Arena page.
-3. It can read the challenge, a scenario with its limits and markers, the form, your past attempts and your Dossier. It can switch the scenario and model, fill in the form and add surfaces, and run any Transform chain.
+3. It can read the challenge, a scenario with its limits and markers, the form, your past attempts and your Dossier. It can switch the scenario and model, fill in the form and add surfaces, run any Transform chain, work in tabs of its own behind yours, name tries, compare attempts, and read and add to your Library.
 4. Its calls wait their turn behind your own clicks. What it writes over can be brought back under Write, as with an answer in Chat.
 5. The button with the bolt in the Arena toolbar lists what was asked, and turns the connection off.
 6. For any other assistant, Copy Command gives the command to start.
@@ -187,11 +209,11 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 2. Chat, and the model under the Arena's boxes: your text goes to the model you picked, when you press Send or Ask. In a chat about a scenario, the brief with its markers, the texts in the page's boxes, what the page shows of an attempt and your last result go along. When an answer has filled in something the Arena would refuse, the list of mistakes is sent back to the same assistant by itself, twice at most and never to a paid model; the menu named Sees turns each of them off. If the main model fails, the same text goes to the fallback you picked.
 3. Scripts: Translate sends your text to your own model. With no model picked there is a Google button instead, which sends it to Google. Respell sends nothing.
 4. Dossier: Ask My Model sends what the briefs say about that world, and its markers, to your main model, or the fallback, when you press it. Your notes are not sent.
-5. An assistant you connected: whatever it reads through Swan Singer goes to the company behind it. That can be briefs, attempts, the form, and your Dossier with its notes.
+5. An assistant you connected: whatever it reads through Swan Singer goes to the company behind it. That can be briefs, attempts, the form, your named tries, your Library, and your Dossier with its notes.
 6. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
 7. Nothing else. There is no tracking and no account.
 
-Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
+Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`, `tries.json`, `library.json`, and the folders `Sources` and `Evidence`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
 
 ## Contributing
 

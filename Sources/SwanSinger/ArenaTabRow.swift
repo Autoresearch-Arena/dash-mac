@@ -162,7 +162,11 @@ struct TabCommands: View {
         let tabs = desk.tabs
         Button("New Tab") { show(); tabs.add() }.keyboardShortcut("t", modifiers: [.control, .command]).disabled(tabs.room == 0)
         Button("Copy This Tab") { show(); Task { do { try await tabs.copy(tabs.front) } catch { tabs.front.problem = error.localizedDescription } } }.disabled(tabs.room == 0)
-        Button("Rename This Tab…") { show(); tabs.renaming = tabs.frontTab }
+        Button("Rename This Tab…") {
+            show()
+            tabs.shared.showPage = true   // one tab alone has its row only above the page, and the row asks for the name
+            tabs.renaming = tabs.frontTab
+        }
         Button("Next Tab") { show(); tabs.step(1) }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(tabs.list.count == 1)
         Button("Previous Tab") { show(); tabs.step(-1) }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(tabs.list.count == 1)
         Button("Close Tab") { show(); tabs.close(tabs.front) }.keyboardShortcut("w", modifiers: [.control, .command]).disabled(tabs.list.count == 1)

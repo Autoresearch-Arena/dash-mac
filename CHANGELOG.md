@@ -8,6 +8,18 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
 
+- What: a tab for each try. Up to eight pages side by side, each with its own form, scenario, model and unsent text, on the Arena screen and beside Chat. A tab can be copied as often as there is room.
+- Why: a second idea or a second model meant wiping the form or waiting for the run.
+- How it helps: runs go on in the tabs behind, and the mark on a tab says how it is doing. Unsent text from before the update is in the first tab.
+- What: named tries. A try gets a name such as AU-01, versions, tags and an idea; the Arena's results join it by themselves, and your own outcome stands beside them.
+- What: Compare. Two attempts next to each other with every change marked, and an evidence file with a checksum.
+- What: 📖 Library, a new screen (Command-B): prompts, techniques, sources and notes on each model.
+- What: OpenCode can be connected in Settings, beside Claude Code, Codex and Gemini. The list of what assistants asked for is on Chat as well.
+- How it helps assistants: they can work in tabs behind yours, name and look up tries, compare attempts, and use the Library.
+- Moved: the names of techniques on the Notes screen now come from the Library.
+
+## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
+
 - What: Claude Code, Codex and Gemini can now work in Swan Singer. A fifth step in Settings has a switch and a Connect button for each one found on your Mac.
 - Why: only MrGoose could be driven by an assistant. This is the first part of closing that gap; the plan is `plans/26-Dec-2026-close-the-gaps-plan.md`.
 - How it helps: an assistant can read the challenge, a scenario with its markers, the form, your attempts and your Dossier, switch the scenario and model, fill in the form, and run any Transform chain. It is told at once what the Arena would refuse.

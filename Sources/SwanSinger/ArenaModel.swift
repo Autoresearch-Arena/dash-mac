@@ -160,9 +160,31 @@ final class ArenaModel {
         let isNew = now.running && glance?.running != true
         if isNew { judged = Set(attempts.filter { $0.summary.outcome != .pending }.map(\.id)) }
         else if !now.running, now.boxes > 0 || now.folded || now.scenario != glance?.scenario { judged = nil }
-        guard now != glance else { return }
-        glance = now
-        shared.tabs?.keep()
+        if now != glance {
+            glance = now
+            shared.tabs?.keep()
+        }
+        // An empty form can come without a new address, or too late for the look that follows one. Copied text waits for it.
+        if let arrival, arrival.needsForm, now.boxes > 0, now.scenario == arrival.scenario, scenarioID == arrival.scenario {
+            run { [self] in
+                form = try await page?.form()
+                try await settleIn()
+            }
+        }
+    }
+
+    /// Loads the page again, because you signed in on another tab since it was opened. The new page comes up empty, so what
+    /// was typed on this one becomes unsent text first.
+    func loadAgain() {
+        isSignedOut = false
+        run(waits: true) { [self] in
+            guard let page, let url = page.view.url else { return }
+            form = try await page.form()
+            for field in form?.fields ?? [] where field.kind == nil && !field.value.isEmpty && draft(field) == nil {
+                (drafts[key(field)], bases[key(field)]) = (field.value, field.value)
+            }
+            open(url)
+        }
     }
 
     /// Ends this tab for good: its page, and the unsent text it kept.
@@ -212,7 +234,8 @@ final class ArenaModel {
         // The last challenge stays readable while you are on another page; it is replaced when a new one opens.
         guard let now else { return }
         if isInFront { shared.settings.set(Self.address(now), forKey: "arenaChallenge") }   // for a version without tabs
-        if known?.slug != now { (known, form, attemptID) = (shared.challenge(now), nil, nil) }
+        // What this page was still to be brought to belongs to the challenge you left.
+        if known?.slug != now { (known, form, attemptID, arrival) = (shared.challenge(now), nil, nil, nil) }
         shared.tabs?.keep()
     }
 
@@ -269,6 +292,8 @@ final class ArenaModel {
     private func read(_ known: ArenaChallenge, from page: ArenaPage, again: Bool) async throws {
         try await known.claim(for: self)
         defer { known.release(self) }
+        // Another tab was told to slow down while this one waited. Its words are the page helper's own.
+        if shared.slowed, !again { throw EngineError(message: "The Arena asked to slow down, so nothing was read. Press Refresh in a few minutes.") }
         // Another tab may have read it while this one waited.
         if again || known.challenge?.signedIn != true { known.challenge = try await page.challenge(known.slug) }
     }
@@ -408,6 +433,7 @@ final class ArenaModel {
     /// Fills the form with your drafts, or only those of some boxes.
     private func fillNow(_ only: Set<FormField.ID>? = nil) async throws {
         guard let form, pageMatches else { return }
+        let mine = turn
         // A web page's text box holds plain line breaks only, so Windows ones are changed first.
         let changed = form.fields.compactMap { field in
             clashes(field) || only?.contains(field.id) == false ? nil : draft(field).map { (field, $0.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")) }
@@ -416,6 +442,7 @@ final class ArenaModel {
         // A menu takes only real clicks.
         let loan = if let page, changed.contains(where: { $0.0.kind == "choice" && $0.0.value != $0.1 }) { await takeScreen(page) } else { Int?.none }
         defer { giveBack(loan) }
+        if mine != turn { throw CancellationError() }   // the page was replaced while this waited for the screen
         guard !changed.isEmpty, let answer = try await page?.fill(changed, in: form.scenario) else { return }
         self.form = answer.form
         for (field, text) in changed where answer.form.fields.contains(where: { $0.id == field.id && $0.value == text }) {
@@ -536,6 +563,8 @@ final class ArenaModel {
     }
     /// Those that belong to the scenario on the page.
     var replacedHere: [KeptText] { replaced.filter { $0.id.hasPrefix(keyStart) } }
+    /// Also those of other scenarios.
+    var hasReplaced: Bool { !replaced.isEmpty }
     var canBringMineBack: Bool { form?.fields.contains { field in replaced.contains { $0.id == key(field) } } ?? false }
     /// Anything you have typed in those boxes since then is kept in the same way.
     func bringMineBack() {

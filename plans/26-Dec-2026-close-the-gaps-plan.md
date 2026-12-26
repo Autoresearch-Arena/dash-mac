@@ -24,15 +24,15 @@ Keep this table true. Before you start a piece, write "in progress" with your na
 | 1. The connection | nothing | Built, Claude Opus 5.6 Low, 26 Dec 2026; a real Claude Code session read the live page through it; filling in the live form not tried yet |
 | 2. First tools: everything the app can do today | 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; a real Claude Code session read the live page through it; filling in the live form not tried yet |
 | 3. Connect button, light and list of calls | 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; a real Claude Code session read the live page through it; filling in the live form not tried yet |
-| 4. A tab for each try | the waiting line from 1 | Not started |
+| 4. A tab for each try | the waiting line from 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; not yet used on the live page |
 | 5. One try, several models | 0, 4 | Not started |
 | 6. What the agent did, step by step | 0 | Not started |
-| 7. Names and outcomes for tries | 4 | Not started |
-| 8. Two results side by side | 6, 7 | Not started |
+| 7. Names and outcomes for tries | 4 | Built, Claude Opus 5.6 Low, 26 Dec 2026; whether live attempts come back with exactly the text of the form is not known yet |
+| 8. Two results side by side | 6, 7 | Built, Claude Opus 5.6 Low, 26 Dec 2026; the agent's steps join once piece 6 has them |
 | 9. Looking around a scenario's world | 0 | Not started |
 | 10. Chat challenges and follow-up messages | 0, 7 | Not started |
-| 11. The rest of the tools, sending among them | 0, 2, 5 to 10 | Not started |
-| 13. The library: prompts, techniques, sources, notes on each model | 7 | Not started |
+| 11. The rest of the tools, sending among them | 0, 2, 5 to 10 | Tabs, tries, mark, compare and library are built; the rest waits for 5, 6, 9 and 10 |
+| 13. The library: prompts, techniques, sources, notes on each model | 7 | Built, Claude Opus 5.6 Low, 26 Dec 2026 |
 | 12. Fit together: review, README, changelog, look at the app | all | Not started |
 
 Pieces 1 to 3 come first, because they are useful by themselves: after them an assistant can already read, fill and check the form. Piece 4 can start as soon as piece 1 has pushed its one change to ArenaModel.
@@ -116,7 +116,7 @@ Done when: each works against the made-up pages.
 
 ### 3. Connect button, light and list of calls
 
-1. A new step in Settings, "Let an assistant work here", with a switch and one Connect button for each tool found on this Mac: Claude Code, Codex and Gemini. Connect uses that tool's own command to add a connection. Disconnect takes it out again. For anything else, the text to paste is shown with a Copy button.
+1. A new step in Settings, "Let an assistant work here", with a switch and one Connect button for each tool found on this Mac: Claude Code, Codex, Gemini and OpenCode. Connect uses that tool's own command to add a connection. Disconnect takes it out again. For anything else, the text to paste is shown with a Copy button.
 2. A light in the Arena toolbar while an assistant is connected.
 3. A list of what it asked for, newest first, in plain words, with a Stop button that ends the connection at once.
 4. The screen says plainly that what an assistant reads goes to the company behind it.

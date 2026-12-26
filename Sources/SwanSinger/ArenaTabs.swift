@@ -20,7 +20,7 @@ final class ArenaTabs {
     private(set) var list: [ArenaModel]
     private(set) var frontTab: UUID
     var front: ArenaModel { list.first { $0.tab == frontTab } ?? list[0] }
-    var room: Int { Self.most - list.count }
+    var room: Int { max(0, Self.most - list.count) }
     var question: Question?
     /// The tab whose name is being changed.
     var renaming: UUID?
@@ -51,13 +51,19 @@ final class ArenaTabs {
         if let data, saved == nil {
             // A list that cannot be read is set aside, and the tabs that had unsent text are found by that.
             settings.set(data, forKey: Self.key + "Unreadable")
-            tabs = settings.dictionaryRepresentation().keys.compactMap { $0.hasPrefix("arenaDrafts.") ? UUID(uuidString: String($0.dropFirst(12))) : nil }.map { KeptTab(id: $0) }
+            tabs = settings.dictionaryRepresentation().compactMap { name, texts in
+                guard name.hasPrefix("arenaDrafts."), let id = UUID(uuidString: String(name.dropFirst(12))), let key = (texts as? [String: String])?.first(where: { !$0.value.isEmpty })?.key else { return nil }
+                // A text's key begins with its challenge and its scenario, so the tab can open there.
+                let parts = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+                return KeptTab(id: id, slug: parts[0].isEmpty ? nil : parts[0], scenario: parts.count > 1 ? parts[1] : nil)
+            }
         }
         // As it was before there were tabs: one, at the challenge you had open last.
         if saved == nil { tabs.insert(KeptTab(slug: ArenaPage.slug(of: settings.url(forKey: "arenaChallenge")), isFirst: true), at: 0) }
         if tabs.isEmpty { tabs = [KeptTab()] }
         list = tabs.map { ArenaModel(shared: shared, kept: $0) }
-        frontTab = saved?.front ?? tabs[0].id
+        let front = saved?.front
+        frontTab = tabs.first { $0.id == front }?.id ?? tabs[0].id
         shared.tabs = self
     }
 
@@ -84,7 +90,7 @@ final class ArenaTabs {
         frontTab = model.tab
         if hasStarted { model.start() }
         // You signed in on another tab since this page was opened.
-        if model.isSignedOut, model.challenge?.signedIn == true { model.page?.view.reload() }
+        if model.isSignedOut, model.challenge?.signedIn == true { model.loadAgain() }
         keep()
         if isNew { changed() }
     }
@@ -131,8 +137,8 @@ final class ArenaTabs {
         await source.lookNow()
         guard let start = list.firstIndex(where: { $0 === source }) else { throw Self.gone }
         let scenario = source.pageMatches ? source.scenarioID : source.form?.scenario ?? source.scenarioID
-        var arrival = Arrival(model: source.modelName ?? "", texts: source.texts)
-        if source.arrival?.needsForm == true, arrival.texts.isEmpty { arrival.texts = source.arrival?.texts ?? [] }   // a copy of a copy
+        var arrival = Arrival(model: source.modelName ?? "", scenario: scenario, texts: source.texts)
+        if let waiting = source.arrival, waiting.needsForm, waiting.scenario == scenario, arrival.texts.isEmpty { arrival.texts = waiting.texts }   // a copy of a copy
         let copies = (1...min(max(times, 1), room)).compactMap { number -> ArenaModel? in
             let name = source.tabName.isEmpty ? nil : unused(source.tabName)
             let copy = add(KeptTab(name: name, slug: source.challengeSlug, scenario: scenario.isEmpty ? nil : scenario, model: source.modelName), pane: source.pane, at: start + number, inFront: false)
@@ -164,11 +170,15 @@ final class ArenaTabs {
             if model.arrival == nil || !hasStarted { return }   // nothing to open it for
             throw EngineError(message: model.problem ?? "The page of this tab did not open.")
         }
+        var quiet = 0
         for _ in 0..<900 {
             guard !model.isClosed else { throw Self.gone }
             guard let arrival = model.arrival, !arrival.needsForm else { return }
             if let problem = model.pageProblem { throw EngineError(message: "The Arena did not load: \(problem)") }
             if !model.busy, let problem = model.problem { throw EngineError(message: problem) }
+            // Nothing more will come, for example because the Arena shows its sign-in first.
+            quiet = !model.busy && model.slug == nil && model.page?.view.isLoading == false ? quiet + 1 : 0
+            if quiet > 30 { throw EngineError(message: "The page of tab \(model.title) does not show its challenge. Ask the user to look at that tab in Swan Singer; it may want a sign-in.") }
             try await Task.sleep(for: .milliseconds(100))
         }
         throw EngineError(message: "The page of tab \(model.title) did not finish loading. Look at it, then try again.")
