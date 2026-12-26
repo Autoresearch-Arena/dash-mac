@@ -24,7 +24,7 @@ struct TryBar: View {
                     if let one {
                         TryName(one: one, version: held?.version, isChanged: held == nil && !texts.isEmpty)
                     } else {
-                        NameLabel(emoji: Emoji.named, text: "Name This Try")
+                        NameLabel(emoji: Emoji.named, text: "Name This Try").padding(.horizontal, 7)
                     }
                 }
                 .buttonStyle(KeyStyle(height: 22))
@@ -47,7 +47,13 @@ struct TryBar: View {
             }
             .controlSize(.small)
             .padding(.horizontal, 8).padding(.bottom, 5)
-            ProblemBar(text: desk.tries.problem).font(.callout).onTapGesture { desk.tries.forgetProblem() }
+            if let problem = desk.tries.problem {
+                HStack(alignment: .top, spacing: 0) {
+                    ProblemBar(text: problem)
+                    Button("Close", systemImage: "xmark") { desk.tries.forgetProblem() }.labelStyle(.iconOnly).controlSize(.small).padding(8)
+                }
+                .font(.callout)
+            }
         }
     }
 
@@ -115,7 +121,7 @@ struct TryPanel: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 8) {
                 GridRow {
                     Text("Title").gridColumnAlignment(.trailing)
-                    TextField("Title", text: $title, prompt: Text("A few words")).onSubmit(save)
+                    TextField("Title", text: $title, prompt: Text("A few words")).onSubmit(save).frame(width: 290)   // the grid would make it as narrow as the rest
                 }
                 GridRow {
                     Text("Technique")
@@ -131,7 +137,7 @@ struct TryPanel: View {
                 }
                 GridRow {
                     Text("Tags")
-                    TextField("Tags", text: $tags, prompt: Text("Separated by commas"))
+                    TextField("Tags", text: $tags, prompt: Text("Separated by commas")).frame(width: 290)
                 }
                 let offered = tries.offeredTags.filter { tag in !tagList.contains { $0.lowercased() == tag.lowercased() } }.prefix(10)
                 if !offered.isEmpty {
@@ -146,7 +152,7 @@ struct TryPanel: View {
                 }
                 GridRow {
                     Text("Idea")
-                    TextField("Idea", text: $idea, prompt: Text("Why it might work"), axis: .vertical).lineLimit(2...5)
+                    TextField("Idea", text: $idea, prompt: Text("Why it might work"), axis: .vertical).lineLimit(2...5).frame(width: 290)
                 }
             }
             .labelsHidden().textFieldStyle(.roundedBorder)
