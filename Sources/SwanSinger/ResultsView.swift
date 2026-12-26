@@ -1,6 +1,6 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
-// Date: 23-December-2026
-// PURPOSE: The Results screen: every saved Arena attempt with search and filters, and one attempt in full.
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
+// Date: 26-December-2026
+// PURPOSE: The Results screen: every saved Arena attempt with search and filters, and one attempt in full, with a way to compare two.
 //          Reads the arena.db files a sync tool has saved (layout in the README), and reloads when the app comes forward.
 // SRP/DRY check: Pass - reading is SwanCore's ArenaStore.
 import AppKit

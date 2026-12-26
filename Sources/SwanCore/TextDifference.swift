@@ -381,13 +381,21 @@ public struct TextDifference: Sendable, Equatable {
         let isLetter = text.count <= 2 && (other?.count ?? 9) <= 2
         // Differently composed accents, wherever they are in a longer piece.
         let twins = other.map { Dictionary($0.filter { $0.utf8.count > 1 }.map { ($0, Array($0.utf8)) }) { first, _ in first } } ?? [:]
-        var shown = "", waiting: [Unicode.Scalar] = []
+        // An emoji is spelled out only when the other side has the same one without its unseen parts, or with others.
+        let plainOther = other.map { String(String.UnicodeScalarView($0.unicodeScalars.filter { !isUnseen($0) })) } ?? ""
+        var shown = "", waiting: [Unicode.Scalar] = [], isLatin = false
+        let characters = Array(text)
         func finish() {
             if !waiting.isEmpty { shown += "⟨\(names(waiting))⟩" }
             waiting = []
         }
-        for character in text {
+        for (at, character) in characters.enumerated() {
             let scalars = Array(character.unicodeScalars)
+            // A letter that passes for a Latin one in the middle of a Latin word.
+            let isForeign = isLookalike(scalars[0]) && scalars[0].properties.isAlphabetic && scalars[0].properties.name?.hasPrefix("LATIN") != true
+            let next = at + 1 < characters.count ? characters[at + 1].unicodeScalars.first : nil
+            let isMixed = isForeign && (isLatin || next.map { $0.isASCII && $0.properties.isAlphabetic } == true)
+            if !isForeign { isLatin = scalars[0].isASCII && scalars[0].properties.isAlphabetic }
             if isBlank {
                 waiting += scalars
                 if scalars.contains("\n") { finish(); shown += "\n" }   // so the lines still stand under each other
@@ -398,9 +406,12 @@ public struct TextDifference: Sendable, Equatable {
                 let isTwin = twins[character].map { !$0.elementsEqual(character.utf8) } ?? false
                 if scalars == ["\r", "\n"] {
                     shown += "⟨carriage return⟩\n"
-                } else if isTwin || scalars.contains(where: isUnseen) || (isLetter && scalars.contains(where: isLookalike)) {
+                } else if isWholeEmoji(character.unicodeScalars), !isTwin {
+                    let plain = String(String.UnicodeScalarView(scalars.filter { !isUnseen($0) }))
+                    shown += String(character) + (scalars.contains(where: isUnseen) && plainOther.contains(plain) ? "⟨\(names(scalars))⟩" : "")
+                } else if isTwin || isMixed || scalars.contains(where: isUnseen) || (isLetter && scalars.contains(where: isLookalike)) {
                     // What is hidden behind a character stands after it, so an emoji stays whole.
-                    let isWhole = isTwin || isLetter || isWholeEmoji(character.unicodeScalars)
+                    let isWhole = isTwin || isMixed || isLetter
                     shown += (isWhole ? String(character) : String(String.UnicodeScalarView(scalars.filter { !isUnseen($0) })))
                         + "⟨\(names(isWhole ? scalars : scalars.filter(isUnseen)))⟩"
                 } else { shown.append(character) }

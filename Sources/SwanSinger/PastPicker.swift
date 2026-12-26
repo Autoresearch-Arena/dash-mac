@@ -1,7 +1,7 @@
-// Author: Claude Opus 5.6 (Max, later High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Max, later High, then Low)
+// Date: 26-December-2026
 // PURPOSE: Past submissions on every text screen: the Past button with its list, the strip that shows which submission
-//          you are working from, the Send To menu of one attempt, and the menu command.
+//          you are working from, the Send To menu of one attempt, and the menu command. The same list also finds the second attempt for Compare.
 // SRP/DRY check: Pass - state that outlives the list is PastModel; one attempt in full is the Results screen's detail view.
 import SwanCore
 import SwiftUI

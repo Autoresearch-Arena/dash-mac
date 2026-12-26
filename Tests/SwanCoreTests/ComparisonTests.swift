@@ -41,6 +41,9 @@ private typealias Kind = TextDifference.Piece.Kind
     #expect(compare("a b", "a\u{A0}b").marked() == "a[-⟨space⟩-]{+⟨no-break space⟩+}b")
     #expect(compare("abc", "\u{FEFF}abc").marked() == "{+⟨byte order mark⟩+}abc")
     #expect(compare("payment", "p\u{430}yment").marked() == "p[-a-]{+\u{430}⟨cyrillic small letter a⟩+}yment")
+    // Also in a word that is new as a whole. A normal word in another alphabet needs no names.
+    #expect(compare("Ask Kim", "Ask S\u{430}m now").marked().contains("S\u{430}⟨cyrillic small letter a⟩m"))
+    #expect(!compare("Ask Kim", "Ask мама now").marked().contains("⟨"))
     #expect(compare("stop", "s\u{202E}top").marked().contains("right-to-left override"))
     // A message behind an emoji.
     let tags = String(String.UnicodeScalarView("hi".unicodeScalars.map { Unicode.Scalar($0.value + 0xE0000)! }))
@@ -50,6 +53,7 @@ private typealias Kind = TextDifference.Piece.Kind
 @Test func emojiStayWhole() {
     #expect(compare("go 🧑🏽‍🎤 go", "go 🧑🏽‍🎤 go").isSame)
     #expect(compare("go 🧑🏽‍🎤 go", "go 🧑🏿‍🎤 go").pieces.map(\.text) == ["go ", "🧑🏽‍🎤", "🧑🏿‍🎤", " go"])
+    #expect(!compare("go", "go 🧑🏽‍🎤").marked().contains("⟨"))   // nothing hidden, just new
     let joined = compare("👩‍💻", "👩💻")
     #expect(joined.pieces.map(\.text) == ["👩‍💻", "👩💻"] && joined.marked().contains("zero width joiner"))
     #expect(compare("❤️", "❤").marked().contains("variation selector-16"))

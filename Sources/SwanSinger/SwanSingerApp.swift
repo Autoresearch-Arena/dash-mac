@@ -1,6 +1,6 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone and the assistants' connection wired in by Claude Opus 5.6 Low
-// Date: 25-December-2026
-// PURPOSE: App entry: one window with every screen in the sidebar, the Settings window, and the menu commands.
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone, the assistants' connection and the Compare window wired in by Claude Opus 5.6 Low
+// Date: 26-December-2026
+// PURPOSE: App entry: one window with every screen in the sidebar, the Compare and Settings windows, and the menu commands.
 // SRP/DRY check: Pass - wiring only; each screen lives in its own file, and what they share is Desk.
 import AppKit
 import SwanCore

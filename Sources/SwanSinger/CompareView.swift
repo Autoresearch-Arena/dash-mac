@@ -33,7 +33,8 @@ struct CompareView: View {
                 notices
                 Palette.line.frame(height: 1)
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) { content(found) }.padding(8)
+                    // Not a lazy one: there are only a few boxes, and it left the last ones out.
+                    VStack(alignment: .leading, spacing: 8) { content(found) }.padding(8)
                 }
                 .id(model.asked)   // two other attempts start at the top, and nothing of the last ones is kept
             } else if model.problem != nil {

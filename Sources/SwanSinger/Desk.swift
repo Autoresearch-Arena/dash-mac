@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High and Low); Tone wired in by Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 (Max, later High and Low); Tone and Compare wired in by Claude Opus 5.6 Low
+// Date: 26-December-2026
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
 // SRP/DRY check: Pass - what a screen does with a text is that screen's own business; which models to ask is ModelRoles.
