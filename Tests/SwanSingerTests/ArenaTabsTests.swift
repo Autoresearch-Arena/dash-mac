@@ -394,8 +394,30 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     #expect(tabs.front === tabs.list[1])
 }
 
-/// A chat's question stays with the tab it was asked in, and a chat opens the tab that is on its scenario.
-@MainActor @Test func aTabKeepsItsOwnBoxesInView() async throws {
+/// An answer in Chat can take minutes. It fills the tab it was asked in, whichever is in front by then.
+@MainActor @Test func anAnswerGoesToTheTabItWasAskedIn() async throws {
+    let bench = Bench(), tabs = bench.tabs, chat = bench.desk.chat
+    defer { bench.done() }
+    try await bench.start()
+    let first = tabs.front, second = try #require(tabs.add())
+    try await bench.settle(second)
+    #expect(first.tag != nil && first.tag == second.tag)
+    let id = chat.begin(title: "T1", on: first.tag)
+    tabs.shared.asked[id] = first.tab
+    chat.answered(id, ChatMessage(role: .assistant, text: "Here it is.\n\n```Ticket #1: body\nFrom the answer\n```\n"))
+    for _ in 0..<100 where first.form?.fields[1].value.isEmpty != false { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(tabs.front === second)
+    #expect(try await values(first) == ["", "From the answer"])
+    #expect(try await values(second) == ["", ""])
+    // Asked in a tab that was closed since: it goes nowhere by itself.
+    tabs.drop(first.tab)
+    chat.answered(id, ChatMessage(role: .assistant, text: "```Ticket #1: body\nLate\n```\n"))
+    try await Task.sleep(for: .milliseconds(600))
+    #expect(try await values(second) == ["", ""])
+}
+
+/// Each page is a view of its own, and only the front tab's is in the window.
+@MainActor @Test func theWindowShowsTheFrontTabsPage() async throws {
     let bench = Bench(), tabs = bench.tabs
     defer { bench.done() }
     bench.openWindow()

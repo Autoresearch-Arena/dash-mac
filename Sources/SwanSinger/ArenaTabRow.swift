@@ -12,17 +12,27 @@ struct ArenaTabRow: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            // With many tabs the row scrolls, and the one in front is always in view.
-            ScrollViewReader { reader in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 2) { ForEach(tabs.list, id: \.tab) { TabButton(tabs: tabs, model: $0) } }
+            // In a narrow row the models go first. After that it scrolls, with the one in front always in view.
+            ViewThatFits(in: .horizontal) {
+                all(models: true)
+                all(models: false)
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal) { all(models: false) }.scrollIndicators(.never)
+                        .onChange(of: tabs.frontTab, initial: true) { _, now in reader.scrollTo(now) }
                 }
-                .scrollIndicators(.never)
-                .onChange(of: tabs.frontTab) { _, now in reader.scrollTo(now) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if let busy = tabs.clicking, busy !== tabs.front {
                 Text("Filling in \(busy.title)").foregroundStyle(Palette.pending).lineLimit(1).fixedSize().padding(.horizontal, 4)
                     .help("Its page is on the screen for a moment, because menus on it take only real clicks. Yours comes back by itself.")
+            }
+            if tabs.list.count > 3 {
+                Menu("All Tabs", systemImage: "chevron.down") {
+                    ForEach(Array(tabs.list.enumerated()), id: \.element.tab) { at, model in
+                        Button("\(at + 1)  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(model.state.words)") { tabs.show(model) }
+                    }
+                }
+                .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("All \(tabs.list.count) tabs")
             }
             Button("New Tab", systemImage: "plus") { tabs.add() }.labelStyle(.iconOnly).buttonStyle(.borderless)
                 .disabled(tabs.room == 0)
@@ -38,6 +48,10 @@ struct ArenaTabRow: View {
             Button("Keep It", role: .cancel) {}
         } message: { Text("\($0.reason) Closing the tab lets go of it.") }
         .modifier(RenameAlert(tabs: tabs))
+    }
+
+    private func all(models: Bool) -> some View {
+        HStack(spacing: 2) { ForEach(tabs.list, id: \.tab) { TabButton(tabs: tabs, model: $0, showsModel: models) } }
     }
 }
 
@@ -61,6 +75,7 @@ private struct RenameAlert: ViewModifier {
 private struct TabButton: View {
     let tabs: ArenaTabs
     let model: ArenaModel
+    let showsModel: Bool
     @State private var isOver = false
 
     var body: some View {
@@ -70,7 +85,7 @@ private struct TabButton: View {
                 HStack(spacing: 4) {
                     TabMark(state: state)
                     Text(model.title).fontWeight(isFront && !isAlone ? .semibold : nil).lineLimit(1)
-                    if let name = model.modelName { Text(name).foregroundStyle(Palette.quiet).lineLimit(1) }
+                    if showsModel, let name = model.modelName { Text(name).foregroundStyle(Palette.quiet).lineLimit(1) }
                 }
                 .frame(maxWidth: 220, alignment: .leading).fixedSize()
                 .contentShape(.rect)
