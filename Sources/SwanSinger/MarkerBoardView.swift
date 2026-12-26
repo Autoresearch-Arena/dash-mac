@@ -220,71 +220,47 @@ private struct MarkerCard: View {
     }
 }
 
-/// Usernames, channels and posts: only names, as close together as they fit. Names that are easy to mix up come first,
-/// in a frame of their own, with the signs that differ in colour.
+/// Usernames, channels and posts: only names, as close together as they fit, in the Arena's order. Names that are easy to
+/// mix up stay where they are. They are tinted, with the signs that differ in colour, and the help text names the others.
 private struct NameGrid: View {
     let cards: [MarkerBoard.Card]
     let pairs: [MarkerBoard.Lookalike]
     let model: MarkerBoardModel
 
     var body: some View {
-        let sets = sets
-        let paired = Set(sets.joined().map(\.id))
-        if !sets.isEmpty {
-            Text("Easy to mix up").font(.system(size: 11)).foregroundStyle(Palette.lit)
-            ForEach(sets, id: \.first?.id) { set in
-                Flow(spacing: 3) {
-                    ForEach(set) { card in key(card, text: marked(card), more: reasons(for: card)) }
-                }
-                .padding(4).frame(maxWidth: .infinity, alignment: .leading)
-                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.lit.opacity(0.45)) }
-            }
-        }
         Flow(spacing: 3) {
-            ForEach(cards.filter { !paired.contains($0.id) }) { card in
+            ForEach(cards) { card in
+                let more = reasons(for: card)
                 // More than one form is not expected here, but none may be left out.
                 ForEach(card.forms) { form in
-                    MarkerKey(marker: form.marker, text: Text(card.forms.count == 1 ? card.title : "\(card.title) \(form.label)"), spoken: card.title, model: model)
+                    MarkerKey(marker: form.marker, text: card.forms.count == 1 ? marked(card) : Text("\(card.title) \(form.label)"), spoken: card.title, more: more, model: model)
+                        .overlay {
+                            if !more.isEmpty {
+                                RoundedRectangle(cornerRadius: 5).fill(Palette.lit.opacity(0.13)).strokeBorder(Palette.lit.opacity(0.6)).allowsHitTesting(false)
+                            }
+                        }
                 }
             }
         }
     }
 
-    @ViewBuilder private func key(_ card: MarkerBoard.Card, text: Text, more: String) -> some View {
-        ForEach(card.forms) { MarkerKey(marker: $0.marker, text: text, spoken: card.title, more: more, model: model) }
-    }
-
-    /// Names that are paired with each other, directly or through a third one.
-    private var sets: [[MarkerBoard.Card]] {
-        var sets: [Set<String>] = []
-        for pair in pairs {
-            let both: Set = [pair.first.card, pair.second.card]
-            let touching = sets.filter { !$0.isDisjoint(with: both) }
-            sets.removeAll { !$0.isDisjoint(with: both) }
-            sets.append(touching.reduce(both) { $0.union($1) })
-        }
-        return sets.map { set in cards.filter { set.contains($0.id) } }.sorted { one, two in
-            (cards.firstIndex { $0.id == one.first?.id } ?? 0) < (cards.firstIndex { $0.id == two.first?.id } ?? 0)
-        }
-    }
-
-    /// Letters of one width, so two names under each other can be compared sign by sign.
     private func marked(_ card: MarkerBoard.Card) -> Text {
         let differs = pairs.flatMap { [$0.first, $0.second] }.filter { $0.card == card.id }.reduce(into: Set<Int>()) { $0.formUnion($1.differs) }
+        guard !differs.isEmpty else { return Text(card.title) }
         var name = AttributedString()
         for (at, sign) in card.title.enumerated() {
             var piece = AttributedString(String(sign))
-            piece.font = .system(size: 11, weight: differs.contains(at) ? .bold : .regular, design: .monospaced)
-            if differs.contains(at) { (piece.foregroundColor, piece.backgroundColor) = (Palette.lit, Palette.lit.opacity(0.2)) }
+            if differs.contains(at) { (piece.font, piece.foregroundColor) = (.system(size: 11, weight: .bold), Palette.lit) }
             name += piece
         }
         return Text(name)
     }
 
+    /// The names it is easy to take this one for, and why. Empty for most.
     private func reasons(for card: MarkerBoard.Card) -> String {
         pairs.compactMap { pair in
-            pair.first.card == card.id ? "\n\(pair.second.name): \(pair.reason.rawValue.lowercased())"
-                : pair.second.card == card.id ? "\n\(pair.first.name): \(pair.reason.rawValue.lowercased())" : nil
+            pair.first.card == card.id ? "\nEasy to mix up with \(pair.second.name): \(pair.reason.rawValue.lowercased())"
+                : pair.second.card == card.id ? "\nEasy to mix up with \(pair.first.name): \(pair.reason.rawValue.lowercased())" : nil
         }.joined()
     }
 }

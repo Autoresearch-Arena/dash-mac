@@ -143,7 +143,6 @@ public struct MarkerBoard: Sendable, Hashable {
 
         // Only real usernames are compared. A tag with a job, such as tag_owner, is named for the job, not for the username.
         let pairs = Self.pairs(in: sorted[.usernames] ?? [])
-        sorted[.usernames] = sorted[.usernames].map { Self.together($0, pairs) }
         lookalikes = pairs
         groups = Kind.allCases.compactMap { kind in sorted[kind].map { Group(kind: kind, cards: $0) } }
     }
@@ -393,23 +392,5 @@ public struct MarkerBoard: Sendable, Hashable {
         let start = zip(short.squashed, long.squashed).prefix { $0 == $1 }.count
         let end = zip(short.squashed.reversed(), long.squashed.reversed()).prefix { $0 == $1 }.count
         return size >= 8 && start >= 3 && end >= 3 && (start + end) * 10 >= long.squashed.count * 7 ? .variation : nil
-    }
-
-    /// Lookalikes first and side by side, then the others, both in the Arena's order.
-    private static func together(_ cards: [Card], _ pairs: [Lookalike]) -> [Card] {
-        var near: [String: [String]] = [:]
-        for pair in pairs {
-            near[pair.first.card, default: []].append(pair.second.card)
-            near[pair.second.card, default: []].append(pair.first.card)
-        }
-        let known = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0) })
-        var placed: Set<String> = [], first: [Card] = []
-        func place(_ id: String) {
-            guard placed.insert(id).inserted, let card = known[id] else { return }
-            first.append(card)
-            near[id]?.forEach(place)
-        }
-        for card in cards where near[card.id] != nil { place(card.id) }
-        return first + cards.filter { !placed.contains($0.id) }
     }
 }

@@ -107,10 +107,10 @@ private extension MarkerBoard {
     #expect(naming("") == nil)
 }
 
-@Test func lookalikesArePairedAndSideBySide() throws {
+@Test func lookalikesArePairedAndStayWhereTheyAre() throws {
     let board = MarkerBoard(markers: shop, brief: brief)
     #expect(board.lookalikes.map { "\($0.first.name) \($0.second.name) \($0.reason)" } == ["marldrift marl_d variation", "moss_reed mossreed separator", "tinkettle t1nkettle digit"])
-    #expect(board.ids(.usernames).map { $0.dropFirst(4) } == ["marldrift", "marl_d", "moss_reed", "mossreed", "tinkettle", "t1nkettle", "copperpot", "quietfern"])
+    #expect(board.ids(.usernames).map { $0.dropFirst(4) } == ["copperpot", "marldrift", "quietfern", "marl_d", "moss_reed", "mossreed", "tinkettle", "t1nkettle"])
     #expect(board.lookalikes[1].first.differs == [4] && board.lookalikes[1].second.differs == [])
     #expect(board.lookalikes[2].first.differs == [1] && board.lookalikes[2].second.differs == [1])
     #expect(board.lookalikes(of: "tag_mossreed").count == 1 && board.lookalikes(of: "tag_copperpot").isEmpty)
