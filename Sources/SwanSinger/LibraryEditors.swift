@@ -132,7 +132,9 @@ private struct PromptEditor: View {
                           text: Binding { text(at).text } set: { new in changeText(at) { NamedText(name: $0.name, text: new, spot: $0.spot) } },
                           isAlone: prompt.texts.count == 1,
                           choose: { name, spot in changeText(at) { NamedText(name: name, text: $0.text, spot: spot) } },
-                          remove: { change { $0.texts.remove(at: at) } })
+                          remove: { takeOut("A box of") { $0.texts.remove(at: at) } })
+                    // New boxes when one goes, or Undo in the next one would bring in the text of the one that went.
+                    .id("\(prompt.texts.count) \(at)")
             }
             Button("Add a Box") { change { $0.texts.append(NamedText(name: "Text \($0.texts.count + 1)", text: "")) } }
                 .controlSize(.small).help("For a prompt that goes in several boxes of the form")
@@ -143,12 +145,13 @@ private struct PromptEditor: View {
                         Spacer(minLength: 0)
                         SendMenu(text: prompt.followUps[at], screen: .library, from: nil)
                         Button("Copy") { Clipboard.copy(prompt.followUps[at]) }.disabled(prompt.followUps[at].isEmpty)
-                        Button("Remove", systemImage: "xmark") { change { $0.followUps.remove(at: at) } }.labelStyle(.iconOnly).help("Take this follow-up out")
+                        Button("Remove", systemImage: "xmark") { takeOut("A follow-up of") { $0.followUps.remove(at: at) } }.labelStyle(.iconOnly).help("Take this follow-up out")
                     }
                     .controlSize(.small)
                     ExactBox(text: Binding { now.followUps.indices.contains(at) ? now.followUps[at] : "" }
                                        set: { new in change { if $0.followUps.indices.contains(at) { $0.followUps[at] = new } } })
                 }
+                .id("\(prompt.followUps.count) \(at)")
             }
             Button("Add a Follow-up") { change { $0.followUps.append("") } }.controlSize(.small).help("What to say next in the same chat")
             LongField(name: "Notes", hint: "Only for you; never sent", text: bind(\.notes))
@@ -166,6 +169,13 @@ private struct PromptEditor: View {
         body(&one)
         one.changed = .now
         model.edit(.prompt(one))
+    }
+    /// Its text goes along, so this can be taken back like a deletion.
+    private func takeOut(_ part: String, _ body: (inout Library.Prompt) -> Void) {
+        var one = now
+        body(&one)
+        one.changed = .now
+        model.put(.prompt(one), said: "\(part) “\(Library.Item.prompt(one).title.prefix(60))” was taken out.")
     }
     private func bind<Value>(_ path: WritableKeyPath<Library.Prompt, Value>) -> Binding<Value> {
         Binding { now[keyPath: path] } set: { new in change { $0[keyPath: path] = new } }
@@ -303,7 +313,7 @@ private struct SourceEditor: View {
             if source.file == nil {
                 ScrollView { LongField(name: "Notes", hint: "What it says. Swan Singer does not open the link by itself.", text: bind(\.notes)).padding(8) }
             } else {
-                LongField(name: "Notes", text: bind(\.notes)).padding([.horizontal, .bottom], 8).frame(maxHeight: 150)
+                LongField(name: "Notes", text: bind(\.notes)).padding([.horizontal, .bottom], 8).frame(maxHeight: 120)
                 TextPane(title: "Text of the file", text: text) {
                     Text(state).foregroundStyle(Palette.quiet)
                     Button("Copy") { Clipboard.copy(text) }.disabled(text.isEmpty)

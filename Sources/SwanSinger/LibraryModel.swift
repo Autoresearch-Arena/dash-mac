@@ -179,8 +179,8 @@ final class LibraryModel {
     func edit(_ item: Library.Item) {
         library.put(item)
         index.put(item)
-        // Taking an assistant's change back now would take your own along.
-        if step?.id == item.id { step = nil }
+        // Taking the last change back now would take what you typed along.
+        if step?.id == item.id { step = nil; forgetUndo() }
         saveSoon()
         if isSearching { search() }
     }
@@ -220,9 +220,14 @@ final class LibraryModel {
 
     /// A change by an assistant, which nobody watched being made.
     func put(byAssistant item: Library.Item) {
+        put(item, said: "An assistant \(library.item(item.id) == nil ? "added" : "changed") “\(item.title.prefix(60))”.")
+    }
+
+    /// Any other change that is worth a way back in sight.
+    func put(_ item: Library.Item, said: String) {
         let before = library.item(item.id)
-        set(item.id, to: item, named: "Assistant’s Change")
-        step = Step(id: item.id, said: "An assistant \(before == nil ? "added" : "changed") “\(item.title.prefix(60))”.", before: before)
+        set(item.id, to: item, named: "Library Change")
+        step = Step(id: item.id, said: said, before: before)
     }
 
     func takeBack() {

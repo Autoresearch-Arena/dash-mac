@@ -36,7 +36,7 @@ struct LibraryView: View {
     var body: some View {
         HSplitView {
             LibraryShelf(model: model)
-                .frame(minWidth: 230, idealWidth: 270, maxWidth: 380, maxHeight: .infinity)
+                .frame(minWidth: 230, idealWidth: 270, maxWidth: 310, maxHeight: .infinity)
             VStack(spacing: 0) {
                 LibraryBars(model: model)
                 if let id = model.selection, let item = model.library.item(id) {

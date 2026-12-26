@@ -104,6 +104,16 @@ import WebKit
     #expect(library.library.prompts.map(\.title) == ["First copy"])
     undo.undo(); undo.undo(); undo.undo()
     #expect(library.library.prompts.isEmpty && library.problem == nil)
+
+    // What you type after a change is never undone along with it.
+    grouped { library.add(.prompt(one)) }
+    var other = one
+    other.title = "Changed"
+    grouped { library.put(byAssistant: .prompt(other)) }
+    #expect(library.step != nil)
+    other.title = "Typed"
+    library.edit(.prompt(other))
+    #expect(library.step == nil && !undo.canUndo && library.library.prompts[0].title == "Typed")
 }
 
 @MainActor @Test func anUnreadableLibraryIsNotWrittenOver() throws {
