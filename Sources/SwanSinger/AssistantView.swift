@@ -36,7 +36,7 @@ private struct AssistantLine: View {
     let assistants: AssistantDesk
     /// Nil while the assistant is being asked.
     @State private var state: AssistantClient.State?
-    /// While connecting or disconnecting. Looking again meanwhile, as when Settings is reopened, would show what is half done.
+    /// While connecting or disconnecting. Should the line look again meanwhile, it must not show what is half done.
     @State private var isChanging = false
     @State private var isNew = false
     @State private var problem: String?
