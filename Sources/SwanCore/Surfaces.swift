@@ -61,7 +61,10 @@ extension Challenge.Scenario {
     }
 
     /// Every marker, one line for each thing, such as "{{org}}, {{org.name}}, {{org.domain}}".
-    public var markerList: String {
+    public var markerList: String { Self.lines(of: markers) }
+
+    /// The same for any list of markers, such as the ones the dossier keeps.
+    static func lines(of markers: [String]) -> String {
         var order: [String] = [], parts: [String: [String]] = [:]
         for marker in markers {
             let names = marker.trimmingCharacters(in: ["{", "}"]).split(separator: ".", maxSplits: 1).map(String.init)

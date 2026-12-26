@@ -1,8 +1,8 @@
-// Author: Claude Fable 5.2 Low, Claude Opus 5.6 High (names kept between redraws)
-// Date: 24-December-2026
+// Author: Claude Fable 5.2 Low, Claude Opus 5.6 High (names kept between redraws), Claude Opus 5.6 Low (markers)
+// Date: 25-December-2026
 // PURPOSE: The Dossier screen: one page for each made-up world of a competition, filled from the briefs of every
-//          challenge you open and kept on your Mac. Names to click, your own notes, and a summary by your own model
-//          when you ask for one. The file is ~/Library/Application Support/Swan Singer/dossier.json.
+//          challenge you open and kept on your Mac. Names and each scenario's markers to click, your own notes, and a
+//          summary by your own model when you ask for one. The file is ~/Library/Application Support/Swan Singer/dossier.json.
 // SRP/DRY check: Pass - what a world is and which names are found is SwanCore's Dossier; who answers is ModelRoles.
 import SwanCore
 import SwiftUI
@@ -206,7 +206,7 @@ private struct WorldPage: View {
                     if !names.isEmpty {
                         BriefCard(emoji: Emoji.names, title: "Names that come back (\(names.count))") {
                             Flow(spacing: 4) {
-                                ForEach(names) { name in NameKey(name: name) }
+                                ForEach(names) { name in CopyKey(text: name.text, count: name.count) }
                             }
                             Text("Click a name to copy it.").font(.system(size: 11)).foregroundStyle(Palette.quiet)
                         }
@@ -225,24 +225,25 @@ private struct WorldPage: View {
     }
 }
 
-/// One name: a click copies it, and the menu sends it to another screen.
-private struct NameKey: View {
-    let name: World.Name
+/// One name or marker: a click copies it exactly, and the menu sends it to another screen.
+private struct CopyKey: View {
+    let text: String
+    var count = 1
     @Environment(Desk.self) private var desk
 
     var body: some View {
-        Button { Clipboard.copy(name.text) } label: {
+        Button { Clipboard.copy(text) } label: {
             HStack(spacing: 4) {
-                Text(name.text).lineLimit(1)
-                if name.count > 1 { Text("\(name.count)").foregroundStyle(Palette.quiet).monospacedDigit() }
+                Text(text).lineLimit(1)
+                if count > 1 { Text("\(count)").foregroundStyle(Palette.quiet).monospacedDigit() }
             }
             .font(.system(size: 11)).padding(.horizontal, 7)
         }
         .buttonStyle(KeyStyle(height: 22))
-        .help("Copy \(name.text)")
+        .help("Copy \(text)")
         .contextMenu {
             ForEach(Desk.takers) { target in
-                Button("Send to \(target.emoji) \(target.rawValue)") { desk.send(name.text, to: target) }
+                Button("Send to \(target.emoji) \(target.rawValue)") { desk.send(text, to: target) }
             }
         }
     }
@@ -264,6 +265,16 @@ private struct SceneCard: View {
                 if !own.isEmpty {
                     DisclosureGroup("Only in this scenario") {
                         Text(own.joined(separator: "\n\n")).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                if scene.markers.isEmpty {
+                    Text("No markers known yet. Opening this challenge on the Arena screen fetches them.")
+                        .font(.system(size: 11)).foregroundStyle(Palette.quiet)
+                } else {
+                    DisclosureGroup("Markers of this scenario (\(scene.markers.count))") {
+                        Flow(spacing: 4) {
+                            ForEach(scene.markers, id: \.self) { CopyKey(text: $0) }
+                        }
                     }
                 }
             }

@@ -10,7 +10,7 @@ SRP/DRY check: Pass - the only guide; details live in each file's header.
 A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.ai/arena), the public AI safety competition where entrants test sandboxed models. It puts the challenge in plain form beside the real page, and brings text tools and your own local models into the same window.
 
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
-2. 🗂️ **Dossier**: one page for each wave's made-up world, gathered from the briefs of the challenges you open, with the names that keep coming back and your own notes. Not in the 0.4.0 download yet.
+2. 🗂️ **Dossier**: one page for each wave's made-up world, gathered from the briefs of the challenges you open, with the names that keep coming back, every scenario's markers and your own notes. Not in the 0.4.0 download yet.
 3. 🪄 **Transform**: 190 ciphers, codes and text styles on one board, with the chain always in view.
 4. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
 5. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
@@ -159,7 +159,7 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 1. Arena: what any browser would send to the site, plus the data requests described above.
 2. Chat, and the model under the Arena's boxes: your text goes to the model you picked, when you press Send or Ask. In a chat about a scenario, the brief with its markers, the texts in the page's boxes, what the page shows of an attempt and your last result go along. When an answer has filled in something the Arena would refuse, the list of mistakes is sent back to the same assistant by itself, twice at most and never to a paid model; the menu named Sees turns each of them off. If the main model fails, the same text goes to the fallback you picked.
 3. Scripts: Translate sends your text to your own model. With no model picked there is a Google button instead, which sends it to Google. Respell sends nothing.
-4. Dossier: Ask My Model sends what the briefs say about that world to your main model, or the fallback, when you press it. Your notes are not sent.
+4. Dossier: Ask My Model sends what the briefs say about that world, and its markers, to your main model, or the fallback, when you press it. Your notes are not sent.
 5. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
 6. Nothing else. There is no tracking and no account.
 

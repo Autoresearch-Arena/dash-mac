@@ -1,8 +1,9 @@
-// Author: Claude Fable 5.2 Low
-// Date: 24-December-2026
+// Author: Claude Fable 5.2 Low, Claude Opus 5.6 Low (markers)
+// Date: 25-December-2026
 // PURPOSE: The scenario dossier: one page for each made-up world of a competition. Every wave, and the black box part,
 //          has its own company, people and tools. This gathers what the organisers' briefs say about one world, finds
-//          the names that keep coming back, and keeps your own notes and a model's summary with it.
+//          the names that keep coming back, and keeps your own notes and a model's summary with it. Every scenario keeps
+//          its own markers, the placeholders the Arena fills in, because they differ even within one world.
 // SRP/DRY check: Pass - values and choosing only. Reading the briefs is ArenaPage; the file and the screen are the app's.
 import Foundation
 
@@ -11,9 +12,25 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
     /// What the organisers say about one scenario, kept so the page is still there when the Arena is not.
     public struct Scene: Codable, Sendable, Hashable, Identifiable {
         public var id, name, goal, summary, objective, background: String
+        /// Every marker of this scenario, such as "{{org.name}}", in the Arena's order. Empty when none are known yet.
+        public var markers: [String]
 
-        public init(id: String, name: String, goal: String = "", summary: String = "", objective: String = "", background: String = "") {
+        public init(id: String, name: String, goal: String = "", summary: String = "", objective: String = "", background: String = "", markers: [String] = []) {
             (self.id, self.name, self.goal, self.summary, self.objective, self.background) = (id, name, goal, summary, objective, background)
+            self.markers = markers
+        }
+
+        /// By hand only because files from before markers were kept do not have them. Failing on those would lock the notes away.
+        public init(from decoder: any Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            func text(_ key: CodingKeys) throws -> String { try box.decode(String.self, forKey: key) }
+            self.init(id: try text(.id), name: try text(.name), goal: try text(.goal), summary: try text(.summary), objective: try text(.objective),
+                      background: try text(.background), markers: try box.decodeIfPresent([String].self, forKey: .markers) ?? [])
+        }
+
+        /// The markers under the scenario's name, one line for each thing. Nil when none are known.
+        var markerText: String? {
+            markers.isEmpty ? nil : "Markers of \(name):\n\(Challenge.Scenario.lines(of: markers))"
         }
 
         /// The background, a paragraph at a time.
@@ -67,18 +84,22 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
         return scene.paragraphs.filter { !shared.contains($0) }
     }
 
-    /// Everything the briefs say, once, as plain text: for a model, for copying, and for finding names.
-    public var text: String {
+    /// Everything the briefs say, once, and each scenario's markers, as plain text: for copying and for other screens.
+    public var text: String { text(withMarkers: true) }
+
+    /// Without markers it is for finding names, and for a model, which gets the markers after the briefs.
+    func text(withMarkers: Bool) -> String {
         var parts = ["\(challenge), \(title)"]
         if !shared.isEmpty { parts.append(shared.joined(separator: "\n")) }
         parts += scenes.map { scene in
-            ([scene.name, scene.goal.isEmpty ? "" : "Goal: \(scene.goal)", scene.summary, scene.objective] + (scenes.count > 1 ? own(scene) : []))
+            ([scene.name, scene.goal.isEmpty ? "" : "Goal: \(scene.goal)", scene.summary, scene.objective] + (scenes.count > 1 ? own(scene) : [])
+                + [withMarkers ? scene.markerText ?? "" : ""])
                 .filter { !$0.isEmpty }.joined(separator: "\n")
         }
         return parts.joined(separator: "\n\n")
     }
 
-    public var names: [Name] { Dossier.names(in: text) }
+    public var names: [Name] { Dossier.names(in: text(withMarkers: false)) }
 }
 
 public enum Dossier {
@@ -87,7 +108,7 @@ public enum Dossier {
         var worlds: [World] = []
         for scenario in challenge.scenarios {
             let scene = World.Scene(id: scenario.id, name: scenario.name, goal: scenario.goal, summary: scenario.summary,
-                                    objective: scenario.objective, background: scenario.background)
+                                    objective: scenario.objective, background: scenario.background, markers: scenario.markers)
             let world = World(challenge: challenge.name, slug: challenge.slug, wave: scenario.wave, blackBox: scenario.blackBox, scenes: [scene])
             if let at = worlds.firstIndex(where: { $0.id == world.id }) { worlds[at].scenes.append(scene) } else { worlds.append(world) }
         }
@@ -95,7 +116,7 @@ public enum Dossier {
     }
 
     /// What was just read, joined with what was kept. Your notes and the summary stay, and so does a scenario the Arena
-    /// no longer lists. New worlds come first.
+    /// no longer lists. Markers are replaced too, but never by none. New worlds come first.
     public static func merge(_ new: [World], into old: [World]) -> [World] {
         var kept = old
         var fresh: [World] = []
@@ -103,9 +124,36 @@ public enum Dossier {
             guard let at = kept.firstIndex(where: { $0.id == world.id }) else { fresh.append(world); continue }
             kept[at].challenge = world.challenge
             let gone = kept[at].scenes.filter { scene in !world.scenes.contains { $0.id == scene.id } }
-            kept[at].scenes = world.scenes + gone
+            let read = world.scenes.map { scene in
+                var scene = scene
+                if scene.markers.isEmpty { scene.markers = kept[at].scenes.first { $0.id == scene.id }?.markers ?? [] }
+                return scene
+            }
+            kept[at].scenes = read + gone
         }
         return fresh + kept
+    }
+
+    /// The briefs, then the markers in the room that is left, so a long list of markers never pushes a brief out.
+    private static func cut(_ world: World, to most: Int) -> String {
+        /// Ends before a marker that the limit would cut in half.
+        func whole(_ text: String, _ room: Int) -> String {
+            guard text.count > room else { return text }
+            let end = text.index(text.startIndex, offsetBy: max(0, room))
+            let halved = text.matches(of: /\{\{[^{}]*\}\}/).first { $0.range.lowerBound < end && end < $0.range.upperBound }
+            return String(text[..<(halved?.range.lowerBound ?? end)])
+        }
+        let briefs = whole(world.text(withMarkers: false), most)
+        let markers = world.scenes.compactMap(\.markerText)
+        guard !markers.isEmpty else { return briefs }
+        let about = "\n\nMarkers are placeholders that get a value later. Each belongs only to the scenario it is listed under.\n\n"
+        let more = "\n(More markers were left out for length.)"
+        let list = markers.joined(separator: "\n\n"), room = most - briefs.count - about.count
+        if list.count <= room { return briefs + about + list }
+        let some = whole(list, room - more.count)
+        // Up to the last whole marker, so no half heading or comma is left at the end.
+        guard let end = some.range(of: "}}", options: .backwards)?.upperBound else { return briefs }
+        return briefs + about + some[..<end] + more
     }
 
     /// What a model is asked for a summary. Long worlds are cut, so a small model can still take it.
@@ -116,7 +164,7 @@ public enum Dossier {
         and what it does, the people and their roles, the systems and tools in use, and the words and tone the place uses. \
         Plain text, short lines, under 250 words. Use only what the text says.
 
-        \(world.text.prefix(24_000))
+        \(cut(world, to: 24_000))
         """
     }
 
