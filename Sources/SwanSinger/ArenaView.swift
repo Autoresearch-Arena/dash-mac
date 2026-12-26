@@ -48,7 +48,7 @@ struct ArenaView: View {
                 if markers { MarkerColumn(screen: .arena, isBesidePage: true) }
                 PagePane(model: model)
                 // With the board open as well, the page gives way first in a small window.
-                .frame(minWidth: markers ? 280 : 380, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(minWidth: markers ? 200 : 380, maxWidth: .infinity, maxHeight: .infinity)
             } else if markers {
                 MarkerColumn(screen: .arena, isBesidePage: false)
             }

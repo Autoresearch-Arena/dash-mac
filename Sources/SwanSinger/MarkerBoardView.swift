@@ -165,16 +165,18 @@ private struct GroupHeader: View {
     var body: some View {
         let only = group.isOneCard ? group.cards[0] : nil
         let role = only?.role.flatMap { $0 == group.title ? nil : $0 }
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(group.title).fontWeight(.semibold).fixedSize()
-            if let only, case .fixed(let name) = only.naming { Text(name).fontWeight(.medium).foregroundStyle(Palette.accent).lineLimit(1) }
-            if let role { Text(role).foregroundStyle(Palette.quiet).lineLimit(1).help(role) }
-            Spacer(minLength: 0)
-            if group.allChange {
-                Text(only == nil ? "names change every chat" : "changes every chat").foregroundStyle(Palette.quiet).lineLimit(1).layoutPriority(1)
-            }
+        let changes = group.allChange ? Text(only == nil ? "names change every chat" : "changes every chat") : nil
+        let title = HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(group.title).fontWeight(.semibold).foregroundStyle(.primary).fixedSize()
+            if let only, case .fixed(let name) = only.naming { Text(name).fontWeight(.medium).foregroundStyle(Palette.accent) }
+            if let role { Text(role).help(role) }
         }
-        .font(.system(size: 11))
+        // The job is never cut short to make room for the rest.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) { title; Spacer(minLength: 0); changes }
+            VStack(alignment: .leading, spacing: 1) { title; changes }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(1)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 }

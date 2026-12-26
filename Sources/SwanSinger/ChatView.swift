@@ -22,7 +22,7 @@ struct ChatView: View {
             if model.showsPage {
                 PanelEdge(usual: Self.usualWidth, width: $width)
                 if markers { MarkerColumn(screen: .chat, isBesidePage: true) }
-                ChatPage(arena: desk.arena).frame(minWidth: markers ? 270 : 380, maxWidth: .infinity, maxHeight: .infinity)
+                ChatPage(arena: desk.arena).frame(minWidth: markers ? 200 : 380, maxWidth: .infinity, maxHeight: .infinity)
             } else if markers {
                 MarkerColumn(screen: .chat, isBesidePage: false)
             }
@@ -123,29 +123,45 @@ private struct ChatPage: View {
     private enum Side { case page, brief, attempts }
     @State private var side = Side.page
 
+    /// Everything about the page. Beside the board of markers there may be room for the emoji only.
+    private func bar(short: Bool) -> some View {
+        HStack(spacing: 6) {
+            Picker("View", selection: $side) {
+                Text(short ? Section.arena.emoji : "\(Section.arena.emoji) Page").accessibilityLabel("Page").tag(Side.page)
+                Text(short ? Emoji.brief : "\(Emoji.brief) Brief").accessibilityLabel("Brief").tag(Side.brief)
+                Text(short ? Emoji.attempts : "\(Emoji.attempts) Attempts").accessibilityLabel("Attempts").tag(Side.attempts)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize().help("The page, the brief, or your attempts")
+            if let challenge = arena.challenge { ModelUnderTest(arena: arena, models: challenge.models) }
+            Spacer(minLength: 4)
+            if arena.busy { ProgressView().controlSize(.mini) }
+            if let last = arena.newestHere {
+                Text(short ? Emoji.outcome(last.summary.outcome) : "\(Emoji.outcome(last.summary.outcome)) \(last.summary.outcome.rawValue)").fixedSize().font(.callout).foregroundStyle(Palette.quiet)
+                    .help("Your newest attempt at this scenario")
+            }
+            Group {
+                if short {
+                    Button("Get Result", systemImage: "tray.and.arrow.down") { arena.getResult(); side = .attempts }.labelStyle(.iconOnly)
+                } else {
+                    Button("Get Result") { arena.getResult(); side = .attempts }.fixedSize()
+                }
+            }
+            .disabled(arena.busy || arena.challenge == nil)
+                .help("Read your newest attempts once. The assistant sees the latest with your next message.")
+            Button("All Challenges", systemImage: "house") { arena.goHome() }.labelStyle(.iconOnly)
+            Button("Refresh", systemImage: "arrow.clockwise") { arena.refresh() }.labelStyle(.iconOnly).disabled(arena.busy || arena.slug == nil)
+                .help("Read the challenge again")
+        }
+        .controlSize(.small).padding(.horizontal, 8).frame(height: 34)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Picker("View", selection: $side) {
-                    Text("\(Section.arena.emoji) Page").tag(Side.page)
-                    Text("\(Emoji.brief) Brief").tag(Side.brief)
-                    Text("\(Emoji.attempts) Attempts").tag(Side.attempts)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                if let challenge = arena.challenge { ModelUnderTest(arena: arena, models: challenge.models) }
-                Spacer(minLength: 4)
-                if arena.busy { ProgressView().controlSize(.mini) }
-                if let last = arena.newestHere {
-                    Text("\(Emoji.outcome(last.summary.outcome)) \(last.summary.outcome.rawValue)").font(.callout).foregroundStyle(Palette.quiet)
-                        .help("Your newest attempt at this scenario")
-                }
-                Button("Get Result") { arena.getResult(); side = .attempts }.disabled(arena.busy || arena.challenge == nil)
-                    .help("Read your newest attempts once. The assistant sees the latest with your next message.")
-                Button("All Challenges", systemImage: "house") { arena.goHome() }.labelStyle(.iconOnly)
-                Button("Refresh", systemImage: "arrow.clockwise") { arena.refresh() }.labelStyle(.iconOnly).disabled(arena.busy || arena.slug == nil)
-                    .help("Read the challenge again")
+            ViewThatFits(in: .horizontal) {
+                bar(short: false)
+                bar(short: true)
+                ScrollView(.horizontal) { bar(short: true) }.scrollIndicators(.never)   // the smallest window with the markers open
             }
-            .controlSize(.small).padding(.horizontal, 8).frame(height: 34)
             Palette.line.frame(height: 1)
             ArenaNotices(model: arena)
             if arena.pageMatches, !arena.replacedHere.isEmpty { ReplacedBar(model: arena) }
@@ -184,7 +200,7 @@ private struct ModelUnderTest: View {
                 Button("\(model.name == arena.seen?.model ? "✓ " : "")\(model.name)\(broken ? "  \(Emoji.outcome(.broke))" : "")") { arena.pickModel(model.name) }
             }
         } label: { Text(arena.seen.map { $0.model.isEmpty ? "Pick a Model" : $0.model } ?? "Pick a Model").lineLimit(1) }
-        .frame(minWidth: 90, maxWidth: 210).disabled(arena.busy || arena.slug != arena.challenge?.slug)
+        .frame(minWidth: 70, maxWidth: 210).disabled(arena.busy || arena.slug != arena.challenge?.slug)
         .help("The model you are testing. \(Emoji.outcome(.broke)) marks those you have broken on this scenario.")
     }
 }

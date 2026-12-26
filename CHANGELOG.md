@@ -8,6 +8,15 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
 
+- What: 🧷 the Markerboard. Every marker of the scenario you are on, as small buttons in one column between your writing and the Arena page, on both 🦢 Arena and 💬 Chat. One click puts the marker at your cursor.
+- Why: the Arena's own list is a menu of over a hundred entries with a second menu behind it, and you had to find the right one every time.
+- How it helps: the agent's boss is on top, then you, people with the job the brief gives them, other usernames, channels, posts and organisations. Each one appears once, with its forms (first, last, email and so on) side by side. Usernames that are easy to mix up stand together, with the letters that differ in colour. Where the brief says so, it shows a fixed name or "changes every chat"; where it does not, it says nothing.
+- A click goes to the box you used last: under Write, the chat message, or a box on the Arena page itself. A line on top of the board always says which. With no box yet, the marker is copied. Undo takes it back out.
+- The Markers button in the toolbar opens and closes it, and the app remembers. Find searches names, jobs and markers. Right-click copies.
+- To make room, the bar above the page in Chat shows symbols without words when it is narrow, and the page can be narrower while the board is open.
+
+## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
+
 - What: 📼 Tape's examples are now set in the first two white box worlds of the newest challenge in your Dossier, such as WB1 and WB2. The Preset menu has every example once for each. Sender, colleague, channel, bot, repository and services come from that world's briefs in your own Dossier.
 - Why: the made-up bot, server and people fitted no scenario, so all of it had to be typed over.
 - How it helps: people and the organisation are written as that world's own markers, so the Arena puts in the right names in every chat. What a brief does not plainly say keeps the old wording, and the numbers stay made up. Without a Dossier the examples are as before.
