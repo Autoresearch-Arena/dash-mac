@@ -1,0 +1,173 @@
+// Author: Claude Opus 5.6 Low
+// Date: 26-December-2026
+// PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
+//          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
+// SRP/DRY check: Pass - filling and drafts are ArenaModel, the list and whose page is on the screen are ArenaTabs.
+import Foundation
+import SwanCore
+
+/// One tab as it is kept between launches. Everything but the id may be missing, so a later version can add to it.
+struct KeptTab: Codable, Equatable {
+    var id = UUID()
+    var name: String?
+    var tryID: UUID?
+    /// The challenge's short name.
+    var slug: String?
+    var scenario: String?
+    /// The scenario's code and the model, to show before the page is open.
+    var code: String?
+    var model: String?
+    var isFirst: Bool?
+}
+
+/// What a page is brought to once it has loaded. The scenario is the tab's own.
+struct Arrival {
+    var model = ""
+    /// By the names of the boxes, as an assistant writes them, because the page does not have the boxes yet.
+    var texts: [(name: String, text: String)] = []
+    /// Everything is there but an empty form for the texts. The next one gets them.
+    var needsForm = false
+}
+
+/// How a tab is doing, for its mark.
+enum TabState: String {
+    case empty, filled, changed, running, finished, broke, held
+
+    var words: String {
+        switch self {
+        case .empty: "empty"
+        case .filled: "filled in"
+        case .changed: "has text that is not on the page yet"
+        case .running: "running"
+        case .finished: "the run is over; Get Result reads how it ended"
+        case .broke: "broke"
+        case .held: "held"
+        }
+    }
+}
+
+extension ArenaModel {
+    var isInFront: Bool { shared.tabs.map { $0.front === self } ?? true }
+
+    /// The scenario on the page. Before the page was looked at, the one you picked here.
+    private var pageScenario: Challenge.Scenario? {
+        challenge?.scenarios.first { $0.id == (glance.flatMap { $0.scenario.isEmpty ? nil : $0.scenario } ?? scenarioID) }
+    }
+    /// Its short name, such as "WB1S2".
+    var code: String? { pageScenario?.code ?? (lastCode.isEmpty ? nil : lastCode) }
+    /// The model under test by its own name; the page may write something in front of it.
+    var modelName: String? {
+        let said = glance?.model ?? seen?.model ?? lastModel
+        let known = challenge?.models.map(\.name).filter { said.hasSuffix($0) }.max { $0.count < $1.count }
+        return known ?? (said.isEmpty ? nil : said)
+    }
+    var title: String { tabName.isEmpty ? code ?? "New" : tabName }
+
+    var state: TabState {
+        if glance?.running == true { return .running }
+        let here = "\(challengeSlug ?? "")|\(form?.scenario ?? scenarioID)|"
+        if drafts.contains(where: { $0.key.hasPrefix(here) && !$0.value.isEmpty }) || hasDrafts { return .changed }
+        if glance?.attempt ?? (form?.fields.isEmpty == true) {
+            // The newest attempt at this scenario with this model. While a run was seen here, only one that came after it.
+            let shown = attempts.first {
+                $0.summary.title == pageScenario?.name && (modelName == nil || $0.summary.model == modelName) && judged?.contains($0.id) != true
+            }
+            switch shown?.summary.outcome {
+            case .broke: return .broke
+            case .held: return .held
+            case .pending: return .finished
+            case nil: return judged == nil ? .empty : .finished
+            }
+        }
+        let typed = form?.fields.contains { $0.kind == nil && !$0.value.isEmpty } == true
+        // Text in a folded surface is not in the page, so then what was read before counts too.
+        return glance.map { $0.filled || $0.folded && typed } ?? typed ? .filled : .empty
+    }
+
+    /// Looks at the page for the mark. Asks the Arena for nothing, and stays away while something is being done on the page.
+    func look() async {
+        guard let page, slug != nil, !busy, !isLooking else { return }
+        isLooking = true
+        let mine = turn, now = try? await page.glance()
+        guard mine == turn else { return }   // the page was replaced, and whoever came after has a mark of its own
+        isLooking = false
+        if let now { saw(now) }
+    }
+
+    /// The same, but not for longer than a second: a page that hangs must not hold up what you asked for.
+    func lookNow() async {
+        var done = false
+        Task {
+            // One that is under way may have begun before what you just did.
+            for _ in 0..<40 where isLooking { try? await Task.sleep(for: .milliseconds(25)) }
+            await look()
+            done = true
+        }
+        for _ in 0..<40 where !done { try? await Task.sleep(for: .milliseconds(25)) }
+    }
+
+    /// Why closing this tab would lose something. Nil when it would not.
+    func unsent() async -> String? {
+        await lookNow()
+        if glance?.running == true { return "A run is still going in this tab." }
+        if drafts.values.contains(where: { !$0.isEmpty }) || !replacedHere.isEmpty { return "This tab has text that is not on the page yet." }
+        if arrival?.texts.isEmpty == false { return "The text copied to this tab is still waiting for an empty form." }
+        return state == .filled ? "The boxes on this tab's page hold text that was not sent." : nil
+    }
+
+    // MARK: A page that was just opened
+
+    /// Every box with what it holds, unsent text of yours first, for a copy.
+    var texts: [(name: String, text: String)] {
+        guard let form, let formScenario else { return [] }
+        return form.names(in: formScenario).filter { $0.box.kind != "choice" || !text($0.box).isEmpty }.map { ($0.name, text($0.box)) }
+    }
+
+    /// Brings the page to the tab's scenario, model and text, once. For use inside `run`.
+    func settleIn() async throws {
+        guard let wanted = arrival, let page else { return }
+        let mine = turn
+        var trouble: [String] = []
+        if let scenario, form?.scenario != scenario.id {
+            // The page's own buttons do nothing for the first moment after it has loaded, so there is a second try.
+            try await Task.sleep(for: .milliseconds(700))
+            do { try await open(scenario) } catch {
+                do { try await open(scenario) } catch { trouble.append(error.localizedDescription) }
+            }
+        }
+        if !wanted.model.isEmpty, let now = try? await page.look().model, !now.isEmpty, !now.hasSuffix(wanted.model) {
+            do { try await switchModel(wanted.model) } catch { trouble.append(error.localizedDescription) }
+        }
+        if !wanted.texts.isEmpty, let scenario {
+            if pageMatches {
+                // The page opens your last attempt at a scenario, and that has no boxes.
+                if form?.fields.isEmpty == true { form = try await page.fresh() }
+                if form?.fields.isEmpty == true {
+                    arrival?.needsForm = true
+                    note = "The page is showing an attempt. Press New on the page, and the copied text goes in by itself."
+                    return
+                }
+                var fillings: [Filling] = [], lost: [String] = []
+                for (name, text) in wanted.texts {
+                    if let target = scenario.target(named: name, on: form) { fillings.append(Filling(target: target, text: text)) } else if !text.isEmpty { lost.append(name) }
+                }
+                _ = try await putNow(fillings)
+                if let problem { trouble.append(problem) }
+                if !lost.isEmpty { trouble.append("There is no box here for \(lost.formatted(.list(type: .and))).") }
+            } else { trouble.append("The page did not go to \(scenario.code), so the text was not copied.") }
+        }
+        guard mine == turn else { return }   // the page was replaced; the next one starts again
+        arrival = nil
+        if !trouble.isEmpty { problem = trouble.joined(separator: " ") }
+    }
+
+    // MARK: The screen
+
+    /// Real clicks need the page on the screen. This puts it there, also for a tab behind. Give the answer to `giveBack`.
+    func takeScreen(_ page: ArenaPage) async -> Int? {
+        let loan = await shared.tabs?.lend(to: self)
+        await pageOnScreen(page)
+        return loan
+    }
+    func giveBack(_ loan: Int?) { if let loan { shared.tabs?.takeBack(loan) } }
+}

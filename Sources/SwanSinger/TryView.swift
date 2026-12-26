@@ -18,7 +18,7 @@ struct TryBar: View {
             // A fresh form can hold your identity already, and that is nothing to name or to call changed.
             let all = form.texts(in: scenario, text: model.text), texts = TryList.canName(all) ? all : [], held = desk.tries.holding(texts, at: scenario, of: challenge)
             // The page shows an attempt without boxes right after you sent something, and the outcome is still yours to give.
-            let one = held?.one ?? desk.tries.working(at: scenario, of: challenge)
+            let one = held?.one ?? desk.tries.held(in: model)
             let earlier = desk.tries.tries(at: scenario, of: challenge)
             HStack(spacing: 6) {
                 Button { isOpen = true } label: {
@@ -32,7 +32,7 @@ struct TryBar: View {
                 .disabled(one == nil && texts.isEmpty)
                 .help(one.map { "\($0.code) \($0.title). Click to change its name and tags or to say how it ended." } ?? "Give what you wrote a short name, so you can find it and its results again")
                 .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-                    TryPanel(tries: desk.tries, scenario: scenario, challenge: challenge, texts: texts, one: one,
+                    TryPanel(tries: desk.tries, tab: model, scenario: scenario, challenge: challenge, texts: texts, one: one,
                              models: model.challenge?.models.map(\.name) ?? [], onPage: model.seen?.model ?? "") { isOpen = false }
                 }
                 Spacer(minLength: 0)
@@ -61,7 +61,7 @@ struct TryBar: View {
     /// The same way as a past attempt: into the boxes here, with what you typed kept in reach.
     private func bringBack(_ one: Try) {
         let (summary, detail) = one.asAttempt
-        desk.tries.work(on: one)
+        desk.tries.hold(one, in: model)
         model.take(PastInHand(summary: summary, challenge: one.challenge, detail: detail))
     }
 }
@@ -95,6 +95,7 @@ private struct TryName: View {
 
 struct TryPanel: View {
     let tries: TriesModel
+    let tab: ArenaModel
     let scenario: Challenge.Scenario
     let challenge: String
     /// What the form holds now. Empty when there is nothing to name.
@@ -205,13 +206,13 @@ struct TryPanel: View {
     }
 
     private func startAnew() {
-        tries.leave(scenario, of: challenge)
+        tries.hold(nil, in: tab)
         (id, title, idea, problem, isDeleting) = (nil, "", "", nil, false)   // technique and tags are often the same again
     }
 
     private func save() {
         attempt {
-            try tries.save(texts, as: id, title: title, letters: letters, tags: tagList, idea: idea, at: scenario, of: challenge)
+            tries.hold(try tries.save(texts, as: id, title: title, letters: letters, tags: tagList, idea: idea, at: scenario, of: challenge), in: tab)
             close()
         }
     }

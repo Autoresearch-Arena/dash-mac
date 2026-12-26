@@ -22,7 +22,7 @@ extension ArenaModel {
     func carryOn(_ unfinished: Unfinished) { take(unfinished.past, unfinished.texts, whole: false) }
 
     private func take(_ past: PastInHand, _ texts: [NamedText], whole: Bool) {
-        tab = .write
+        pane = .write
         showPage = true
         (unfinished, placing) = (nil, (past, texts))
         run(waits: true) { [self] in
@@ -69,7 +69,8 @@ extension ArenaModel {
         var trouble: String?
         do {
             var left = form.missing(for: spots, in: scenario)
-            if !left.isEmpty { await pageOnScreen(page) }
+            let loan = left.isEmpty ? nil : await takeScreen(page)
+            defer { giveBack(loan) }
             try stillOn()
             while let place = left.first {
                 if let half, half.scenario == scenario.id, half.left == left.count {
@@ -141,7 +142,7 @@ extension ArenaModel {
         guard let form, let challenge, let open = formScenario, challenge.slug == past.challenge, let spot = field.spot,
               PastAttempt(summary: past.summary, challenge: past.challenge).isAt(open, of: challenge),
               let box = form.box(for: spot, in: open), !text(box).isEmpty else { return false }
-        (scenarioID, tab, jump) = (open.id, .write, box.id)
+        (scenarioID, pane, jump) = (open.id, .write, box.id)
         return true
     }
 
@@ -166,7 +167,7 @@ extension ArenaModel {
         for (box, text) in found { replace(text, in: box) }
         jump = found.first?.box.id
         if let form { scenarioID = form.scenario }
-        tab = .write
+        pane = .write
         return nil
     }
 

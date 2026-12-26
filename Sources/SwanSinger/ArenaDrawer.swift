@@ -1,16 +1,31 @@
-// Author: Claude Opus 5.6 (High, later Low)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (High, later Low, also for tabs)
+// Date: 26-December-2026
 // PURPOSE: The model drawer under the Arena's Write boxes: ask your main model about the brief, the text you are writing
 //          or your last result, and put an answer in the box you were last in.
 // SRP/DRY check: Pass - it holds an ordinary saved chat, so asking, stopping and saving are ChatModel's work.
 import SwanCore
 import SwiftUI
 
+/// What the drawers of all tabs have in common: whether they are open, and which chat belongs to which scenario.
+@MainActor @Observable
+final class DrawerMemory {
+    @ObservationIgnored private let settings: UserDefaults
+    var open: Bool { didSet { settings.set(open, forKey: "arenaDrawerOpen") } }
+    /// The saved chat of each scenario, so its answers are still here tomorrow.
+    var chats: [String: String] { didSet { settings.set(chats, forKey: "arenaChats") } }
+
+    init(settings: UserDefaults) {
+        self.settings = settings
+        open = settings.bool(forKey: "arenaDrawerOpen")
+        chats = settings.dictionary(forKey: "arenaChats") as? [String: String] ?? [:]
+    }
+}
+
 @MainActor @Observable
 final class ArenaDrawer {
-    var open = UserDefaults.standard.bool(forKey: "arenaDrawerOpen") {
-        didSet { UserDefaults.standard.set(open, forKey: "arenaDrawerOpen") }
-    }
+    private let memory: DrawerMemory
+    init(memory: DrawerMemory) { self.memory = memory }
+    var open: Bool { get { memory.open } set { memory.open = newValue } }
     /// Your own tick at Brief, and the chat you made it for. Without one, only a new chat is sent the brief.
     var brief: (chat: UUID?, on: Bool)?
     /// Unticked once it has been sent, because the chat remembers it.
@@ -19,17 +34,13 @@ final class ArenaDrawer {
     var message = ""
     /// The last question as you typed it, in case no answer comes.
     var asked: (chat: UUID, question: String)?
-    /// The saved chat of each scenario, so its answers are still here tomorrow.
-    private var chats: [String: String] = UserDefaults.standard.dictionary(forKey: "arenaChats") as? [String: String] ?? [:] {
-        didSet { UserDefaults.standard.set(chats, forKey: "arenaChats") }
-    }
 
     /// Nil until something was asked here, and again once that chat is deleted under Chat.
     func chat(for scenario: String, in chat: ChatModel) -> Conversation? {
-        chats[scenario].flatMap(UUID.init).flatMap(chat.conversation)
+        memory.chats[scenario].flatMap(UUID.init).flatMap(chat.conversation)
     }
-    func keep(_ id: UUID, for scenario: String) { chats[scenario] = id.uuidString }
-    func startOver(_ scenario: String) { chats[scenario] = nil }
+    func keep(_ id: UUID, for scenario: String) { memory.chats[scenario] = id.uuidString }
+    func startOver(_ scenario: String) { memory.chats[scenario] = nil }
 }
 
 extension ArenaModel {
@@ -58,6 +69,7 @@ extension ArenaModel {
         if drawer.result, let last = resultAttachment { seen.append(last) }
         let id = nextChat(in: chat, main: main) ?? chat.begin(title: scenario.code, on: tag)
         drawer.keep(id, for: drawerKey)
+        shared.asked[id] = tab
         chat.send(drawer.message, in: id, with: seen)
         guard chat.busy == id else { return }   // nothing was sent, so nothing is cleared
         drawer.asked = (id, drawer.message)
@@ -66,8 +78,8 @@ extension ArenaModel {
 
     /// Command-J. From anywhere else it opens the drawer rather than closing one you cannot see.
     func toggleDrawer(visible: Bool) {
-        drawer.open = !(visible && tab == .write && drawer.open)
-        tab = .write
+        drawer.open = !(visible && pane == .write && drawer.open)
+        pane = .write
     }
 }
 

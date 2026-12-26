@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Max, later High and Low); Tone, Compare and the Library wired in by Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Max, later High and Low); Tone, Compare, the Library and the Arena's tabs wired in by Claude Opus 5.6 Low
 // Date: 26-December-2026
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
@@ -70,7 +70,9 @@ final class Desk {
         didSet { if screen == .chat, oldValue != .chat { matchChat() } }
     }
     let roles = ModelRoles()
-    let arena = ArenaModel()
+    let tabs: ArenaTabs
+    /// The tab in front. Work that takes a while keeps hold of the one it began in.
+    var arena: ArenaModel { tabs.front }
     let transform = TransformModel()
     let mix: MixModel
     let tone: ToneModel
@@ -99,7 +101,8 @@ final class Desk {
         set { UserDefaults.standard.set(newValue, forKey: "setupShown") }
     }
 
-    init() {
+    init(settings: UserDefaults = .standard) {
+        tabs = ArenaTabs(settings: settings)
         chat = ChatModel(roles: roles)
         dossier = DossierModel(roles: roles)
         scripts = ScriptsModel(roles: roles)
@@ -113,7 +116,9 @@ final class Desk {
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         dossier.changed = { [weak tape] in tape?.know($0) }
         tape.know(dossier.worlds)
-        arena.learned = { [weak past, weak tries] in past?.learned($0, of: $1); tries?.learned($0, of: $1) }
+        tabs.changed = { [weak self] in if self?.screen == .chat { self?.matchChat() } }
+        tabs.showPage = { [weak self] in self?.showPage() ?? {} }
+        tabs.shared.learned = { [weak past, weak tries] in past?.learned($0, of: $1); tries?.learned($0, of: $1) }
     }
 
     /// Runs as the window opens, so the Arena page is loading from the first second whatever you look at. Only the first
@@ -121,7 +126,7 @@ final class Desk {
     func start() {
         guard !started else { return }
         started = true
-        arena.start()
+        tabs.start()
         past.start()
         tries.start()
         assistants.start()
@@ -129,6 +134,21 @@ final class Desk {
             await models.start()
             // Chat and Scripts share a list of their own, which may have been read before the last machine was found.
             if chat.loadingModels || !chat.models.isEmpty { await chat.loadModels() }
+        }
+    }
+
+    /// Puts the Arena page on the screen, for clicks that have to be real. Afterwards the screen you were on comes back.
+    private func showPage() -> () -> Void {
+        let before = screen, wasOpen = screen == .chat ? chat.showsPage : tabs.shared.showPage
+        if screen == .chat {
+            chat.showsPage = true
+            return { [weak self] in if !wasOpen { self?.chat.showsPage = false } }
+        }
+        screen = .arena
+        tabs.shared.showPage = true
+        return { [weak self] in
+            if !wasOpen { self?.tabs.shared.showPage = false }
+            if self?.screen == .arena { self?.screen = before }
         }
     }
 
@@ -196,35 +216,46 @@ final class Desk {
         screen = .chat
         chat.selection = id
         adoptScenario()
-        if let tag = chat.current?.scenario, tag.challenge == arena.challenge?.slug { arena.pick(tag.id) }
+        guard let tag = chat.current?.scenario, tag != arena.tag else { return }
+        // A tab that is on that scenario already comes to the front, rather than taking this one away from its own.
+        if let there = tabs.list.first(where: { $0.tag == tag }) { tabs.show(there) } else if tag.challenge == arena.challenge?.slug { arena.pick(tag.id) }
     }
 
     /// Sends what is in the message box, with what the assistant may see and has not seen yet.
     func ask() {
         guard chat.canSend, !isAsking, let id = chat.selection else { return }
         isAsking = true
+        // The question is about the tab in front now, and so is its answer, whichever is in front by then.
+        let arena = arena, scenario = chatScenario, isOnScenario = chatIsOnScenario
+        tabs.shared.asked[id] = arena.tab
         Task {
             defer { isAsking = false }
-            if chatIsOnScenario { await arena.readBoxes() }
+            if isOnScenario { await arena.readBoxes() }
             guard chat.selection == id else { return }
-            let seen = chatIsOnScenario ? arena.attachments(for: chat.current?.messages ?? [], seeing: chat.sees) : []
-            chat.send(from: origin(for: .chat), with: seen, on: chatScenario)
+            let seen = isOnScenario && arena.tag == scenario ? arena.attachments(for: chat.current?.messages ?? [], seeing: chat.sees) : []
+            chat.send(from: origin(for: .chat), with: seen, on: scenario)
         }
     }
 
     /// Puts an answer's texts in the page's boxes, then has the assistant mend what the Arena would refuse in them, twice at
     /// most. Boxes the answer did not touch are not its business.
     private func fill(from answer: ChatMessage, in id: UUID) {
+        let arena: ArenaModel
+        if let tab = tabs.shared.asked[id] {
+            // The tab it was asked in was closed. The answer keeps its own buttons.
+            guard let asked = tabs.list.first(where: { $0.tab == tab }) else { return }
+            arena = asked
+        } else { arena = self.arena }
         guard chat.fillsPage, chat.conversation(id)?.scenario == arena.tag, arena.tag != nil else { return }
         let fillings = arena.fillings(in: Markup.blocks(answer.text))
         guard !fillings.isEmpty else { return }
-        if screen == .chat { chat.showsPage = true }   // surfaces can only be added to a page that is showing
+        if screen == .chat, arena.isInFront { chat.showsPage = true }   // surfaces can only be added to a page that is showing
         Task {
             // Whatever the page is doing has its turn first.
             for _ in 0..<50 where arena.busy { try? await Task.sleep(for: .milliseconds(200)) }
             guard !arena.busy, chat.conversation(id)?.scenario == arena.tag else { return }
             arena.putInPage(fillings) { [self] boxes in
-                let wrong = arena.problems.filter { boxes.contains($0.box) || newSurfaces(of: boxes).contains($0.box) }
+                let wrong = arena.problems.filter { boxes.contains($0.box) || newSurfaces(of: boxes, in: arena).contains($0.box) }
                 let messages = chat.conversation(id)?.messages ?? []
                 let tries = messages.reversed().filter { $0.role == .user }.prefix { $0.text.hasPrefix(Self.checked) }.count
                 // Asking again by itself must never cost money. The list beside the page has a button for it.
@@ -235,7 +266,7 @@ final class Desk {
     }
 
     /// All boxes of the surfaces these are on: a required one left out is the assistant's to fill in as well.
-    private func newSurfaces(of boxes: Set<FormField.ID>) -> Set<FormField.ID> {
+    private func newSurfaces(of boxes: Set<FormField.ID>, in arena: ArenaModel) -> Set<FormField.ID> {
         let fields = arena.form?.fields ?? []
         let surfaces = Set(fields.filter { boxes.contains($0.id) && $0.injection > 0 }.map(\.injection))
         return Set(fields.filter { surfaces.contains($0.injection) }.map(\.id))
@@ -377,7 +408,7 @@ struct PutBackButton: View {
             Button("Put Back") { desk.putBack(text, to: origin) }
                 .buttonStyle(.borderedProminent)
                 .disabled(text.isEmpty)
-                .help("Put this back in \(origin.scenario), \(origin.name). It waits under Write until you put it in the page.")
+                .help("Put this back in \(origin.scenario), \(origin.name)\(desk.tabs.list.count > 1 ? ", in the tab \(desk.arena.title)" : ""). It waits under Write until you put it in the page.")
         }
     }
 }

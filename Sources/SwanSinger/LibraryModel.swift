@@ -422,7 +422,7 @@ extension Desk {
     /// One text in a box you picked, for a prompt that names none.
     func put(_ text: String, inBox field: FormField) {
         arena.replace(text, in: field)
-        (arena.tab, arena.jump) = (.write, field.id)
+        (arena.pane, arena.jump) = (.write, field.id)
         screen = .arena
     }
 }

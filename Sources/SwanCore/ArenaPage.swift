@@ -157,6 +157,8 @@ public final class ArenaPage {
         let settings = WKWebViewConfiguration()
         // Kept like any browser would, so you stay signed in. It is this app's own store, apart from Safari's.
         settings.websiteDataStore = .default()
+        // The Mac puts a page to sleep when it is not in a window. A run in a tab behind has to go on.
+        settings.preferences.inactiveSchedulingPolicy = .none
         let script = try String(contentsOf: DashEngine.resource("arena-page"), encoding: .utf8)
         settings.userContentController.addUserScript(
             WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
@@ -192,6 +194,27 @@ public final class ArenaPage {
         let seen: Seen = try await ask("look")
         return (seen.model, seen.text)
     }
+    /// What a tab's mark needs to know. Reads what is on the page and nothing else.
+    public struct Glance: Decodable, Sendable, Equatable {
+        /// A run is going; its answer is on its way.
+        public let running: Bool
+        /// An attempt is showing where the form would be.
+        public var attempt: Bool
+        /// Part of the form is folded away, so there may be more text than `filled` knows of.
+        public let folded: Bool
+        public var filled: Bool
+        public let boxes: Int
+        public var scenario, model: String
+
+        /// The form was read since, and says more.
+        public mutating func note(_ form: ArenaForm) {
+            (scenario, attempt) = (form.scenario, form.fields.isEmpty)
+            filled = form.fields.contains { $0.kind == nil && !$0.value.isEmpty }
+        }
+    }
+    public func glance() async throws -> Glance { try await ask("glance") }
+    /// The form, after pressing the page's own New button if an attempt is showing. It has no boxes when there is no such button.
+    public func fresh() async throws -> ArenaForm { try await ask("fresh") }
     public func simplify(_ on: Bool) async throws { _ = try await reply("simplify", [on]) }
 
     /// Puts text in the given fields. The problem is set when the page did not keep the text exactly.

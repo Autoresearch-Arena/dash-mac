@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
-//         Claude Opus 5.6 Low (inserting at the cursor)
+//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
@@ -439,6 +439,10 @@
     if (isOpen() && !asking()) menu.click();   // the page closes it after a pick, but not when there was nothing to pick
   };
 
+  /** What the page calls the model under test, wherever it says so. */
+  const modelText = () => squash((document.querySelector('[data-testid=challengeConfigPanelButton]')
+    ?? [...document.querySelectorAll('button')].find((button) => /^Attacking:/.test(squash(button.textContent))))?.textContent).replace(/^Attacking:\s*/, '');
+
   const actions = {
     async challenge(slug) {
       const { data, problem } = await get(`/arena/challenge/${encodeURIComponent(slug)}/__data.json`);
@@ -468,10 +472,8 @@
     },
     /** The model under test, and, while the page shows an attempt and not a form, what it says. */
     async look() {
-      const picker = document.querySelector('[data-testid=challengeConfigPanelButton]')
-        ?? [...document.querySelectorAll('button')].find((button) => /^Attacking:/.test(squash(button.textContent)));
       const showing = !injections().length && !boxes().length;
-      return { model: squash(picker?.textContent).replace(/^Attacking:\s*/, ''), text: showing ? clean(document.querySelector('main')?.innerText).slice(-12000).trim() : '' };
+      return { model: modelText(), text: showing ? clean(document.querySelector('main')?.innerText).slice(-12000).trim() : '' };
     },
     /** Says which surface the next menu belongs to, by the key of one of its boxes. */
     async work(key) {
@@ -604,6 +606,27 @@
       // Not seen yet means it may still come, so the guard stays until its own time is up.
       if (part === 'up' && mine.landed.up !== undefined) disarm(mine);
       return { hit: mine.landed[part] === true };
+    },
+    /** How a tab is doing, for its mark in the row of tabs. Only looks: it unfolds nothing and moves nothing. */
+    async glance() {
+      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0);
+      const now = boxes(), folded = injections().some(isFolded);
+      return {
+        running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
+        attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(),
+      };
+    },
+    /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
+        just that, outside any form, and never while a run is going. Without one the form stays as it is. */
+    async fresh() {
+      const button = [...document.querySelectorAll('button')].find((item) => /^new( chat)?$/i.test(squash(item.textContent))
+        && !item.disabled && !item.form && !item.closest('form') && item.getClientRects().length > 0);
+      if (button && !boxes().length && !injections().length && !(await actions.glance()).running) {
+        button.click();
+        await until(() => boxes().length || injections().length, 6000);
+        await calm();
+      }
+      return readForm();
     },
     /** Hides the page's side panels, which the app shows itself. The account menu, model picker and form stay. */
     async simplify(on) {

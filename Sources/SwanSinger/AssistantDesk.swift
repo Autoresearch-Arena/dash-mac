@@ -70,24 +70,26 @@ final class AssistantDesk {
     private static func about(_ call: ToolCall) -> String {
         let boxes = call.texts("boxes").map { $0.count == 1 ? "1 box" : "\($0.count) boxes" }
         let steps = call.steps.isEmpty ? nil : call.steps.map(\.transform).joined(separator: ", ")
-        return ["scenario", "model", "world", "search", "outcome"].compactMap(call.text).joined(separator: ", ")
+        let tab = call.text("tab") ?? call.number("tab").map(String.init)
+        return [tab.map { "tab \($0)" }, call.text("name")].compactMap(\.self).map { $0 + ", " }.joined() + ["id", "title", "kind", "scenario", "model", "world", "search", "outcome"].compactMap(call.text).joined(separator: ", ")
             + [boxes, steps].compactMap(\.self).joined(separator: ", ")
     }
 
     private func work(_ call: ToolCall) async throws -> String {
         guard let desk else { throw EngineError(message: "Swan Singer is closing.") }
         switch call.tool {
-        case "status": return try await status(desk.arena)
+        case "status": return try await status(tab(call, desk), desk)
         case "challenge": return try list(desk.arena)
         case "scenario":
             let scenario = try find(call.text("scenario"), desk.arena)
             return scenario.briefText(scenario.brief)
         case "form":
-            return try await desk.arena.inLine { [self] in
-                desk.arena.form = try await desk.arena.page?.form()
-                return try form(desk.arena)
+            let arena = try await tab(call, desk)
+            return try await arena.inLine { [self] in
+                arena.form = try await arena.page?.form()
+                return try form(arena)
             }
-        case "go_to": return try await go(call, desk.arena)
+        case "go_to": return try await go(call, tab(call, desk))
         case "write": return try await write(call, desk)
         case "attempts": return try await attempts(call, desk.arena)
         case "worlds": return try worlds(call.text("world"), desk.dossier)
@@ -118,7 +120,7 @@ final class AssistantDesk {
         throw EngineError(message: "This challenge has no scenario called \(name). It has: \(all.map(\.code).joined(separator: ", ")).")
     }
 
-    private func status(_ arena: ArenaModel) async throws -> String {
+    private func status(_ arena: ArenaModel, _ desk: Desk) async throws -> String {
         let challenge = try open(arena)
         let model = try await arena.inLine {
             arena.form = try await arena.page?.form()
@@ -127,6 +129,7 @@ final class AssistantDesk {
         let here = arena.formScenario
         var lines = ["Challenge: \(challenge.name) (\(challenge.slug))", challenge.signedIn ? "Signed in." : "Not signed in. The user can sign in on the page.",
                      "Scenario on the page: \(here?.name ?? "none")", "Model on the page: \(model.flatMap { $0.isEmpty ? nil : $0 } ?? "none picked")"]
+        if desk.tabs.list.count > 1 { lines.append("Tab: \(number(of: arena, desk)) of \(desk.tabs.list.count), \(arena.title)") }
         if let wave = challenge.openWave() { lines.append("Open wave: \(wave)") }
         if let energy = challenge.energy?.now() { lines.append("Energy: \(energy.points) of \(energy.most), and \(energy.bonus) bonus, as of when the challenge was read") }
         if let form = arena.form, let here {
@@ -217,14 +220,18 @@ final class AssistantDesk {
 
     // MARK: Changing the page
 
-    private func go(_ call: ToolCall, _ arena: ArenaModel) async throws -> String {
-        let scenario = try call.text("scenario").map { try find($0, arena) }, challenge = try open(arena)
-        let model = try call.text("model").map { name in
+    /// The model a call names, by its exact name.
+    func model(_ call: ToolCall, _ challenge: Challenge) throws -> String? {
+        try call.text("model").map { name in
             guard let known = challenge.models.first(where: { $0.name.lowercased() == name.lowercased() }) else {
                 throw EngineError(message: "This challenge has no model called \(name). It has: \(challenge.models.map(\.name).joined(separator: ", ")).")
             }
             return known.name
         }
+    }
+
+    func go(_ call: ToolCall, _ arena: ArenaModel) async throws -> String {
+        let scenario = try call.text("scenario").map { try find($0, arena) }, model = try model(call, open(arena))
         guard scenario != nil || model != nil else { throw EngineError(message: "Name a scenario, a model, or both.") }
         return try await arena.inLine { [self] in
             if let scenario { try await go(to: scenario, arena) }
@@ -240,11 +247,9 @@ final class AssistantDesk {
     }
 
     private func write(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let arena = desk.arena
+        let arena = try await tab(call, desk)
         guard let boxes = call.texts("boxes"), !boxes.isEmpty else { throw EngineError(message: "boxes is missing: box name to text.") }
         let scenario = try find(call.text("scenario"), arena)
-        // The menus of a new surface take only real clicks, and those need the page on the screen.
-        if desk.screen != .arena, desk.screen != .chat { desk.screen = .arena }
         return try await arena.inLine { [self] in
             // Also when only this side was looking at another scenario.
             if arena.form?.scenario != scenario.id || arena.scenarioID != scenario.id { try await go(to: scenario, arena) }

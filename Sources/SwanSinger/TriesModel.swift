@@ -23,9 +23,6 @@ final class TriesModel {
     /// Goes up with every change, so that a list on screen can tell cheaply when to filter again.
     private(set) var revision = 0
     private(set) var problem: String?
-    /// The try last named or put back at each scenario, so that a changed text can become its next version.
-    /// Once every page has a tab with a try of its own, the tab says this instead.
-    private(set) var working: [String: Try.ID] = [:]
 
     @ObservationIgnored weak var desk: Desk?
     @ObservationIgnored private var store = TriesStore(folder: URL.applicationSupportDirectory.appending(path: "Swan Singer"))
@@ -43,7 +40,7 @@ final class TriesModel {
     /// For the tests: a folder of their own, so real tries are never touched.
     func use(folder: URL) {
         store = TriesStore(folder: folder)
-        (shelf, working, problem) = (TryList(), [:], nil)
+        (shelf, problem) = (TryList(), nil)
         start()
     }
 
@@ -63,30 +60,29 @@ final class TriesModel {
     /// Attempts read before it had a name are joined to it right away.
     @discardableResult func keep(_ texts: [NamedText], title: String? = nil, technique: String? = nil, tags: [String]? = nil, idea: String? = nil,
                                  at scenario: Challenge.Scenario, of challenge: String, id: Try.ID? = nil) throws -> (one: Try, news: TryList.News) {
-        let known = desk?.arena.challenge?.slug == challenge ? desk?.arena.attempts ?? [] : []
+        // Every tab on a challenge shares what was read of it.
+        let known = desk?.tabs.list.first { $0.challenge?.slug == challenge }?.attempts ?? []
         let kept = try change { list in
             let kept = try list.keep(texts, title: title, technique: technique, tags: tags, idea: idea, scenario: scenario.code, challenge: challenge, id: id)
             list.match(known, of: challenge)
             return kept
         }
-        work(on: kept.one)
         return (find(kept.one.id) ?? kept.one, kept.news)
     }
 
     /// What the panel under Write says, all of it. `texts` is empty when the form has nothing to name; then only the words
     /// change. Without an id it can still be one that is there, by its title.
-    func save(_ texts: [NamedText], as id: Try.ID?, title: String, letters: String, tags: [String], idea: String,
-              at scenario: Challenge.Scenario, of challenge: String) throws {
+    @discardableResult func save(_ texts: [NamedText], as id: Try.ID?, title: String, letters: String, tags: [String], idea: String,
+                                 at scenario: Challenge.Scenario, of challenge: String) throws -> Try {
         let id = id.flatMap(find)?.id   // it can be gone when another copy of the app is open
         let found = id == nil ? titled(title, at: scenario, of: challenge) : nil, technique = letters.isEmpty ? nil : letters
         // One found by its title was never shown on the panel, so what is there is added to it, and nothing is wiped.
         let tags = (found?.tags ?? []) + tags, idea = found != nil && idea.isEmpty ? nil : idea
         if texts.isEmpty, let known = id ?? found?.id {
             try rename(known, title: title, technique: technique, tags: tags, idea: idea)
-            find(known).map(work)
-        } else {
-            try keep(texts, title: title, technique: technique, tags: tags, idea: idea, at: scenario, of: challenge, id: id)
+            if let one = find(known) { return one }
         }
+        return try keep(texts, title: title, technique: technique, tags: tags, idea: idea, at: scenario, of: challenge, id: id).one
     }
 
     /// Changes what is said about a try, not its texts.
@@ -98,7 +94,7 @@ final class TriesModel {
     func mark(_ id: Try.ID, _ outcome: TryOutcome?, on models: [String]) throws { try change { try $0.mark(id, outcome, on: models) } }
     func delete(_ id: Try.ID) throws {
         try change { try $0.remove(id) }
-        working = working.filter { $0.value != id }
+        for tab in desk?.tabs.list ?? [] where tab.tryID == id { hold(nil, in: tab) }
     }
 
     /// The Arena page has just given these. Nothing happens to one that fits no try.
@@ -132,10 +128,18 @@ final class TriesModel {
         list.filter { $0.challenge == challenge && (scenario == nil || $0.scenario == scenario?.code) }.sorted { $0.newest.date > $1.newest.date }
     }
 
-    func work(on one: Try) { working["\(one.challenge)|\(one.scenario)"] = one.id }
-    /// Leaves the try you were on, so the next text kept is a new one.
-    func leave(_ scenario: Challenge.Scenario, of challenge: String) { working["\(challenge)|\(scenario.code)"] = nil }
-    func working(at scenario: Challenge.Scenario, of challenge: String) -> Try? { working["\(challenge)|\(scenario.code)"].flatMap(find) }
+    // MARK: Tabs
+
+    /// The tab works on this try from now on, so a changed text can become its next version. Nil leaves the one it was on.
+    /// A tab without a name of its own goes by the try's.
+    func hold(_ one: Try?, in tab: ArenaModel) {
+        if tab.tabName.isEmpty || tab.tabName == tab.tryID.flatMap(find)?.code { tab.tabName = one?.code ?? "" }
+        tab.tryID = one?.id
+    }
+    /// The try a tab works on, if it is one for the scenario that tab is at.
+    func held(in tab: ArenaModel) -> Try? {
+        tab.tryID.flatMap(find).flatMap { $0.challenge == tab.challenge?.slug && $0.scenario == tab.scenario?.code ? $0 : nil }
+    }
 
     // MARK: What is offered
 

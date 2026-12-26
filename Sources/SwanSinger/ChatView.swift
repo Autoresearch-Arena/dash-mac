@@ -121,6 +121,7 @@ private struct ChatColumn: View {
 /// The Arena page with a bar on top, as beside a Claude Code session.
 private struct ChatPage: View {
     let arena: ArenaModel
+    @Environment(Desk.self) private var desk
     private enum Side { case page, brief, attempts }
     @State private var side = Side.page
 
@@ -158,6 +159,7 @@ private struct ChatPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ArenaTabRow(tabs: desk.tabs)
             ViewThatFits(in: .horizontal) {
                 bar(short: false)
                 bar(short: true)
@@ -176,7 +178,7 @@ private struct ChatPage: View {
             }
             if arena.pageMatches, arena.form?.fields.isEmpty == false { CheckBar(problems: arena.problems) }
             // Laid over the page rather than in its place, because the page can only be filled while it is there.
-            PagePane(model: arena).overlay {
+            PagePane(model: desk.tabs.shown).overlay {
                 switch side {
                 case .page: EmptyView()
                 case .brief: BriefView(scenario: arena.scenario, models: arena.challenge?.models ?? []).background(Palette.ground)
@@ -185,7 +187,7 @@ private struct ChatPage: View {
             }
         }
         .background(Palette.ground)
-        .task { await arena.follow() }
+        .task(id: arena.tab) { await arena.follow() }
     }
 }
 

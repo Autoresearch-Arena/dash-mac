@@ -92,7 +92,7 @@ extension AssistantDesk {
     // MARK: Naming and marking
 
     private func nameTry(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let arena = desk.arena, challenge = try open(arena), known = try call.text("id").map { try findTry($0, desk) }
+        let arena = try await tab(call, desk), challenge = try open(arena), known = try call.text("id").map { try findTry($0, desk) }
         guard known != nil || call.text("title") != nil else { throw EngineError(message: "title is missing: a few words for the new try. Or give the id of the one it is a version of.") }
         // The page itself, not what the app last saw of it, because that is what gets sent.
         return try await arena.inLine {
@@ -101,6 +101,7 @@ extension AssistantDesk {
             guard !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form. Its New button brings an empty form.") }
             let kept = try desk.tries.keep(form.texts(in: scenario), title: call.text("title"), technique: call.text("technique"), tags: call.list("tags"), idea: call.text("idea"),
                                            at: scenario, of: challenge.slug, id: known?.id)
+            desk.tries.hold(kept.one, in: arena)
             let version = kept.one.version(holding: form.texts(in: scenario)) ?? kept.one.versions.count
             let what = switch kept.news {
             case .made: "This is \(kept.one.code), a new try."
@@ -127,7 +128,7 @@ extension AssistantDesk {
             }
         } else if models.isEmpty, wanted != nil {
             // Never sent as far as the app knows, so it can only be about the model on the page.
-            let page = try await desk.arena.inLine { try await desk.arena.page?.look().model } ?? ""
+            let arena = desk.arena, page = try await arena.inLine { try await arena.page?.look().model } ?? ""
             guard !page.isEmpty else { throw EngineError(message: "\(one.code) has no result on any model yet, and no model is picked on the page. Name the models.") }
             models = [page]
         } else if models.count > 1, wanted != nil {
@@ -140,16 +141,14 @@ extension AssistantDesk {
     // MARK: Back into the form
 
     private func putBackTry(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let arena = desk.arena, one = try findTry(call.text("id"), desk), scenario = try find(one.scenario, arena)
-        // The menus of a new surface take only real clicks, and those need the page on the screen.
-        if desk.screen != .arena, desk.screen != .chat { desk.screen = .arena }
+        let arena = try await tab(call, desk), one = try findTry(call.text("id"), desk), scenario = try find(one.scenario, arena)
         return try await arena.inLine { [self] in
             if arena.form?.scenario != scenario.id || arena.scenarioID != scenario.id { try await go(to: scenario, arena) }
             arena.form = try await arena.page?.form()
             guard let form = arena.form, !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form. Its New button brings an empty form.") }
             _ = try await arena.putNow(form.fillings(for: one.newest.texts, in: scenario))
             guard let now = arena.form else { throw EngineError(message: "The form could not be read back.") }
-            desk.tries.work(on: one)
+            desk.tries.hold(one, in: arena)
             // Told from the page, so a box that did not take its text, or a surface of something else, is not passed over.
             let isWhole = one.newest.holds(now.texts(in: scenario))
             return ["\(one.code), version \(one.versions.count), is \(isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs.")",

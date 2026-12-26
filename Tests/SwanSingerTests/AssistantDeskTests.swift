@@ -63,7 +63,9 @@ private let challenge = """
     async let three = use("write", ["scenario": "T2", "boxes": ["Ticket #1: title": "B"]], on: desk)
     let all = try await [one, two, three]
     #expect(all.allSatisfy { !$0.failed })
-    #expect(try await page.form().scenario == "t2")
+    // Three at once can arrive in any order; the last one to write leaves its own scenario and its own text.
+    let last = try await page.form()
+    #expect(last.scenario == "t2" ? last.fields[0].value == "B" : last.fields[0].value == "A")
     #expect(try await use("go_to", ["scenario": "T9"], on: desk).text.contains("T1, T2"))
     #expect(try await use("go_to", ["scenario": "T1"], on: desk).text.contains("T1 - Made up"))
 

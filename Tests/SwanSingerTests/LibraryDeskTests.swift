@@ -168,7 +168,7 @@ private let challenge = """
     desk.arena.put("Mine", in: fields[0])   // typed in another box, which must stay
     desk.putInForm(one)
     for _ in 0..<100 where desk.arena.busy { try await Task.sleep(for: .milliseconds(20)) }
-    #expect(desk.screen == .arena && desk.arena.tab == .write && desk.arena.unfinished == nil)
+    #expect(desk.screen == .arena && desk.arena.pane == .write && desk.arena.unfinished == nil)
     #expect(desk.arena.text(fields[1]).utf8.elementsEqual(text.utf8) && desk.arena.text(fields[0]) == "Mine")
     #expect(try await page.form().fields.allSatisfy(\.value.isEmpty))   // only under Write; the page is the user's to fill
 
