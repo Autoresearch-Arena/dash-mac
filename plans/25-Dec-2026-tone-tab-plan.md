@@ -60,14 +60,14 @@ Each piece owns its own files. Pieces 1 to 5 are transforms and belong in the tr
 
 | Piece | Needs | State |
 |---|---|---|
-| 1. Typos take a strength | nothing | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
-| 2. Filler words and pauses | nothing | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
-| 3. Word quirks and lazy typing | nothing | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
-| 4. Emoji sprinkle takes a fancy setting | nothing | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
-| 5. Line-break markers, backticks, and other languages | 2 and 3 | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
-| 6. Tone, the choosing: settings, ready-made people, roll number | 1 to 5 | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
-| 7. Tone, what you see: the screen | 6 | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
-| 8. Fit together: sidebar entry, README, changelog, install | 7 | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
+| 1. Typos take a strength | nothing | Done, 25 Dec 2026: Claude Opus 5.6 Low, on groundwork by Claude Fable 5.2 High |
+| 2. Filler words and pauses | nothing | Done, 25 Dec 2026: Claude Opus 5.6 Low, on groundwork by Claude Fable 5.2 High |
+| 3. Word quirks and lazy typing | nothing | Done, 25 Dec 2026: Claude Opus 5.6 Low, on groundwork by Claude Fable 5.2 High |
+| 4. Emoji sprinkle takes a fancy setting | nothing | Done, 25 Dec 2026: Claude Opus 5.6 Low, on groundwork by Claude Fable 5.2 High |
+| 5. Line-break markers, backticks, and other languages | 2 and 3 | Done, 25 Dec 2026: Claude Opus 5.6 Low, on groundwork by Claude Fable 5.2 High |
+| 6. Tone, the choosing: settings, ready-made people, roll number | 1 to 5 | Done, 25 Dec 2026: Claude Opus 5.6 Low, on groundwork by Claude Fable 5.2 High |
+| 7. Tone, what you see: the screen | 6 | Done, 25 Dec 2026: Claude Opus 5.6 Low, on groundwork by Claude Fable 5.2 High |
+| 8. Fit together: sidebar entry, README, changelog, install | 7 | Done, 25 Dec 2026: Claude Opus 5.6 Low, on groundwork by Claude Fable 5.2 High |
 
 Keep this table true. Before starting a piece, change its line to "in progress" with your name and the time, and push that.
 

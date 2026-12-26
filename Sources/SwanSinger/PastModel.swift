@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Max, later High); Tone wired in by Claude Opus 5.6 Low
+// Date: 25-December-2026
 // PURPOSE: State behind past submissions: the joined list, the one you have in hand, pulling one into a screen when you
 //          ask, and pulling the newest in by itself when you ticked that. Files are always read off the main thread.
 // SRP/DRY check: Pass - reading and layout are SwanCore's PastAttempts and PastLayout; the list and strip are PastPicker.
@@ -68,7 +68,7 @@ final class PastModel {
 
     func start() {
         // These screens still hold their text after a restart. The others are empty and may take any.
-        let kept = [Section.transform, .mix, .scripts, .tags].map(\.rawValue)
+        let kept = [Section.transform, .mix, .tone, .scripts, .tags].map(\.rawValue)
         memory.brought = memory.brought.filter { kept.contains($0.key) }
         // Results calls this when it opens, when another folder is chosen and when the app comes forward there.
         desk?.results.refreshed = { [weak self] in self?.refresh() }
@@ -188,7 +188,7 @@ final class PastModel {
         case .arena:
             // A box with a text in it is only shown. Filling it again would undo what you or a chain changed there.
             if desk?.arena.show(field, of: hand) != true { desk?.putBack([(field, field.text)], of: hand) }
-        case .transform, .mix, .scripts, .tape:
+        case .transform, .mix, .tone, .scripts, .tape:
             // Pressing the chip of what is there already must not undo your changes to it.
             if heldField(on: screen)?.id == field.id, box(of: screen)?.isEmpty == false { return }
             give(hand, to: screen, byItself: false)
@@ -212,6 +212,7 @@ final class PastModel {
         return switch screen {
         case .transform: desk.transform.input
         case .mix: desk.mix.input
+        case .tone: desk.tone.input
         case .scripts: desk.scripts.input
         case .tape: desk.tape.place == .closing ? desk.tape.config?.finalPrompt ?? "" : nil
         default: nil
@@ -254,7 +255,7 @@ final class PastModel {
     /// Keeps your changes to its fields with the attempt in hand, so they are there when you come back to a field.
     /// The screen you are on goes last, so its text wins when two hold the same field.
     private func keepChanges(last screen: Section) {
-        for other in [Section.transform, .mix, .scripts, .tape] where other != screen { keepChanges(from: other) }
+        for other in [Section.transform, .mix, .tone, .scripts, .tape] where other != screen { keepChanges(from: other) }
         keepChanges(from: screen)
     }
 

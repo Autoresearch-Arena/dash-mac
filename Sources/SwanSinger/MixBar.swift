@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 High
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 High; Tone wired in by Claude Opus 5.6 Low
+// Date: 25-December-2026
 // PURPOSE: The two rows on top of the Mix screen: the words you picked, and The Rest with its slider. One of them is lit,
 //          and that is the one a click on the board changes. The saved mixes are at the end of the first.
 // SRP/DRY check: Pass - looks only; every change to the mix is MixModel's.
@@ -202,7 +202,7 @@ private struct SaveMixButton: View {
             .disabled(!model.canSave)
             .help("Keep these names, the slider and Join Neighbours for other messages")
             .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-                SaveMixForm(name: model.suggestedName, taken: Set(model.saved.map(\.name))) { name in
+                SaveNameForm(name: model.suggestedName, taken: Set(model.saved.map(\.name))) { name in
                     model.save(as: name)
                     isOpen = false
                 }
@@ -210,7 +210,8 @@ private struct SaveMixButton: View {
     }
 }
 
-private struct SaveMixForm: View {
+/// Asks for a name to save something under. Also used by Tone.
+struct SaveNameForm: View {
     @State var name: String
     let taken: Set<String>
     let save: (String) -> Void

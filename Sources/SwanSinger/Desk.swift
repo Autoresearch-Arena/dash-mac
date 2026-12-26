@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High and Low)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Max, later High and Low); Tone wired in by Claude Opus 5.6 Low
+// Date: 25-December-2026
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
 // SRP/DRY check: Pass - what a screen does with a text is that screen's own business; which models to ask is ModelRoles.
@@ -73,6 +73,7 @@ final class Desk {
     let arena = ArenaModel()
     let transform = TransformModel()
     let mix: MixModel
+    let tone: ToneModel
     let scripts: ScriptsModel
     let tape = TapeModel()
     let tags = TagsModel()
@@ -98,6 +99,7 @@ final class Desk {
         dossier = DossierModel(roles: roles)
         scripts = ScriptsModel(roles: roles)
         mix = MixModel(transform: transform)
+        tone = ToneModel(transform: transform)
         past.desk = self
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         arena.learned = { [weak past] in past?.learned($0, of: $1) }
@@ -240,12 +242,13 @@ final class Desk {
     // MARK: Moving text
 
     /// The screens a text can be sent to, in sidebar order.
-    static let takers: [Section] = [.transform, .mix, .scripts, .tape, .tags, .chat, .notes]
+    static let takers: [Section] = [.transform, .mix, .tone, .scripts, .tape, .tags, .chat, .notes]
 
     func textScreen(_ screen: Section) -> (any TextScreen)? {
         switch screen {
         case .transform: transform
         case .mix: mix
+        case .tone: tone
         case .scripts: scripts
         case .tape: tape
         case .tags: tags

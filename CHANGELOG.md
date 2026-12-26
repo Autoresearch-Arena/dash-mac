@@ -6,6 +6,13 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low, Claude Fable 5.2 High)
+
+- What: 👩🏿‍🎤 Tone is a new screen, between Mix and Scripts (Command-T). It takes clean text and makes it read as if one person typed it. Nine sliders: typos, filler words, pauses, word quirks, lazy typing, emojis, swearing, line-break marks and backticks. A tenth sets how fancy the emojis are, up to singers and dancers in mixed skin tones. Four ready-made people set the sliders for you, and you can save your own.
+- Why: roughening text that a model wrote was done by hand.
+- How it helps: every version has a roll number, so Roll Again gives a fresh one and typing an old number gives that one back. It works in ten languages, found sentence by sentence. The word lists are rough, written from memory, and no native speaker has checked them.
+- Transform has the same six new tools by themselves, under text ops: filler words, pauses, word quirks, lazy typing, line-break marks and backticks. Typos now takes a strength, and knows the Russian keyboard. Emoji sprinkle takes the fancy setting. Without a setting, the older tools do what they did on Latin text; Russian words now also get wrong-key typos.
+
 ## Not yet in a download - 25-December-2026 (Claude Fable 5.2 Low)
 
 - What: 🧑🏼‍🦯‍➡️ Transform has five new tools that work on how an emoji is built. Emoji parts spells out every emoji made of several pieces (person, skin tone, joiner, white cane, joiner, right arrow) and puts it back. Skin tone gives every emoji that takes one a tone, a mix, or none. Emoji jobs turns a plain person or the grey bust into a singer, astronaut, cane user and so on. Face right turns walkers and cane users around. Joiners glues touching emojis with invisible joiners, or breaks them all.

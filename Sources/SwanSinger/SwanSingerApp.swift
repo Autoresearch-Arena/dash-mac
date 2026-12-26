@@ -1,12 +1,12 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone wired in by Claude Opus 5.6 Low
+// Date: 25-December-2026
 // PURPOSE: App entry: one window with every screen in the sidebar, the Settings window, and the menu commands.
 // SRP/DRY check: Pass - wiring only; each screen lives in its own file, and what they share is Desk.
 import AppKit
 import SwiftUI
 
 enum Section: String, CaseIterable, Identifiable {
-    case arena = "Arena", dossier = "Dossier", transform = "Transform", mix = "Mix", scripts = "Scripts", tape = "Tape", tags = "Tags", chat = "Chat", models = "Models", results = "Results", notes = "Notes"
+    case arena = "Arena", dossier = "Dossier", transform = "Transform", mix = "Mix", tone = "Tone", scripts = "Scripts", tape = "Tape", tags = "Tags", chat = "Chat", models = "Models", results = "Results", notes = "Notes"
     var id: Self { self }
     /// Emoji name things, such as screens. The Mac's own symbols stay on buttons that do something.
     var emoji: String {
@@ -15,6 +15,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .dossier: "🗂️"
         case .transform: "🪄"
         case .mix: "🎚️"
+        case .tone: "👩🏿‍🎤"
         case .scripts: "🌍"
         case .tape: "📼"
         case .tags: "🏷️"
@@ -24,11 +25,12 @@ enum Section: String, CaseIterable, Identifiable {
         case .notes: "📝"
         }
     }
-    /// Command-1 to Command-9 in sidebar order. Mix and Dossier came later and have Command-0 and Command-D, so the
-    /// others keep their number.
+    /// Command-1 to Command-9 in sidebar order. Mix, Dossier and Tone came later and have Command-0, Command-D
+    /// and Command-T, so the others keep their number.
     var shortcut: KeyEquivalent {
         if self == .dossier { return "d" }
-        let numbered = Self.allCases.filter { $0 != .mix && $0 != .dossier }
+        if self == .tone { return "t" }
+        let numbered = Self.allCases.filter { ![.mix, .dossier, .tone].contains($0) }
         return numbered.firstIndex(of: self).map { KeyEquivalent(Character("\($0 + 1)")) } ?? "0"
     }
 }
@@ -111,6 +113,7 @@ struct RootView: View {
                 case .dossier: DossierView(model: desk.dossier)
                 case .transform: TransformView(model: desk.transform)
                 case .mix: MixView(model: desk.mix)
+                case .tone: ToneView(model: desk.tone)
                 case .scripts: ScriptsView(model: desk.scripts)
                 case .tape: TapeView(model: desk.tape)
                 case .tags: TagsView(model: desk.tags)

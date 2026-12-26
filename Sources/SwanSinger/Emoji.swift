@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Max, later High); Tone wired in by Claude Opus 5.6 Low
+// Date: 25-December-2026
 // PURPOSE: One emoji for each thing the app names. Labels only: an emoji never goes into text that is copied, sent,
 //          saved or filled in, and never into an id.
 // SRP/DRY check: Pass - the table in the version 0.4 plan, and nowhere else. The screens' own are in Section.
@@ -49,6 +49,28 @@ enum Emoji {
         }
     }
     static let rare = "🏺"
+
+    // MARK: Tone
+
+    static func habit(_ habit: ToneHabit) -> String {
+        switch habit {
+        case .typos: "⌨️"
+        case .filler: "🧃"
+        case .pauses: "⏸️"
+        case .quirks: "🪩"
+        case .lazy: "🦥"
+        case .emojis: "🦄"
+        case .swearing: "🤬"
+        case .lineBreaks: "↩️"
+        case .backticks: "🔖"
+        }
+    }
+    static let fancy = "✨", language = "🌐"
+
+    /// A ready-made person.
+    static func person(_ name: String) -> String {
+        ["Tired office worker": "☕", "Teenager texting": "🤳", "Voice-to-text": "🎧", "Angry customer": "😡"][name] ?? unknown
+    }
 
     // MARK: Tags
 

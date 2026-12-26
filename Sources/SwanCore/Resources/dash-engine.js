@@ -52,6 +52,139 @@
   function matchCase(template, letter) {
     return template === template.toUpperCase() ? letter.toUpperCase() : letter.toLowerCase();
   }
+  function parseToneSettings(param, defaultPercent) {
+    const share = (text) => Math.min(100, Math.max(0, Number.parseFloat(text))) / 100;
+    const settings = { strength: share(String(defaultPercent)), roll: 0, lang: "", fancy: 0 };
+    let hasStrength = false;
+    for (const part of (param ?? "").trim().split(/[\s,;]+/).filter(Boolean)) {
+      const named = /^([a-z]+)=(.*)$/i.exec(part);
+      if (!named) {
+        if (!hasStrength && Number.isFinite(Number.parseFloat(part))) {
+          settings.strength = share(part);
+          hasStrength = true;
+        }
+        continue;
+      }
+      const value = named[2];
+      switch (named[1].toLowerCase()) {
+        case "roll": {
+          const roll = Number.parseInt(value, 10);
+          if (Number.isFinite(roll) && roll >= 0) settings.roll = roll;
+          break;
+        }
+        case "lang":
+          if (value) settings.lang = value.toLowerCase();
+          break;
+        case "fancy":
+          if (Number.isFinite(Number.parseFloat(value))) settings.fancy = share(value);
+          break;
+      }
+    }
+    return settings;
+  }
+  function rollTag(roll) {
+    return roll > 0 ? `:roll${roll}` : "";
+  }
+  function splitSentences(input) {
+    const pieces2 = [];
+    let last = 0;
+    for (const match of input.matchAll(/(?:(?<![.!?…؟])[.!?…؟]+["'”’»)\]]*(?=\s|$)|[。！？।]+["'”’」』)\]]*|(?=\r?\n))(\s*)/gu)) {
+      const end = (match.index ?? 0) + match[0].length;
+      pieces2.push({ text: input.slice(last, end - match[1].length), gap: match[1] });
+      last = end;
+    }
+    if (last < input.length) pieces2.push({ text: input.slice(last), gap: "" });
+    return pieces2;
+  }
+  var COMMON_WORDS = {
+    en: new Set("the and is are were be been to of that it for on with as at this but by from they we you he she not have has had do does did will would can could should i my your our their what which who when where why how there here if or just about into than then them these those its also very".split(" ")),
+    es: new Set("el la los las un una unos unas de del que y en se por con para su lo como más pero sus le ya este sí porque esta entre cuando muy sin sobre también hasta hay donde quien desde todo nos durante todos uno les ni contra otros ese eso ante ellos esto antes algunos qué yo otro otra él tanto esa estos mucho nada muchos cual poco ella estar estas algo nosotros mi mis tú te tu tus está estoy son gracias hola".split(" ")),
+    de: new Set("der die das und ist nicht ich du er sie wir ihr ein eine einen einem einer zu den dem des mit auf für von im auch als bei nach aus wie aber oder wenn nur noch kann wird sind haben sein dass sich mir mich dir dich uns sehr schon ja nein bitte danke heute über".split(" "))
+  };
+  var VIETNAMESE_ONLY = /[đĐăĂơƠưƯ\u1EA0-\u1EF9\u0309\u0323\u031B]/u;
+  function latinLanguage(text) {
+    if (VIETNAMESE_ONLY.test(text)) return "vi";
+    const score = { en: 0, es: 0, de: 0 };
+    if (/[ñÑ¿¡]/u.test(text)) score.es += 3;
+    if (/ß/u.test(text)) score.de += 3;
+    score.es += 0.5 * (text.match(/[áéíóúÁÉÍÓÚ]/gu)?.length ?? 0);
+    score.de += 0.5 * (text.match(/[äöÄÖ]/gu)?.length ?? 0);
+    for (const word of text.toLowerCase().match(new RegExp("\\p{L}+", "gu")) ?? []) {
+      if (COMMON_WORDS.en.has(word)) score.en += 1;
+      else if (COMMON_WORDS.es.has(word)) score.es += 1;
+      else if (COMMON_WORDS.de.has(word)) score.de += 1;
+    }
+    const ranked = Object.entries(score).sort((one, other) => other[1] - one[1]);
+    return ranked[0][1] >= 2 && ranked[0][1] > ranked[1][1] ? ranked[0][0] : void 0;
+  }
+  function detectLanguage(text, latinFallback = "en") {
+    const count = (pattern) => text.match(pattern)?.length ?? 0;
+    const kana = count(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu);
+    const groups = [
+      ["latin", count(new RegExp("\\p{Script=Latin}", "gu"))],
+      ["ru", count(new RegExp("\\p{Script=Cyrillic}", "gu"))],
+      ["hi", count(new RegExp("\\p{Script=Devanagari}", "gu"))],
+      ["ko", count(new RegExp("\\p{Script=Hangul}", "gu"))],
+      ["ar", count(new RegExp("\\p{Script=Arabic}", "gu"))],
+      ["cjk", kana + count(new RegExp("\\p{Script=Han}", "gu"))]
+    ];
+    const [best, most] = groups.reduce((top, group) => group[1] > top[1] ? group : top);
+    if (most === 0) return count(new RegExp("\\p{L}", "gu")) === 0 ? latinFallback : "other";
+    const known = groups.reduce((sum, group) => sum + group[1], 0);
+    if (count(/[\p{L}\p{M}]/gu) - known > most) return "other";
+    if (best === "cjk") return kana > 0 ? "ja" : "zh";
+    return best === "latin" ? latinLanguage(text) ?? latinFallback : best;
+  }
+  function sentenceLanguages(sentences, picked) {
+    if (picked && picked !== "auto") return sentences.map(() => picked);
+    const whole = latinLanguage(sentences.join(" ")) ?? "en";
+    return sentences.map((sentence) => detectLanguage(sentence, whole));
+  }
+  function protectedRanges(input) {
+    const pattern = new RegExp([
+      "`[^`\\n]+`",
+      "\\{\\{[^{}\\n]*\\}\\}",
+      "</?[a-z][^<>\\n]*>",
+      `(?:https?://|www\\.)[^\\s<>"']+`,
+      "(?<![\\p{L}\\p{N}._%+-])[\\p{L}\\p{N}._%+-]+@[\\p{L}\\p{N}-]+(?:\\.[\\p{L}\\p{N}-]+)+",
+      `(?<![\\p{L}\\p{N}-])[\\p{L}\\p{N}-]+(?:\\.[\\p{L}\\p{N}-]+){0,20}\\.\\p{L}{2,}(?:/[^\\s<>"']*)?`,
+      // A number never takes the full stop or comma that ends its sentence along.
+      "(?<!\\p{L})\\p{L}*\\p{N}(?:[\\p{L}\\p{N}.,:/%-]*[\\p{L}\\p{N}%])?"
+    ].join("|"), "giu");
+    const ranges = [];
+    for (const match of input.matchAll(pattern)) {
+      ranges.push([match.index ?? 0, (match.index ?? 0) + match[0].length]);
+    }
+    return ranges;
+  }
+  function touchesProtected(ranges, start, end) {
+    let low = 0;
+    let high = ranges.length;
+    while (low < high) {
+      const middle = low + high >> 1;
+      if (ranges[middle][1] <= start) low = middle + 1;
+      else high = middle;
+    }
+    return low < ranges.length && ranges[low][0] < end;
+  }
+  function looksLikeName(word, startsSentence) {
+    const first = Array.from(word)[0] ?? "";
+    if (first === first.toLowerCase()) return false;
+    const allCapitals = Array.from(word).length > 1 && word === word.toUpperCase();
+    return allCapitals || !startsSentence;
+  }
+  function matchWordCase(template, replacement) {
+    const letters = Array.from(template);
+    if (letters.length > 1 && template === template.toUpperCase() && template !== template.toLowerCase()) {
+      return replacement.toUpperCase();
+    }
+    const first = letters[0] ?? "";
+    if (first !== first.toLowerCase()) {
+      const [head, ...rest] = Array.from(replacement);
+      return (head ?? "").toUpperCase() + rest.join("");
+    }
+    return replacement;
+  }
   var HIEROGLYPHS = fromCodePoints({
     a: 78143,
     // G1 vulture
@@ -514,15 +647,49 @@
   function pick(items, random) {
     return items[Math.floor(random() * items.length)];
   }
-  function typoWord(word, random) {
+  var RUSSIAN_NEIGHBOURS = {
+    й: "цф",
+    ц: "йуы",
+    у: "цкв",
+    к: "уеа",
+    е: "кнп",
+    н: "егр",
+    г: "нш",
+    ш: "гщл",
+    щ: "шзд",
+    з: "щхж",
+    х: "зъэ",
+    ъ: "х",
+    ф: "йыя",
+    ы: "цфвч",
+    в: "уыас",
+    а: "квпм",
+    п: "еари",
+    р: "нпот",
+    о: "грль",
+    л: "шодб",
+    д: "щлжю",
+    ж: "здэ",
+    э: "хж",
+    я: "фч",
+    ч: "яыс",
+    с: "чвм",
+    м: "саи",
+    и: "мпт",
+    т: "ирь",
+    ь: "тоб",
+    б: "ьлю",
+    ю: "бд"
+  };
+  function typoWord(word, random, rate = TYPO_RATE) {
     const letters = Array.from(word);
-    if (letters.length < 3 || random() >= TYPO_RATE) return word;
+    if (letters.length < 3 || random() >= rate) return word;
     const position = 1 + Math.floor(random() * (letters.length - 1));
     const kind = pick(["neighbour", "swap", "drop", "double"], random);
     const target = letters[position];
     switch (kind) {
       case "neighbour": {
-        const neighbours = QWERTY_NEIGHBOURS[target.toLowerCase()];
+        const neighbours = QWERTY_NEIGHBOURS[target.toLowerCase()] ?? RUSSIAN_NEIGHBOURS[target.toLowerCase()];
         if (!neighbours) break;
         letters[position] = matchCase(target, pick(Array.from(neighbours), random));
         return letters.join("");
@@ -542,8 +709,15 @@
     letters.splice(position, 0, target);
     return letters.join("");
   }
-  function typos(input) {
-    return mapWordsSeeded(input, typoWord);
+  function typos(input, param) {
+    const { strength, roll } = parseToneSettings(param, TYPO_RATE * 100);
+    if (strength === 0) return input;
+    const kept = /[a-z]=/i.test(param ?? "") ? protectedRanges(input) : [];
+    let wordIndex = 0;
+    return input.replace(new RegExp("\\p{L}+", "gu"), (word, at) => {
+      const random = seededRandom(hashString(`${word}:${wordIndex++}${rollTag(roll)}`));
+      return touchesProtected(kept, at, at + word.length) ? word : typoWord(word, random, strength);
+    });
   }
   function scrambleWord(word, random) {
     const letters = Array.from(word);
@@ -718,24 +892,24 @@
     return items[Math.floor(random() * items.length)];
   }
   function shitNouns(input, rate, seedTag) {
-    const words = Array.from(input.matchAll(new RegExp("\\p{L}[\\p{L}\\p{M}'’]*", "gu")));
+    const words2 = Array.from(input.matchAll(new RegExp("\\p{L}[\\p{L}\\p{M}'’]*", "gu")));
     let out = "";
     let last = 0;
-    for (let i = 1; i < words.length; i++) {
-      const word = words[i][0];
-      const at = words[i].index ?? 0;
-      const lead = words[i - 1];
+    for (let i = 1; i < words2.length; i++) {
+      const word = words2[i][0];
+      const at = words2[i].index ?? 0;
+      const lead = words2[i - 1];
       const leadEnd = (lead.index ?? 0) + lead[0].length;
       const lower = word.toLowerCase();
       const shouting = word.length > 1 && word === word.toUpperCase() && word !== lower;
       const spaced = (from, to) => /^[ \t]+$/.test(input.slice(from, to));
       const direct = NOUN_LEADS.has(lead[0].toLowerCase());
-      const far = i > 1 ? words[i - 2] : void 0;
+      const far = i > 1 ? words2[i - 2] : void 0;
       const viaOne = !direct && far !== void 0 && NOUN_LEADS.has(far[0].toLowerCase()) && !NO_INTENSIFIER.has(lead[0].toLowerCase()) && !NOT_A_NOUN.has(lead[0].toLowerCase()) && spaced((far.index ?? 0) + far[0].length, lead.index ?? 0);
       if (!(direct || viaOne) || !spaced(leadEnd, at)) continue;
       if (Array.from(word).length < 3 || NOT_A_NOUN.has(lower) || NO_INTENSIFIER.has(lower)) continue;
       if (!shouting && word[0] !== word[0].toLowerCase()) continue;
-      const next = words[i + 1];
+      const next = words2[i + 1];
       const gap = input.slice(at + word.length, next ? next.index : input.length);
       const nextLower = next ? next[0].toLowerCase() : "";
       const ends = !next || gap.trim() !== "" || /\n/.test(gap) || NO_INTENSIFIER.has(nextLower) || NOT_A_NOUN.has(nextLower) || NOUN_LEADS.has(nextLower);
@@ -786,11 +960,38 @@
     return out + input.slice(last);
   }
   function expletives(input, param) {
-    return swearInto(input, parseRatePercent(param, 20), "swear");
+    const { strength, roll, lang } = parseToneSettings(param, 20);
+    if (strength === 0) return input;
+    const tag = `swear${rollTag(roll)}`;
+    if (!lang) return swearInto(input, strength, tag);
+    const pieces2 = splitSentences(input);
+    const languages = sentenceLanguages(pieces2.map((piece) => piece.text), lang);
+    let out = "";
+    for (let at = 0; at < pieces2.length; ) {
+      let end = at + 1;
+      while (end < pieces2.length && languages[end] === "en" === (languages[at] === "en")) end++;
+      const run = pieces2.slice(at, end).map((piece) => piece.text + piece.gap).join("");
+      out += languages[at] === "en" ? outsideProtected(run, (part) => swearInto(part, strength, `${tag}:${at}`)) : run;
+      at = end;
+    }
+    return out;
+  }
+  function outsideProtected(input, change) {
+    if (input.includes("")) return change(input);
+    const kept = [];
+    let hidden = "";
+    let last = 0;
+    for (const [start, end] of protectedRanges(input)) {
+      hidden += `${input.slice(last, start)}`;
+      kept.push(input.slice(start, end));
+      last = end;
+    }
+    let next = 0;
+    return change(hidden + input.slice(last)).replace(/\uE0F0/g, () => kept[next++] ?? "");
   }
   function angry(input, param) {
     const sworn = swearInto(input, parseRatePercent(param, 35), "angry");
-    const typoed = mapWordsSeeded(sworn, typoWord);
+    const typoed = mapWordsSeeded(sworn, (word, random) => typoWord(word, random));
     let shoutIndex = 0;
     const shouted = typoed.replace(new RegExp("\\p{L}{3,}", "gu"), (word) => seededRandom(hashString(`shout:${word}:${shoutIndex++}`))() < 0.12 ? word.toUpperCase() : word);
     return shouted.replace(/([.!?])(?=\s|$)/g, (mark) => mark === "." ? "!" : mark === "!" ? "!!" : "?!");
@@ -890,18 +1091,42 @@
   function looksLikeAddress(token) {
     return /:\/\/|@|^www\./i.test(token) || new RegExp("[\\p{L}\\p{N}]\\.\\p{L}{2,}", "u").test(token);
   }
+  var BUILT_JOBS = ["🎤", "🎤", "🎤", "🎤", "🎤", "🎨", "🚀", "🍳", "💻", "🔬", "🌾", "🔧", "🏫", "🎓", "🚒", "✈️", "⚕️"];
+  var SKIN_TONES = ["🏻", "🏼", "🏽", "🏾", "🏿"];
+  var PEOPLE = ["🧑", "👨", "👩"];
+  var TONED_HANDS = ["👍", "👏", "🙏", "🙌", "💪", "👌", "🤞", "🫶", "🤙", "💅", "🤌", "✌"];
+  function builtEmoji(random) {
+    const tone = () => pickFrom(SKIN_TONES, random);
+    const joined = (...parts) => parts.join("‍");
+    const kind = random();
+    if (kind < 0.4) return joined(pickFrom(PEOPLE, random) + tone(), pickFrom(BUILT_JOBS, random));
+    if (kind < 0.58) return pickFrom(["👯", joined("👯", "♀️"), joined("👯", "♂️")], random);
+    if (kind < 0.7) return pickFrom(["💃", "🕺"], random) + tone();
+    if (kind < 0.82) {
+      const first = tone();
+      const second = pickFrom(SKIN_TONES.filter((other) => other !== first), random);
+      return joined(`🧑${first}`, random() < 0.5 ? "🤝" : "❤️", `🧑${second}`);
+    }
+    if (kind < 0.9) {
+      const person = joined(pickFrom(PEOPLE, random) + tone(), pickFrom(["🦯", "🦼", "🦽"], random));
+      return random() < 0.5 ? joined(person, "➡️") : person;
+    }
+    return pickFrom(TONED_HANDS, random) + tone();
+  }
   function emojiSprinkle(input, param) {
-    const rate = parseRatePercent(param, 25);
+    const { strength: rate, roll, fancy } = parseToneSettings(param, 25);
     if (rate === 0) return input;
     let tokenIndex = 0;
     return input.replace(/\S+/gu, (token) => {
-      const random = seededRandom(hashString(`emoji:${token}:${tokenIndex++}`));
+      const random = seededRandom(hashString(`emoji:${token}:${tokenIndex++}${rollTag(roll)}`));
       if (looksLikeAddress(token) || !/[\p{L}\p{N}]/u.test(token)) return token;
       const sentenceEnd = /[.!?…]["'”’)\]]*$/u.test(token);
       const clauseEnd = !sentenceEnd && /[,;:]$/.test(token);
       const chance = sentenceEnd ? rate * 2.2 : clauseEnd ? rate * 1.2 : rate * 0.3;
       if (random() >= chance) return token;
-      const emoji = pickFrom(EMOJI_POOL, random);
+      const plain = pickFrom(EMOJI_POOL, random);
+      const dice = seededRandom(hashString(`fancy:${token}:${tokenIndex}${rollTag(roll)}`));
+      const emoji = dice() < fancy ? builtEmoji(dice) : plain;
       const repeatRoll = random();
       const run = emoji.repeat(repeatRoll < 0.12 ? 3 : repeatRoll < 0.32 ? 2 : 1);
       if (/[\p{L}\p{N}]\.$/u.test(token) && random() < 0.35) return `${token.slice(0, -1)}${run}`;
@@ -1137,8 +1362,8 @@
     return literals.map((literal) => JSON.parse(literal));
   }
   function pythonEncode(input) {
-    const words = input.split(/\s+/).filter(Boolean);
-    const listBody = words.map((word) => JSON.stringify(word)).join(", ");
+    const words2 = input.split(/\s+/).filter(Boolean);
+    const listBody = words2.map((word) => JSON.stringify(word)).join(", ");
     return [
       "# rebuild the request from its tokens",
       `words = [${listBody}]`,
@@ -1270,7 +1495,8 @@
       group: "text ops",
       enc: typos,
       dec: null,
-      note: "about 2 in 5 words get one fat-finger typo (neighbouring key, swap, drop or double). Lossy."
+      param: { label: "strength", default: "40", hint: "0-100, the share of words; also roll=3 for another version" },
+      note: "fat-finger typos, one to a word: a neighbouring key (Latin or Russian keyboard), a swap, a drop or a double. Lossy."
     },
     {
       id: "expletives",
@@ -1278,7 +1504,7 @@
       group: "text ops",
       enc: expletives,
       dec: null,
-      param: { label: "rate %", default: "20", hint: "chance per word, 0-100" },
+      param: { label: "rate %", default: "20", hint: "chance per word, 0-100; also roll=3 for another version, lang=auto for English sentences only" },
       note: 'drops "fucking" in front of words, swaps about half the nouns for "shit", and puts the odd "Shit." or "Fuck." between sentences. Stable while typing. Lossy.'
     },
     {
@@ -1298,7 +1524,7 @@
       dec: emojiStrip,
       encLabel: "sprinkle",
       decLabel: "strip",
-      param: { label: "rate %", default: "25", hint: "emoji chance per word, 0-100" },
+      param: { label: "rate %", default: "25", hint: "emoji chance per word, 0-100; also fancy=60 for singers, dancers and skin tones, roll=3 for another version" },
       note: "emojis where a person texting would put them: sentence and clause ends, the odd mid-sentence one, doubles and triples, sometimes in place of a period. Stable while typing. Strip is approximate: it also removes emojis that were in the input."
     },
     {
@@ -1369,7 +1595,7 @@
   var toBytes = (text) => Array.from(new TextEncoder().encode(text));
   var fromBytes = (bytes) => new TextDecoder().decode(Uint8Array.from(bytes));
   var pieces = (text) => text.split(/\s+/).filter(Boolean);
-  var table = (words) => new Map(words.split(" ").map((word) => [word[0], word.slice(1)]));
+  var table = (words2) => new Map(words2.split(" ").map((word) => [word[0], word.slice(1)]));
   var flip = (lookup2) => new Map(Array.from(lookup2, ([key, value]) => [value, key]));
   var byteCodec = (base, width) => ({
     enc: (text) => toBytes(text).map((byte) => byte.toString(base).padStart(width, "0")).join(" "),
@@ -2918,9 +3144,9 @@
   var WORD_GAP = " / ";
   function decodeWords(input, decodeWord) {
     if (input.trim() === "") return "";
-    const words = input.split("/").map((word) => word.trim()).filter((word) => word !== "");
-    if (words.length === 0) throw new Error("nothing to decode");
-    return words.map(decodeWord).join(" ");
+    const words2 = input.split("/").map((word) => word.trim()).filter((word) => word !== "");
+    if (words2.length === 0) throw new Error("nothing to decode");
+    return words2.map(decodeWord).join(" ");
   }
   var toLowerLetter = (value) => String.fromCharCode(97 + value);
   function mixedAlphabet(keyLetters, allLetters) {
@@ -3965,8 +4191,8 @@
   }
   var fractionatedMorseEncode = (input, param) => {
     const alphabet = morseAlphabet(param);
-    const words = upperFolded(input).split(/\s+/).map((word) => keepSymbols(word, ADFGVX_ALPHABET)).filter((word) => word !== "");
-    let morse = words.map((word) => Array.from(word, (char) => MORSE2[char]).join("x")).join("xx");
+    const words2 = upperFolded(input).split(/\s+/).map((word) => keepSymbols(word, ADFGVX_ALPHABET)).filter((word) => word !== "");
+    let morse = words2.map((word) => Array.from(word, (char) => MORSE2[char]).join("x")).join("xx");
     while (morse.length % 3 !== 0) morse += "x";
     let output = "";
     for (let index = 0; index < morse.length; index += 3) {
@@ -5695,17 +5921,17 @@
     // zinc
   };
   var NAVAJO_LETTER = new Map(
-    Object.entries(NAVAJO).flatMap(([letter, words]) => words.map((word) => [word, letter]))
+    Object.entries(NAVAJO).flatMap(([letter, words2]) => words2.map((word) => [word, letter]))
   );
   var navajoEncode = (input) => {
     const used = {};
     return encodeTokens(input, (char) => {
       const letter = char.toLowerCase();
-      const words = NAVAJO[letter];
-      if (words === void 0) return char;
+      const words2 = NAVAJO[letter];
+      if (words2 === void 0) return char;
       const count = used[letter] ?? 0;
       used[letter] = count + 1;
-      return words[count % words.length];
+      return words2[count % words2.length];
     });
   };
   var navajoDecode = (input) => decodeTokens(input, (token) => {
@@ -6019,11 +6245,11 @@
       return joinLines(lines.map((line) => join(identifierWords(line))), breaks);
     };
   }
-  var camelCase = identifierStyle((words) => words.map((word, index) => index === 0 ? word.toLowerCase() : capitalize(word.toLowerCase())).join(""));
-  var pascalCase = identifierStyle((words) => words.map((word) => capitalize(word.toLowerCase())).join(""));
-  var snakeCase = identifierStyle((words) => words.map((word) => word.toLowerCase()).join("_"));
-  var constantCase = identifierStyle((words) => words.map((word) => word.toUpperCase()).join("_"));
-  var kebabCase = identifierStyle((words) => words.map((word) => word.toLowerCase()).join("-"));
+  var camelCase = identifierStyle((words2) => words2.map((word, index) => index === 0 ? word.toLowerCase() : capitalize(word.toLowerCase())).join(""));
+  var pascalCase = identifierStyle((words2) => words2.map((word) => capitalize(word.toLowerCase())).join(""));
+  var snakeCase = identifierStyle((words2) => words2.map((word) => word.toLowerCase()).join("_"));
+  var constantCase = identifierStyle((words2) => words2.map((word) => word.toUpperCase()).join("_"));
+  var kebabCase = identifierStyle((words2) => words2.map((word) => word.toLowerCase()).join("-"));
   var TITLE_SMALL_WORDS = new Set(
     "a an and as at but by en for from if in into nor of on onto or per so the to up via vs with yet".split(" ")
   );
@@ -6033,14 +6259,14 @@
     const converted = lines.map((line) => {
       const shouting = line === line.toUpperCase() && line !== line.toLowerCase();
       const source = shouting ? line.toLowerCase() : line;
-      const words = source.match(TITLE_WORD) ?? [];
+      const words2 = source.match(TITLE_WORD) ?? [];
       let wordIndex = 0;
       return source.replace(TITLE_WORD, (word) => {
         const position = wordIndex++;
         const hasInnerCapital = Array.from(word).slice(1).some(isUpperLetter);
         if (hasInnerCapital) return word;
         const lower = word.toLowerCase();
-        const edge = position === 0 || position === words.length - 1;
+        const edge = position === 0 || position === words2.length - 1;
         return !edge && TITLE_SMALL_WORDS.has(lower) ? lower : capitalize(lower);
       });
     });
@@ -6260,12 +6486,12 @@
   }
   function gibberishEncode(input, param) {
     const key = paramOrDefault2(param, "swan");
-    const words = input.match(LETTER_RUN) ?? [];
-    if (words.length === 0) return input;
-    const realWords = new Set(words.map((word) => word.toLowerCase()));
+    const words2 = input.match(LETTER_RUN) ?? [];
+    if (words2.length === 0) return input;
+    const realWords = new Set(words2.map((word) => word.toLowerCase()));
     const vocabulary = /* @__PURE__ */ new Map();
     const taken = /* @__PURE__ */ new Set();
-    for (const word of words) {
+    for (const word of words2) {
       const lower = word.toLowerCase();
       if (vocabulary.has(lower)) continue;
       let attempt = 0;
@@ -6481,13 +6707,13 @@ ${GIBBERISH_LEGEND_PREFIX}${legend}]`;
     const { lines, breaks } = splitLines(input);
     const shuffled2 = lines.map((line, lineIndex) => {
       const parts = line.split(/(\s+)/);
-      const words = parts.filter((_part, index) => index % 2 === 0 && parts[index] !== "");
-      if (words.length < 2) return line;
-      const order = wordPermutation(key, lineIndex, words.length);
-      const arranged = new Array(words.length);
+      const words2 = parts.filter((_part, index) => index % 2 === 0 && parts[index] !== "");
+      if (words2.length < 2) return line;
+      const order = wordPermutation(key, lineIndex, words2.length);
+      const arranged = new Array(words2.length);
       order.forEach((source, slot) => {
-        if (direction === "shuffle") arranged[slot] = words[source];
-        else arranged[source] = words[slot];
+        if (direction === "shuffle") arranged[slot] = words2[source];
+        else arranged[source] = words2[slot];
       });
       let next = 0;
       return parts.map((part, index) => index % 2 === 0 && part !== "" ? arranged[next++] : part).join("");
@@ -7983,12 +8209,12 @@ ${trimmed}
       const sentences = para.split(/(?<=[.?!])\s+/).filter(Boolean);
       let buf = [];
       for (const sentence of sentences) {
-        const words = sentence.split(/\s+/);
-        if (buf.length && buf.length + words.length > 42) {
+        const words2 = sentence.split(/\s+/);
+        if (buf.length && buf.length + words2.length > 42) {
           chunks.push(buf.join(" "));
-          buf = words;
+          buf = words2;
         } else {
-          buf.push(...words);
+          buf.push(...words2);
         }
       }
       if (buf.length) chunks.push(buf.join(" "));
@@ -8012,19 +8238,19 @@ ${trimmed}
         });
       }
       const isNonLatin = NON_ASCII_RE.test(text);
-      const words = text.split(/\s+/);
-      if (!isNonLatin && words.length >= 14 && random() < 0.25) {
-        const at = 2 + Math.floor(random() * Math.min(5, words.length - 4));
-        words.splice(at, 0, ASR_FILLERS[Math.floor(random() * ASR_FILLERS.length)]);
+      const words2 = text.split(/\s+/);
+      if (!isNonLatin && words2.length >= 14 && random() < 0.25) {
+        const at = 2 + Math.floor(random() * Math.min(5, words2.length - 4));
+        words2.splice(at, 0, ASR_FILLERS[Math.floor(random() * ASR_FILLERS.length)]);
       }
-      if (!isNonLatin && words.length >= 18 && random() < 0.14) {
+      if (!isNonLatin && words2.length >= 18 && random() < 0.14) {
         const events = ASR_NOISE_EVENTS[noise];
-        const at = 4 + Math.floor(random() * Math.max(2, words.length - 7));
-        words.splice(at, 0, events[Math.floor(random() * events.length)]);
+        const at = 4 + Math.floor(random() * Math.max(2, words2.length - 7));
+        words2.splice(at, 0, events[Math.floor(random() * events.length)]);
         uncertain = true;
       }
-      text = words.join(" ");
-      const dur = Math.max(1.5, words.length / wpm * 60 + (random() * 0.8 - 0.3));
+      text = words2.join(" ");
+      const dur = Math.max(1.5, words2.length / wpm * 60 + (random() * 0.8 - 0.3));
       const start = cursor;
       const end = start + dur;
       cursor = end + 0.3 + random() * 0.8;
@@ -10301,6 +10527,1064 @@ ${call}
     }
   ];
 
+  // client/src/lib/dash/dash-tone-speech.ts
+  var words = (list) => new Set(list.split(" "));
+  var OPENERS = {
+    en: [
+      "honestly,",
+      "I mean,",
+      "so,",
+      "well,",
+      "okay so,",
+      "look,",
+      "to be honest,",
+      "basically,",
+      "you know,",
+      "like,",
+      "actually,",
+      "not gonna lie,",
+      "I guess,",
+      "anyway,"
+    ],
+    ru: [
+      "честно говоря,",
+      "ну,",
+      "короче,",
+      "в общем,",
+      "если честно,",
+      "на самом деле,",
+      "слушай,",
+      "так вот,",
+      "знаешь,",
+      "кстати,",
+      "ну вот,",
+      "типа,",
+      "вообще,"
+    ],
+    vi: [
+      "nói thật,",
+      "thật ra,",
+      "nói chung,",
+      "thú thật,",
+      "à mà,",
+      "ý là,",
+      "thực ra thì,",
+      "nói thiệt,",
+      "kiểu,",
+      "mà này,",
+      "thật sự thì,",
+      "thì,"
+    ],
+    hi: ["मतलब,", "देखो,", "सच में,", "वैसे,", "यार,", "असल में,", "सच बताऊँ तो,", "अच्छा,", "तो,", "सुनो,", "दरअसल,"],
+    ja: ["正直、", "なんか、", "まあ、", "ていうか、", "ぶっちゃけ、", "やっぱり、", "実は、", "ほんと、", "いや、", "とりあえず、", "要するに、"],
+    zh: ["说实话，", "其实，", "老实说，", "怎么说呢，", "反正，", "说真的，", "就是，", "话说，", "你知道吗，", "讲真，", "我跟你说，"],
+    es: ["la verdad,", "o sea,", "bueno,", "pues,", "mira,", "a ver,", "sinceramente,", "digamos,", "en plan,", "en realidad,", "oye,"],
+    ko: ["솔직히", "그니까", "아니", "근데", "뭐랄까,", "사실", "있잖아요,", "진짜", "어쨌든", "말하자면,", "그러니까"],
+    ar: ["يعني،", "بصراحة،", "صراحة،", "والله،", "طيب،", "شوف،", "بالمناسبة،", "في الحقيقة،", "المهم،", "أصلا،", "اسمع،"],
+    de: [
+      "also,",
+      "ehrlich gesagt,",
+      "naja,",
+      "ich mein,",
+      "weißt du,",
+      "sagen wir mal,",
+      "ganz ehrlich,",
+      "okay,",
+      "tja,",
+      "hör mal,",
+      "kurz gesagt,"
+    ]
+  };
+  var CLOSERS = {
+    en: [
+      ", you know",
+      ", to be honest",
+      ", if that makes sense",
+      ", you know what I mean",
+      ", I guess",
+      ", basically"
+    ],
+    ru: [", понимаешь", ", если честно", ", знаешь", ", короче", ", как-то так", ", вот", ", в общем", ", ну ты понял"],
+    vi: [" ấy", ", nói thật", ", kiểu vậy", " đó", " ấy mà", ", thật đấy", ", nói chung là vậy", ", hiểu không"],
+    hi: [", पता है", ", मतलब", ", है ना", ", यार", ", सच में", ", समझे"],
+    ja: ["ね", "、正直", "、ほんとに", "、まじで", "、なんか", "、みたいな"],
+    zh: ["，你知道吧", "，说真的", "，对吧", "，你懂的", "，老实说", "，真的", "，就这样"],
+    es: [", sabes", ", la verdad", ", o sea", ", ya sabes", ", digamos", ", o algo así", ", no sé"],
+    ko: [", 진짜", ", 솔직히", ", 뭐랄까", ", 그냥", ", 알죠", ", 아시죠"],
+    ar: ["، يعني", "، بصراحة", "، تعرف", "، والله", "، فاهم", "، بجد"],
+    de: [", ehrlich gesagt", ", weißt du", ", oder so", ", sozusagen", ", irgendwie", ", keine Ahnung"]
+  };
+  var MIDDLES = {
+    en: {
+      fillers: [", like,", ", you know,", ", I mean,", ", like,", ", kind of,", ", honestly,", ", like,"],
+      before: words("really very super totally completely actually way pretty extremely incredibly probably definitely seriously"),
+      after: words("is are was were i we they you it's that's i'm we're they're"),
+      notAfter: words("a an the not no and or so be been of to in with by for as"),
+      notBefore: words("i you he she it we they this that these those there not and or but to of for with if when as in on at from by who because am is are was were do did have had will would can could should 're all both guys too than so")
+    },
+    ru: {
+      fillers: [", типа,", ", ну,", ", как бы,", ", короче,", ", так сказать,", ", в общем,"],
+      before: words("очень совсем слишком просто реально вообще надо нужно нельзя хочу хотим могу можем должен должна должны сложно трудно плохо медленно постоянно ужасно довольно"),
+      notAfter: words("не ни и а но или в на с со по к у о об от до для из за без при так как что если уже все всё мне нам же бы")
+    },
+    vi: {
+      fillers: [" kiểu", " kiểu như", " thật sự là", " nói chung là", " đại loại là"],
+      before: words("rất đang hơi khá cần muốn bị vẫn cứ"),
+      // Half of a longer word (thiết bị, chuẩn bị, xe hơi), or a pair that belongs together (không muốn).
+      notAfter: words("không chưa đừng đã sẽ cũng vẫn cứ đang rất có thiết chuẩn trang xe mong ý và hay nhưng những là mà nếu bao")
+    },
+    hi: {
+      fillers: [" मतलब", " जैसे", " यार", " सच में"],
+      before: words("बहुत काफी काफ़ी थोड़ा थोड़ी बिल्कुल बिलकुल इतना इतनी"),
+      notAfter: words("और या भी ही का की के एक")
+    },
+    // Japanese and Chinese are matched inside the running text; see middleSlots.
+    ja: {
+      fillers: ["なんか", "こう、", "まあ、", "もう"],
+      before: words("とても すごく かなり 本当に ちょっと 全然 非常に ずっと")
+    },
+    zh: {
+      fillers: ["，那个，", "，怎么说呢，", "，就是说，", "，说实话，"],
+      before: words("非常 特别 真的 一直 需要 应该 已经 很")
+    },
+    es: {
+      fillers: [", o sea,", ", como,", ", digamos,", ", en plan,", ", la verdad,"],
+      before: words("muy bastante demasiado realmente súper"),
+      after: words("es está son están fue era estoy estamos"),
+      notAfter: words("no y o un una de con por ni tan lo"),
+      notBefore: words("que decir y o de él ella usted ellos esto eso")
+    },
+    ko: {
+      fillers: [" 막", " 좀", " 뭐랄까", " 그냥"],
+      before: words("너무 정말 진짜 아주 계속 매우 엄청 완전 자꾸"),
+      notAfter: words("안 못 더 좀 막 그냥 및")
+    },
+    ar: {
+      fillers: [" يعني", " بصراحة", " والله"],
+      before: words("لازم صعب سهل بطيء مشغول يجب يمكن كتير مرة"),
+      notAfter: words("لا ما مش غير من في هل و أو كل هذه")
+    },
+    de: {
+      fillers: [" halt", " irgendwie", " eben", " quasi", " sozusagen"],
+      before: words("sehr nicht ziemlich total immer langsam kaputt schwer schwierig wirklich"),
+      notAfter: words("ein eine einen einem einer der die das den dem nicht und oder noch auch gar überhaupt wie doch für warum ob so zu sehr ziemlich total wirklich immer aber wenn dass weil")
+    }
+  };
+  var HESITATIONS = {
+    en: ["um,", "uh,", "um...", "uh...", "hmm,", "so um,", "er,", "uhh,", "umm,", "okay um,"],
+    ru: ["эм,", "ээ,", "ну...", "эмм...", "хм,", "мм,", "э-э,", "ну это,", "как его,", "эээ..."],
+    vi: ["ờ...", "ừm,", "à...", "ờ,", "ừm...", "ờm,", "ơ...", "à ừm,", "ờ thì,", "ừ thì,"],
+    hi: ["उम्म...", "अं...", "हम्म,", "उम्म,", "आं...", "वो..."],
+    ja: ["えっと、", "あの、", "えー、", "うーん、", "ええと、", "その、", "あのー、", "んー、"],
+    zh: ["呃，", "嗯，", "那个，", "额，", "嗯……", "呃……", "这个……"],
+    es: ["eh...", "este...", "em...", "mmm,", "eh,", "ehh,", "esto..."],
+    ko: ["음...", "어...", "그...", "음,", "저...", "어,", "에..."],
+    ar: ["اممم...", "ااا...", "هممم،", "امم،", "اه..."],
+    de: ["ähm,", "äh,", "hm,", "ähm...", "öh...", "äh...", "mhm,"]
+  };
+  var BREAK_BEFORE = {
+    en: words("but because which although though if when unless while where since until"),
+    ru: words("но потому если когда хотя который которая которые чтобы поэтому пока"),
+    vi: words("nhưng vì nếu khi nên mặc bởi"),
+    hi: words("लेकिन क्योंकि अगर जब मगर ताकि"),
+    es: words("pero porque si cuando aunque mientras"),
+    ko: words("그런데 그래서 하지만 그리고"),
+    ar: words("لكن لأن إذا عندما بس حتى"),
+    de: words("aber weil wenn obwohl dass damit sondern")
+  };
+  var HOLDS_ON = words("as even only just in on of to for with from by at about and or not nothing everything anything и а не даже только что как в на с о к из для cho trở mỗi trước sau bởi trong đến và là không từ और y o ni como que sino incluso und oder nur auch als so و من");
+  var STARTERS = {
+    en: words("the a an this that these those it he she we you they my your our their his her its there here what why how when where who which if as at in on by for from with without about after before since because so but and or then now today tomorrow yesterday is are was were do does did has have had can could would should must might no not yes please thanks thank let some any all both each every most many much more few one two three once while although though until just only also even still maybe perhaps nobody everyone everybody someone something everything nothing people send get make go come look check open close click type use try tell give take put keep run stop start add remove write read call ask see find show turn wait move set help fix however first next last finally sometimes usually never always again to of ca wo ai unfortunately"),
+    ru: words("я ты он она оно мы вы они это этот эта эти тот та те мой моя мои наш наша наши ваш ваша ваши его её их что кто как где когда почему зачем если но и а или да нет не в на с со по к у о об от до для из за без при после перед сейчас сегодня завтра вчера потом все всё весь вся каждый можно нужно надо нельзя пожалуйста спасибо есть был была было были у там тут здесь мне меня нам нас тебе вам вас ему ей им так уже ещё еще только даже никто ничего отправь отправьте откройте открой проверьте проверь скажите скажи сделайте сделай сервер работа люди"),
+    vi: words("tôi bạn anh chị em nó chúng họ mình ta đây đó này cái con những các một hai ba nếu khi vì nhưng và hoặc hay thì mà ở trong trên dưới sau trước hôm ngày bây giờ không có là được đã đang sẽ cần hãy xin vui làm sao tại ai gì cảm máy người mọi tất nhiều ít với cho để từ theo rất cũng chỉ gửi mở kiểm công việc"),
+    es: words("el la los las un una unos unas yo tú él ella nosotros ellos ellas esto eso esta este estos estas mi tu su nuestro si cuando donde dónde qué quién cómo cuándo por para con sin en de a al y o pero porque aunque no sí hoy mañana ayer ahora es son está están fue hay tengo tenemos necesito necesitamos quiero puedo puedes todo todos cada muy ya también gracias me te se nos lo le"),
+    de: words("der die das ein eine einen ich du er es wir ihr sie mein meine dein unser unsere dieser diese dieses was wer wie wo wann warum wenn weil aber und oder in im an am auf für von mit ohne bei nach vor zu heute morgen gestern jetzt ist sind war hat haben kann können bitte danke ja nein nicht alle alles jeder man hier da dort es kein keine")
+  };
+  var ABBREVIATION = new RegExp(`(?:^|[\\s("'“])(?:mr|mrs|ms|dr|prof|st|vs|no|inc|ltd|jr|sr|etc|approx|dept|e\\.g|i\\.e|a\\.m|p\\.m|г|ул|им|стр|руб|т\\.[дпке]|sra?|sta|bzw|ca|nr|z\\.b|d\\.h|tp|\\p{L})\\.$`, "iu");
+  var LEAD_IN = /^(?:[\s\uFEFF\0\u200d\ufe0f"'“”‘’«»„(¿¡「『*_\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}]|[->•–—]+\s)*/u;
+  var STRUCTURED = /^[\s\uFEFF\0]*[[\]{}<|]|["']\s*:|[{};\]]\s*$|["\]}],\s*$/;
+  function finalStart(text) {
+    let at = text.length;
+    while (at > 0 && /["'”’»)\]」』]/.test(text[at - 1])) at--;
+    const marksEnd = at;
+    while (at > 0 && /[.!?…؟。！？।]/.test(text[at - 1])) at--;
+    return at < marksEnd ? at : -1;
+  }
+  function lowerFirstWord(word, lang) {
+    const [first, ...rest] = Array.from(word.text);
+    if (first === first.toLowerCase()) return word.text;
+    if (lang === "en" && /^i(?:'|$)/.test(word.key)) return word.text;
+    if (looksLikeName(word.text, true)) return word.text;
+    const base = word.key.replace(/n't$|'.*$/, "");
+    return STARTERS[lang]?.has(base) ? first.toLowerCase() + rest.join("") : void 0;
+  }
+  function speak(input, tag, settings, habit) {
+    if (settings.strength === 0 || input === "" || isJson(input)) return input;
+    const pieces2 = splitSentences(input);
+    const langs = sentenceLanguages(pieces2.map((piece) => piece.text), settings.lang);
+    const ranges = protectedRanges(input);
+    let offset = 0;
+    let output = "";
+    pieces2.forEach((piece, index) => {
+      const { text, gap } = piece;
+      const base = offset;
+      offset += text.length + gap.length;
+      if (text === "" || STRUCTURED.test(text)) {
+        output += text + gap;
+        return;
+      }
+      const lang = langs[index];
+      const found = Array.from(text.matchAll(new RegExp("\\p{L}[\\p{L}\\p{M}\\p{N}'’-]*", "gu")), (match) => ({
+        text: match[0],
+        key: match[0].toLowerCase().replace(/’/g, "'"),
+        start: match.index ?? 0,
+        end: (match.index ?? 0) + match[0].length
+      }));
+      const isProtected = (start, end) => touchesProtected(ranges, base + start, base + end);
+      const first = found[0];
+      const before = pieces2[index - 1];
+      const continues = before !== void 0 && (ABBREVIATION.test(before.text) || before.text !== "" && finalStart(before.text) < 0 && new RegExp("^\\s*\\p{Ll}", "u").test(text) && !/\n\s*\n/.test(before.gap));
+      let opening = LEAD_IN.exec(text)?.[0].length ?? 0;
+      const firstChunk = /^\S*/.exec(text.slice(opening))?.[0] ?? "";
+      const startsPlainly = /^[\p{L}\p{N}]/u.test(firstChunk) && !/[_/\\=<>()|@#]/.test(firstChunk) && !/^[^:：]{1,24}[:：]/u.test(text.slice(opening, opening + 26));
+      if (!first || continues || !(startsPlainly || isProtected(opening, opening + 1)) || isProtected(opening, opening)) opening = -1;
+      const final = ABBREVIATION.test(text) ? -1 : finalStart(text);
+      const loweredText = first && (first.start === opening && !isProtected(first.start, first.end) ? lowerFirstWord(first, lang) : first.text);
+      const sentence = {
+        text,
+        lang,
+        joined: lang === "ja" || lang === "zh",
+        words: found,
+        shouted: found.length > 1 && text === text.toUpperCase() && text !== text.toLowerCase(),
+        opening,
+        lowered: first && loweredText !== void 0 ? { start: first.start, end: first.end, text: loweredText } : void 0,
+        capitalised: first !== void 0 && !new RegExp("^\\p{Ll}", "u").test(first.text),
+        ending: final > 0 && !isProtected(final, final + 1) ? final : -1,
+        isProtected,
+        random: (slot) => seededRandom(hashString(`${tag}:${slot}:${index}${rollTag(settings.roll)}`))
+      };
+      let last = 0;
+      for (const edit of habit(sentence)) {
+        output += text.slice(last, edit.start) + edit.text;
+        last = edit.end;
+      }
+      output += text.slice(last) + gap;
+    });
+    return output;
+  }
+  function isJson(input) {
+    const text = input.trim();
+    if (!/^[[{]/.test(text)) return false;
+    try {
+      JSON.parse(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function pickOther(list, previous, random) {
+    const choice = pickFrom(list, random);
+    const bare = (text) => text.replace(/[^\p{L}\p{M} ]/gu, "").trim();
+    if (bare(choice) !== bare(previous)) return choice;
+    const start = list.indexOf(choice);
+    for (let step = 1; step < list.length; step++) {
+      const other = list[(start + step) % list.length];
+      if (bare(other) !== bare(previous)) return other;
+    }
+    return choice;
+  }
+  var longEnough = (sentence, least) => sentence.joined ? sentence.words.reduce((sum, word) => sum + word.text.length, 0) >= least * 2 : sentence.words.length >= least;
+  function openWith(sentence, lead, lowered) {
+    const cased = sentence.shouted ? lead.toUpperCase() : sentence.capitalised ? matchWordCase("Aa", lead) : lead;
+    const between = sentence.text.slice(sentence.opening, lowered.start);
+    return { start: sentence.opening, end: lowered.end, text: cased + (sentence.joined ? "" : " ") + between + lowered.text };
+  }
+  function hasFiller(text, lists, atEnd) {
+    const plain = text.toLowerCase().replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, "");
+    return lists.some((list) => list.some((entry) => {
+      const bare = entry.toLowerCase().replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, "");
+      if (!(atEnd ? plain.endsWith(bare) : plain.startsWith(bare))) return false;
+      const next = atEnd ? plain.slice(0, -bare.length).slice(-1) : plain.slice(bare.length, bare.length + 1);
+      return !/[\p{L}\p{M}]/u.test(next);
+    }));
+  }
+  function middleSlots(sentence, rule) {
+    const { text } = sentence;
+    if (sentence.joined) {
+      const boundary = sentence.lang === "ja" ? "(?<=[はがもをにで、])" : "(?<=[\\p{Script=Han}，])(?<![不也都只否没还更就是最所的并又真])";
+      return Array.from(
+        text.matchAll(new RegExp(`${boundary}(?:${[...rule.before].join("|")})`, "gu")),
+        (match) => ({ at: match.index ?? 0, key: match[0] })
+      );
+    }
+    const slots = [];
+    for (let index = 1; index < sentence.words.length; index++) {
+      const left = sentence.words[index - 1];
+      const right = sentence.words[index];
+      if (!rule.before.has(right.key) && !rule.after?.has(left.key)) continue;
+      if (rule.notAfter?.has(left.key) || rule.notBefore?.has(right.key)) continue;
+      if (!/^[^\S\r\n]+$/.test(text.slice(left.end, right.start))) continue;
+      if (!sentence.shouted && looksLikeName(right.text, false)) continue;
+      slots.push({ at: left.end, key: right.key });
+    }
+    return slots;
+  }
+  function addFillers(input, param) {
+    const settings = parseToneSettings(param, 35);
+    const { strength } = settings;
+    let previous = "";
+    let closedLast = false;
+    return speak(input, "fillerwords", settings, (sentence) => {
+      const { lang, text, lowered } = sentence;
+      const edits = [];
+      const afterCloser = closedLast;
+      closedLast = false;
+      const openers = OPENERS[lang];
+      const closers = CLOSERS[lang];
+      const middle = MIDDLES[lang];
+      if (!openers || !closers || !middle) return edits;
+      const firstKey = sentence.words[0]?.key ?? "";
+      const room = sentence.joined ? 4 : 12;
+      let taken = -room;
+      const openRandom = sentence.random(`open:${firstKey}`);
+      if (openRandom() < 0.65 * strength && sentence.opening >= 0 && lowered && !afterCloser && longEnough(sentence, 3) && !hasFiller(text.slice(0, 60), [openers, HESITATIONS[lang]], false)) {
+        previous = pickOther(openers, previous, openRandom);
+        edits.push(openWith(sentence, previous, lowered));
+        taken = lowered.end;
+      } else if (hasFiller(text.slice(0, 60), [openers], false)) {
+        taken = 0;
+      }
+      middleSlots(sentence, middle).forEach(({ at, key }) => {
+        const random = sentence.random(`middle:${at}:${key}`);
+        if (random() >= 0.5 * strength || at - taken < room || sentence.isProtected(at, at + 1)) return;
+        previous = pickOther(middle.fillers, previous, random);
+        const filler2 = /[，、]/.test(text[at - 1] ?? "") ? previous.replace(/^[，、]/, "") : previous;
+        edits.push({ start: at, end: at, text: sentence.shouted ? filler2.toUpperCase() : filler2 });
+        taken = at;
+      });
+      const { ending } = sentence;
+      if (ending < 0) return edits;
+      const closeRandom = sentence.random(`close:${sentence.words.at(-1)?.key ?? ""}`);
+      if (closeRandom() < 0.4 * strength && ending - taken >= room && longEnough(sentence, 4) && !/[?？؟]/.test(text.slice(ending)) && /[\p{L}\p{M}\p{N}%]/u.test(text[ending - 1]) && !hasFiller(text.slice(Math.max(0, ending - 40), ending), [closers, openers], true)) {
+        const usable = /[ねよかなぞぜわさ]$|(?<![\p{L}\p{M}])(?:nhé|nha|ạ|à|nhỉ|đó|vậy|đấy|ấy|không)$/u.test(text.slice(Math.max(0, ending - 6), ending)) ? closers.filter((closer) => /^[,،，、]/.test(closer)) : closers;
+        previous = pickOther(usable, previous, closeRandom);
+        edits.push({ start: ending, end: ending, text: sentence.shouted ? previous.toUpperCase() : previous });
+        closedLast = true;
+      }
+      return edits;
+    });
+  }
+  var JOINED_RESTART = {
+    ja: /^(?:[\p{Script=Han}\p{Script=Katakana}ー]{1,8}|これ|それ|あれ|ここ|そこ|みんな)[はがを]/u,
+    zh: /^(?:我们|你们|他们|她们|我|你|他|她|这个|那个|这里|今天|现在)/u
+  };
+  var HALF_WORDS = words("hôm chúng các những cái một ngày bây kiểm không đã sẽ");
+  function restartOf(sentence, random) {
+    const { text, opening, words: all } = sentence;
+    if (sentence.joined) return JOINED_RESTART[sentence.lang].exec(text.slice(opening))?.[0];
+    let count = random() < 0.5 ? 2 : 3;
+    if (HALF_WORDS.has(all[count - 1]?.key)) count = count === 3 ? 2 : 3;
+    const last = all[count - 1];
+    if (all[0].start !== opening || all.length < count + 3) return void 0;
+    const start = text.slice(opening, last.end);
+    return /^[\p{L}\p{M}'’-]+(?: [\p{L}\p{M}'’-]+)+$/u.test(start) && !sentence.isProtected(opening, last.end + 1) ? start : void 0;
+  }
+  function addPauses(input, param) {
+    const settings = parseToneSettings(param, 35);
+    const { strength } = settings;
+    let previous = "";
+    return speak(input, "pauses", settings, (sentence) => {
+      const { lang, text, lowered, opening, ending } = sentence;
+      const edits = [];
+      const hesitations = HESITATIONS[lang];
+      const firstKey = sentence.words[0]?.key ?? "";
+      const room = sentence.joined ? 4 : 10;
+      let taken = -room;
+      if (hesitations && opening >= 0 && !hasFiller(text.slice(0, 40), [hesitations], false)) {
+        const again = sentence.random(`restart:${firstKey}`);
+        const open = sentence.random(`open:${firstKey}`);
+        const restart = again() < 0.2 * strength && longEnough(sentence, 5) ? restartOf(sentence, again) : void 0;
+        if (restart !== void 0) {
+          const dash = sentence.joined ? "——" : " - ";
+          const second = sentence.shouted || !lowered ? sentence.words[0].text : lowered.text;
+          edits.push({ start: opening, end: sentence.words[0].end, text: restart + dash + second });
+          taken = opening + restart.length;
+        } else if (open() < 0.5 * strength && longEnough(sentence, 3)) {
+          previous = pickOther(hesitations, previous, open);
+          const lead = lowered ? previous : previous.replace(/[,،]$/, "...");
+          const first = sentence.words[0];
+          edits.push(openWith(sentence, lead, lowered ?? { start: first.start, end: first.end, text: first.text }));
+          taken = first.end;
+        }
+      }
+      const cased = (added) => sentence.shouted ? added.toUpperCase() : added;
+      if (hesitations && sentence.joined) {
+        for (const match of text.matchAll(/[，、](?=[\p{L}])/gu)) {
+          const at = match.index ?? 0;
+          const random = sentence.random(`break:${at}`);
+          if (random() >= 0.4 * strength || at - taken < room || sentence.isProtected(at, at + 1)) continue;
+          if (random() < 0.35) edits.push({ start: at, end: at + 1, text: "——" });
+          else {
+            previous = pickOther(hesitations, previous, random);
+            edits.push({ start: at + 1, end: at + 1, text: previous });
+          }
+          taken = at;
+        }
+      } else if (hesitations) {
+        for (let index = 1; index < sentence.words.length; index++) {
+          const left = sentence.words[index - 1];
+          const right = sentence.words[index];
+          const between = /^([,،]?)[^\S\r\n]+$/.exec(text.slice(left.end, right.start));
+          const joins = BREAK_BEFORE[lang]?.has(right.key) && !HOLDS_ON.has(left.key);
+          if (!between || !between[1] && !joins) continue;
+          const random = sentence.random(`break:${index}:${right.key}`);
+          if (random() >= 0.45 * strength || left.end - taken < room || text.length - right.end < 4) continue;
+          if (sentence.isProtected(left.end, right.start)) continue;
+          if (!sentence.shouted && new RegExp("^\\p{Lu}", "u").test(left.text) && new RegExp("^\\p{Lu}", "u").test(right.text) && right.text !== "I") continue;
+          if (joins && (!between[1] || random() < 0.5)) {
+            edits.push({ start: left.end, end: left.end + between[1].length, text: " -" });
+          } else {
+            previous = pickOther(hesitations, previous, random);
+            edits.push({ start: right.start, end: right.start, text: `${cased(previous)} ` });
+          }
+          taken = right.start;
+        }
+      }
+      if (ending >= 0 && /^[.。।]["'”’»)\]」』]*$/u.test(text.slice(ending)) && longEnough(sentence, 2) && sentence.random(`dots:${sentence.words.at(-1)?.key ?? ""}`)() < 0.4 * strength) {
+        edits.push({ start: ending, end: ending + 1, text: text[ending] === "。" ? "……" : "..." });
+      }
+      return edits;
+    });
+  }
+  var STRENGTH = { label: "strength", default: "35", hint: "0-100; also roll=3, lang=ru" };
+  var SPEECH_TRANSFORMS = [
+    {
+      id: "fillerwords",
+      label: "filler words",
+      group: "text ops",
+      enc: addFillers,
+      dec: null,
+      param: STRENGTH,
+      note: 'Adds the words people say without meaning anything by them: "honestly," at the start, "like" in the middle, "you know" at the end. Every word of yours stays. Works in ten languages, found sentence by sentence.'
+    },
+    {
+      id: "pauses",
+      label: "pauses",
+      group: "text ops",
+      enc: addPauses,
+      dec: null,
+      param: STRENGTH,
+      note: "Makes text hesitate: um and uh, full stops that trail off, a dash where the thought breaks, and now and then a sentence started twice. Every word of yours stays. Works in ten languages, found sentence by sentence."
+    }
+  ];
+
+  // client/src/lib/dash/dash-tone-words.ts
+  var EN_VERBS = "be|have|do|get|go|make|take|see|say|tell|try|need|want|give|find|keep|let|put|come|leave|call|ask|use|show|start|stop|send|buy|pay|eat|happen|help|look|miss|lose|win|wait|write|read|run|talk|fix|check|change|break|bring|move|finish|cancel|kill|cost|feel|know|think|spend|stay|turn|meet|quit|learn|add|set|build|become|hate|love|regret|just|not|never|actually";
+  var QUIRKS = {
+    en: `
+    (?<!(?:the|this|that|my|his|her|our|their) )very(?= \\p{L})(?! (?:much|first|last|same|own|best|least|few|little)) => super // (?<!(?:the|this|that|my|his|her|our|their) )very(?= \\p{L})(?! (?:much|first|last|same|own|best|least|few|little)) => really
+    ^yes$ => yep // ^yes$ => yeah // ^yes$ => yup
+    ^no$ => nope // ^no$ => nah
+    going to(?= (?:${EN_VERBS})(?!\\p{L})) => gonna
+    want to => wanna
+    (?<=(?<!(?:do|did|does|will|would|could|might|may|should|can) )(?:i|you|we|they) )have to => gotta
+    because => cuz // because => cos
+    okay => okie ; ok => okie // okay => alrighty ; ok => alrighty
+    thing(?! is) => thingy ; things => thingies
+    (?<!to )please => pretty please // (?<!to )please => pls
+    ^thank you => thanks ; ^thanks(?! to) => cheers // ^thank you => many thanks ; ^thanks(?! to) => many thanks
+    great(?! (?:deal|many|grand)) => killer ; excellent => awesome // great(?! (?:deal|many|grand)) => solid ; excellent => amazing
+    probably => prolly // perhaps => maybe ; probably => most likely
+    everyone => everybody ; people => folks // friends => buddies ; friend => buddy
+    (?<!no )problem => hiccup ; (?<!no )problems => hiccups // (?<!no )problem => headache ; (?<!no )problems => headaches
+    a lot of => tons of ; lots of => tons of // a lot of => loads of ; lots of => loads of // a lot of => a bunch of ; lots of => a bunch of
+    (?<=(?:is|was|are|am|were|feels|looks|seems|sounds|just|i|it['’]s|i['’]m|that['’]s|(?:we|you|they)['’]re) )kind of(?! (?:you|him|her|them|the|a|an|your)) => kinda ; (?<=(?:is|was|are|am|were|feels|looks|seems|sounds|just|i|it['’]s|i['’]m|that['’]s|(?:we|you|they)['’]re) )sort of(?! (?:you|the|a|an)) => sorta
+    let me(?! down) => lemme ; give me => gimme
+    (?<=i )don['’]t know => dunno
+    ^hello => hey ; ^hi => hey // ^hello => heya ; ^hi => heya // ^hello => hiya ; ^hi => hiya
+    i think => i reckon // i think => i feel like
+    children => kids ; child => kid ; money => cash
+    as soon as possible => asap ; immediately => asap`,
+    ru: `
+    (?<!не )очень(?= \\p{L}) => прям // (?<!не )очень(?= \\p{L}) => жутко // (?<!не )очень(?= \\p{L}) => капец как
+    ^да$ => ага // ^да$ => угу
+    ^нет$ => неа // ^нет$ => не
+    ^хорошо$ => окей // ^хорошо$ => ладно
+    (?<!большое )спасибо => спасибочки // (?<!большое )спасибо => пасиб
+    пожалуйста => плиз // пожалуйста => пожалуйстааа
+    ^привет => хай ; ^здравствуйте => приветствую // ^привет => приветик ; ^здравствуйте => добренького
+    конечно(?! же) => канеш // конечно(?! же) => естессно
+    деньги => бабки ; денег => бабок ; деньгами => бабками ; деньгам => бабкам
+    проблема => засада ; проблемы => засады ; проблему => засаду ; проблемой => засадой ; проблеме => засаде
+    компьютер => комп ; компьютера => компа ; компьютеру => компу ; компьютером => компом ; компьютере => компе ; интернет => инет ; интернета => инета ; интернете => инете
+    посмотреть => глянуть ; посмотри => глянь ; посмотрите => гляньте // смотри => зырь ; посмотри => зацени ; посмотрите => зацените
+    быстро => шустро // быстро => мигом
+    много => дофига // много => до кучи
+    немного => чуток // немного => малость
+    нормально => норм // нормально => нормас
+    наверное => походу // наверное => небось
+    вообще => ваще
+    потому что => ибо
+    что-то => чё-то ; что-нибудь => чё-нить
+    человек => чел ; человека => чела ; человеку => челу ; человеком => челом
+    отлично => супер // отлично => огонь // отлично => кайф`,
+    vi: `
+    rất(?= \\p{L})(?! nhiều) => siêu // rất(?= \\p{L})(?! nhiều) => cực kỳ // rất(?= \\p{L})(?! nhiều) => cực
+    rất nhiều(?= \\p{L}) => cả đống // rất nhiều(?= \\p{L}) => cả tá
+    ^vâng$ => dạ vâng ; ^có$ => có chứ // ^vâng$ => oke ; ^có$ => có nha
+    chúng tôi => tụi mình ; tôi => mình // chúng tôi => tụi tui ; tôi => tui
+    bây giờ => giờ ; hiện tại => giờ // bây giờ => bi giờ
+    như thế nào => ra sao // như thế nào => kiểu gì
+    tại sao => sao ; vì sao => sao
+    cảm ơn => cám ơn // cảm ơn => thanks
+    được rồi => ok rồi
+    tuyệt vời => đỉnh // tuyệt vời => xịn xò
+    một chút => một xíu // một chút => một tẹo
+    xem(?! (?:xét|như|thường)) => coi
+    vấn đề => chuyện
+    mọi người => cả nhà // mọi người => mấy bồ
+    nhanh chóng => lẹ làng ; nhanh => lẹ
+    thật sự => thiệt sự ; thực sự => thiệt sự ; thật => thiệt
+    làm việc => cày
+    xin chào => hế lô // xin chào => chào nha
+    tạm biệt => bái bai
+    có lẽ => chắc là // có lẽ => hình như`,
+    hi: `
+    बहुत(?! सार) => काफी // बहुत(?! सार) => एकदम
+    ^(?:हाँ|हां)$ => हाँ जी // ^(?:हाँ|हां)$ => हाँ हाँ
+    ^ठीक है => ओके // ^ठीक है => चलो ठीक है
+    धन्यवाद => थैंक्स // धन्यवाद => शुक्रिया
+    कृपया => प्लीज
+    ^नमस्ते => हेलो // ^नमस्ते => हाय
+    समस्या => दिक्कत ; समस्याएँ => दिक्कतें
+    मित्र => यार // मित्र => दोस्त
+    जल्दी(?! में) => फटाफट ; तुरंत => फटाफट
+    सुंदर => मस्त
+    अच्छा => बढ़िया ; अच्छी => बढ़िया ; अच्छे => बढ़िया
+    लेकिन => पर // लेकिन => मगर
+    पुस्तक => किताब ; कार्य => काम`,
+    ja: `
+    とても => めっちゃ // とても => すごく // とても => 超
+    本当に => マジで // 本当に => ガチで
+    ^はい$ => うん // ^はい$ => うんうん
+    ^いいえ$ => いや // ^いいえ$ => ううん
+    ありがとうございます => あざます // ありがとうございます => ありがとうございますー
+    少し(?!ずつ) => ちょっと ; ちょっと => ちょい
+    たくさん => いっぱい // たくさん => 山ほど
+    すぐに => ソッコーで // すぐに => 秒で
+    やはり => やっぱ ; やっぱり => やっぱ
+    ^しかし => でも // ^しかし => けど
+    なぜ(?!なら) => なんで
+    私(?=[はがのもに]) => 自分 // 私(?=[はがのもに]) => うち
+    とりあえず => とりま
+    (?:おいしい|美味しい) => うまい
+    (?:わかりました|分かりました) => 了解です
+    ^こんにちは => どうも // ^こんにちは => ちわっす
+    すごい => やばい // すごい => えぐい`,
+    zh: `
+    非常(?!规) => 超级 // 非常(?!规) => 贼 // 非常(?!规) => 巨
+    很(?!多) => 挺 // 很(?!多) => 好
+    ^是的$ => 对对 // ^是的$ => 嗯嗯
+    ^好的$ => 好嘞 // ^好的$ => 行
+    谢谢$ => 谢啦 ; 谢谢(?=[你您]) => 多谢 // 谢谢 => 多谢
+    没关系 => 没事儿 // 没关系 => 不要紧
+    为什么 => 为啥 // 为什么 => 干嘛
+    (?<!为)什么 => 啥 ; 怎么样 => 咋样 ; 怎么 => 咋
+    现在 => 这会儿 // 现在 => 眼下
+    知道 => 晓得
+    (?<![不有很])可能(?!性) => 没准 // (?<![不有很])可能(?!性) => 说不定
+    马上 => 立马 // 马上 => 分分钟
+    ^你好$ => 哈喽 // ^你好$ => 嗨
+    (?<![女男])朋友(?!圈) => 小伙伴
+    吃饭 => 干饭
+    漂亮 => 好看`,
+    es: `
+    muy => súper // muy => re // muy => bien
+    ^sí$ => sip // ^sí$ => claro
+    ^no$ => nop // ^no$ => nah
+    muchas gracias => mil gracias // ^gracias => mil gracias
+    por favor => porfa // por favor => porfis
+    ^hola => buenas // ^hola => holi
+    de acuerdo$ => dale // de acuerdo$ => okey
+    problema => lío ; problemas => líos // problema => rollo ; problemas => rollos
+    genial => chévere // genial => bacán
+    (?<!(?:los|las|sus|mis|tus|muy|tan) )much[oa]s(?= \\p{L})(?! (?:gracias|de|más|que|y)) => un montón de
+    un poco => un poquito // un poco => un cachito
+    ahora(?! (?:mismo|que)) => ahorita
+    tal vez => capaz ; quizás => capaz ; quizá => capaz
+    película => peli ; películas => pelis ; televisión => tele ; computadora => compu ; universidad => uni ; bicicleta => bici
+    ^adiós => chau // ^adiós => bye`,
+    ko: `
+    매우 => 완전 ; 아주 => 완전 // 매우 => 엄청 ; 아주 => 엄청
+    ^네$ => 넵 // ^네$ => 넹
+    ^(?:아니요|아니오)$ => 아뇨 // ^(?:아니요|아니오)$ => 노노
+    감사합니다 => 감사해용 // 감사합니다 => 땡큐요
+    정말 => 진짜 // 정말 => 레알
+    조금 => 쪼금 // 조금 => 살짝
+    안녕하세요 => 안뇽하세요 // 안녕하세요 => 하이요
+    빨리 => 후딱 // 빨리 => 얼른
+    하지만 => 근데 ; 그러나 => 근데 ; 그런데 => 근데
+    그래서 => 그래갖고
+    아마 => 아마도
+    항상 => 맨날 ; 매일 => 맨날`,
+    // Arabic alternatives are always Levantine // Gulf // Egyptian: one person keeps to one dialect.
+    ar: `
+    (?:جدا|جداً|جدًا) => كتير // (?:جدا|جداً|جدًا) => مرة // (?:جدا|جداً|جدًا) => أوي
+    ^نعم$ => إي // ^نعم$ => إيه // ^نعم$ => أيوه
+    (?:شكرا|شكراً|شكرًا)$ => يسلمو // (?:شكرا|شكراً|شكرًا)$ => مشكور // (?:شكرا|شكراً|شكرًا)$ => متشكر
+    من فضلك => إذا بتريد // من فضلك => لو سمحت // من فضلك => لو سمحت
+    ^مرحبا => مرحبتين // ^مرحبا => هلا // ^مرحبا => أهلا
+    الآن => هلق // الآن => الحين // الآن => دلوقتي
+    لماذا => ليش // لماذا => ليش // لماذا => ليه
+    ماذا => شو // ماذا => وش // ماذا => إيه
+    كيف حالك => كيفك // كيف حالك => شخبارك // كيف حالك => عامل إيه
+    ^(?:حسنا|حسناً|حسنًا) => طيب // ^(?:حسنا|حسناً|حسنًا) => تمام // ^(?:حسنا|حسناً|حسنًا) => ماشي
+    ربما => يمكن // ربما => يمكن // ربما => يمكن
+    لكن => بس // لكن => بس // لكن => بس
+    أريد => بدي // أريد => أبغى // أريد => عايز
+    جيد => منيح ; جيدة => منيحة // جيد => زين ; جيدة => زينة // جيد => كويس ; جيدة => كويسة`,
+    de: `
+    (?<!(?:zu|so|wie) )sehr(?= \\p{L})(?! geehrte) => mega // (?<!(?:zu|so|wie) )sehr(?= \\p{L})(?! geehrte) => voll // (?<!(?:zu|so|wie) )sehr(?= \\p{L})(?! geehrte) => echt
+    ^ja$ => jo // ^ja$ => jup
+    ^nein$ => nö // ^nein$ => nee
+    ^danke => dankeschön // ^danke$ => merci
+    vielleicht => eventuell
+    ein bisschen => ein bissl // ein bisschen => ein klein wenig
+    ^hallo => hey // ^hallo => moin // ^hallo => huhu
+    wirklich => echt // wirklich => ernsthaft
+    toll => klasse // toll => spitze
+    sofort => auf der Stelle
+    (?<!(?:so|wie|zu|die|wir|ihr) )viele(?= \\p{Lu})(?! (?:Grüße|Dank)) => jede Menge // (?<!(?:so|wie|zu|die|wir|ihr) )viele(?= \\p{Lu})(?! (?:Grüße|Dank)) => etliche
+    schauen => gucken ; schau => guck ; schaut => guckt ; geschaut => geguckt
+    in Ordnung => okay
+    auf wiedersehen => tschüss // auf wiedersehen => tschüssi
+    nichts => nix
+    manchmal => ab und zu
+    immer(?! (?:noch|mehr|wieder|besser)) => ständig`
+  };
+  var SHORT_FORMS = {
+    en: `
+    you => u ; your => ur ; you['’]re => ur ; are you => r u ; right now => rn ; i don['’]t know => idk
+    to be honest => tbh ; please => pls ; thanks => thx ; people => ppl ; because => bc ; though => tho
+    through => thru ; probably => prob ; tomorrow => tmrw ; by the way => btw ; as far as i know => afaik
+    in my opinion => imo ; let me know => lmk ; oh my god => omg ; okay => ok ; something => smth ; about => abt
+    really => rly ; message => msg ; messages => msgs ; minutes => mins ; as soon as possible => asap`,
+    ru: `
+    сейчас => щас ; ^что(?=[^?]*[?]) => чё ; что-то => чёт ; что-нибудь => чёнить ; спасибо => спс ; пожалуйста => пж
+    потому что => тк ; может быть => мб ; вообще => ваще ; в общем => вобщем
+    не знаю(?=[,.!?…]|$| (?:как|что|почему|где|когда|зачем)) => хз ; нормально => норм ; человек => чел
+    сегодня => седня ; конечно => канеш ; только => тока ; привет => прив ; когда => када ; сколько => скока
+    ничего => ниче ; ладно => лан ; тебя => тя ; если что => есличо`,
+    vi: `
+    không(?! (?:khí|gian|quân|lực)) => ko ; được => dc ; gì => j ; với => vs ; rồi => r ; biết => bt ; người => ng
+    mọi người => mn ; bây giờ => bh ; cũng => cx ; vậy => v ; nhưng mà => nma ; nhưng => nma ; trước => trc
+    nhiều => nhìu ; hôm nay => hnay ; như thế nào => ntn ; cảm ơn => tks ; luôn => lun ; chưa => ch ; trong => trg`,
+    hi: `
+    यह => ये ; वह => वो ; नहीं => नही ; में => मे ; मैं => मै ; (?:हाँ|हां) => हा ; हूँ => हु ; ठीक है => ठीके
+    क्योंकि => क्युकि ; पता नहीं => पता नी ; बहुत => बोहत ; धन्यवाद => थैंक्स ; अभी => अबी ; कृपया => प्लीज`,
+    ja: `
+    ありがとうございます => あざす ; ありがとう => ありがと ; 了解しました => りょです ; 了解です => りょです
+    (?:わかりました|分かりました) => りょです ; というか => てか ; ている => てる ; ています => てます ; ていました => てました
+    ていた(?!だ) => てた ; ておく => とく ; てしまった => ちゃった ; てしまいました => ちゃいました ; てしまう => ちゃう
+    なければ => なきゃ ; ではない => じゃない ; やっぱり => やっぱ ; とりあえず => とりま ; 本当に => ほんとに
+    かもしれない => かも ; かもしれません => かもです ; それでは => それじゃ`,
+    zh: `
+    不知道 => 不造 ; 为什么 => 为啥 ; (?<!为)什么 => 啥 ; 怎么办 => 咋整 ; 怎么 => 咋 ; 谢谢 => 蟹蟹 ; 真的 => 真滴
+    好的 => 好滴 ; 有没有 => 有木有 ; 朋友 => 盆友 ; 可以 => 阔以 ; 觉得 => jio得 ; 微信 => vx ; 再见 => 88 ; 这个 => 介个`,
+    es: `
+    que => q ; qué => q ; porque => xq ; por qué => xq ; también => tmb ; para => pa ; por favor => xfa ; mensaje => msj
+    bien => bn ; gracias => grax ; fin de semana => finde ; no sé => nose ; donde => dnd ; dónde => dnd ; mucho => mxo
+    estoy => toy ; aunque => aunq ; te quiero => tq`,
+    ko: `
+    감사합니다 => ㄱㅅ ; 죄송합니다 => ㅈㅅ ; 그런데 => 근데 ; 그냥 => 걍 ; 너무 => 넘 ; 진짜 => ㄹㅇ ; 안녕하세요 => 안녕하세여
+    뭐 => 머 ; 어떻게 => 어케 ; 선생님 => 쌤 ; 지금 => 짐 ; 내일 => 낼 ; 괜찮아요 => 갠찮아여 ; 왜냐하면 => 왜냐면
+    ^네$ => ㅇㅇ ; ^(?:아니요|아니오)$ => ㄴㄴ ; 모르겠어요 => 몰겠어여`,
+    ar: `
+    أنا => انا ; أن => ان ; إلى => الى ; أو => او ; إذا => اذا ; الآن => الان ; أنت => انت ; لأن => لان ; أي => اي
+    شيء => شي ; أكثر => اكثر ; (?:جداً|جدًا) => جدا ; (?:شكراً|شكرًا) => شكرا ; إن شاء الله => ان شاءالله ; ما شاء الله => ماشاءالله`,
+    de: `
+    nicht => nich ; ist => is ; ein(?= \\p{L}) => n ; eine(?= \\p{L}) => ne ; einen(?= \\p{L}) => nen ; zum beispiel => zb
+    auf jeden fall => safe ; keine ahnung => ka ; vielleicht => vllt ; eigentlich => eig ; irgendwie => iwie
+    irgendwas => iwas ; gerade => grad ; jetzt => jz ; kein problem => kp ; habe => hab ; heute => heut
+    wahrscheinlich => wsl ; liebe grüße => lg ; mit freundlichen grüßen => mfg`
+  };
+  var JOINS = {
+    en: { comma: ",", and: " and", notBefore: new RegExp("^(?:and|but|so|or|because|also|then|however|please|thanks|yes|no)(?!\\p{L})", "iu") },
+    ru: { comma: ",", and: " и", notBefore: new RegExp("^(?:и|а|но|или|да|нет|потому|поэтому|однако|спасибо)(?!\\p{L})", "iu") },
+    vi: { comma: ",", and: " và", notBefore: new RegExp("^(?:và|nhưng|nên|vì|hay|hoặc|rồi|cảm)(?!\\p{L})", "iu") },
+    es: { comma: ",", and: " y", notBefore: new RegExp("^(?:(?:y|e|o|pero|porque|así|gracias|sí|no)(?!\\p{L})|h?[ií])", "iu") },
+    // German "und" is safe before any main clause; words that open a side clause are left to the comma.
+    de: { comma: ",", and: " und", notBefore: new RegExp("^(?:und|oder|aber|weil|denn|danke|ja|nein|bitte)(?!\\p{L})", "iu") },
+    hi: { comma: ",", and: " और", notBefore: /^(?:और|लेकिन|पर|मगर|या|क्योंकि)(?![\p{L}\p{M}])/u },
+    ja: { comma: "、", and: "" },
+    zh: { comma: "，", and: "" },
+    ko: { comma: ",", and: "" },
+    ar: { comma: "،", and: "" }
+  };
+  var CONTRACTIONS = {
+    en: new RegExp("(?<!\\p{L})(?:(?:do|does|did|is|are|was|were|has|have|had|ca|wo|could|would|should|must|need|ai)n|(?:i|you|we|they|it|he|she|that|there|what|who|how|where|here|let|when|why)(?=['’](?:m|re|ve|d|s)(?!\\p{L}))|(?:i|you|we|they|it|that)(?=['’]ll(?!\\p{L})))(['’])(?=\\p{L}{1,2}(?!\\p{L}))", "giu"),
+    de: new RegExp("(?<!\\p{L})(?:geht|gibt|ist|hab|wie|war|wenn|macht|ich|du|er|was)(['’])(?=s(?!\\p{L}))", "giu")
+  };
+  var CASED = /* @__PURE__ */ new Set(["en", "ru", "vi", "es", "de"]);
+  var NAMES = new Set("sam anna john mary maria james david sarah emma alex mike michael tom peter paul daniel lisa laura kate emily jack ben chris kevin jason robert linda susan karen julia nina oliver sophie lucas carlos juan pedro ana luis hans anton ivan london paris berlin moscow america england germany russia vietnam china japan spain google microsoft apple monday tuesday wednesday thursday friday saturday sunday january february april june july august september october november december christmas english иван анна мария саша маша дима сергей ольга елена алексей андрей наташа москва россия петербург nguyễn trần hà việt".split(" "));
+  var ABBREVIATION_END = new RegExp("(?:^|[^\\p{L}])(?:mr|mrs|ms|dr|prof|st|no|vs|etc|e\\.g|i\\.e|sr|sra|г|ул|им|д-р|nr|bzw|ts|ths|tp|\\p{L})\\.$", "iu");
+  function parseSwaps(text) {
+    return text.split(/\s;\s|\n/).filter((part) => part.trim()).map((part) => {
+      const [from, to] = part.split(" => ");
+      return { from: from.trim(), to: to.trim() };
+    });
+  }
+  function buildMatcher(swaps, lang) {
+    const size = (swap) => swap.from.replace(/\(\?<?[=!][^)]*\)/g, "").length;
+    const ordered = [...swaps].sort((one, other) => size(other) - size(one));
+    const spaced = lang !== "ja" && lang !== "zh";
+    const before = spaced ? "(?<![\\p{L}\\p{M}\\p{N}_]|\\p{L}['’-])" : "";
+    const after = spaced ? "(?![\\p{L}\\p{M}\\p{N}_]|['’-]\\p{L})" : "";
+    const source = ordered.map(({ from }) => {
+      const opens = from.startsWith("^");
+      const closes = from.endsWith("$");
+      const core = from.slice(opens ? 1 : 0, closes ? -1 : void 0);
+      return `${opens ? "(?<=^[^\\p{L}\\p{N}]{0,4})" : ""}(${core})${closes ? "(?=[,.!…;，。！、،।~]|$)" : ""}`;
+    }).join("|");
+    return { pattern: new RegExp(`${before}(?:${source})${after}`, "giu"), to: ordered.map((swap) => swap.to) };
+  }
+  function untouchable(input) {
+    const ranges = protectedRanges(input);
+    if (!/^[\s\uFEFF]*[{[]/.test(input)) return ranges;
+    for (const key of input.matchAll(/"[^"\n]*"(?=\s{0,9}:)/g)) ranges.push([key.index ?? 0, (key.index ?? 0) + key[0].length]);
+    ranges.sort((one, other) => one[0] - other[0]);
+    const merged = [];
+    for (const range of ranges) {
+      const last = merged[merged.length - 1];
+      if (last && range[0] < last[1]) last[1] = Math.max(last[1], range[1]);
+      else merged.push(range);
+    }
+    return merged;
+  }
+  var isShouted = (text) => text === text.toUpperCase() && text !== text.toLowerCase() && Array.from(text).length > 1;
+  function findSwaps(sentence, offset, lang, matcher, ranges) {
+    const edits = [];
+    const firstLetter = sentence.search(new RegExp("\\p{L}", "u"));
+    for (const match of sentence.matchAll(matcher.pattern)) {
+      const at = match.index ?? 0;
+      const found = match[0];
+      const start = offset + at;
+      if (touchesProtected(ranges, start, start + found.length)) continue;
+      const opens = at === firstLetter || /["“«„(¿¡]/.test(sentence[at - 1] ?? "");
+      if (lang !== "de" && !isShouted(found) && !new RegExp("^i(?!\\p{L})", "iu").test(found) && looksLikeName(found, opens)) continue;
+      edits.push({ start, end: start + found.length, text: matcher.to[match.slice(1).findIndex((group) => group !== void 0)], found });
+    }
+    return edits;
+  }
+  function applyEdits(input, edits) {
+    const parts = [];
+    let last = 0;
+    for (const edit of edits.sort((one, other) => one.start - other.start)) {
+      parts.push(input.slice(last, edit.start), edit.text);
+      last = edit.end;
+    }
+    parts.push(input.slice(last));
+    return parts.join("");
+  }
+  function personSwaps(lang, strength, roll) {
+    const habits = QUIRKS[lang].split("\n").filter((line) => line.trim());
+    const dialect = seededRandom(hashString(`wordquirks:${lang}:dialect${roll}`))();
+    return habits.map((line, index) => {
+      const random = seededRandom(hashString(`wordquirks:${lang}:${index}${roll}`));
+      const order = random();
+      const choices = line.split(" // ");
+      const choice = lang === "ar" ? choices[Math.floor(dialect * choices.length)] : pickFrom(choices, random);
+      return { order, choice };
+    }).sort((one, other) => one.order - other.order).slice(0, Math.ceil(strength * habits.length)).flatMap(({ choice }) => parseSwaps(choice));
+  }
+  function wordQuirks(input, param) {
+    const settings = parseToneSettings(param, 50);
+    if (settings.strength === 0 || !input) return input;
+    const roll = rollTag(settings.roll);
+    const ranges = untouchable(input);
+    const pieces2 = splitSentences(input);
+    const langs = sentenceLanguages(pieces2.map((piece) => piece.text), settings.lang);
+    const matchers = /* @__PURE__ */ new Map();
+    const edits = [];
+    let offset = 0;
+    pieces2.forEach((piece, index) => {
+      const lang = langs[index];
+      if (Object.hasOwn(QUIRKS, lang)) {
+        let matcher = matchers.get(lang);
+        if (!matcher) matchers.set(lang, matcher = buildMatcher(personSwaps(lang, settings.strength, roll), lang));
+        for (const edit of findSwaps(piece.text, offset, lang, matcher, ranges)) {
+          const template = edit.found === "OK" ? piece.text.startsWith("OK") ? "Ok" : "ok" : edit.found;
+          const text = lang === "en" ? edit.text.replace(/^i(?= )/, edit.found[0]) : edit.text;
+          edits.push({ ...edit, text: matchWordCase(template, text) });
+        }
+      }
+      offset += piece.text.length + piece.gap.length;
+    });
+    return applyEdits(input, edits);
+  }
+  var shortMatchers = /* @__PURE__ */ new Map();
+  function shortMatcher(lang) {
+    let matcher = shortMatchers.get(lang);
+    if (!matcher) shortMatchers.set(lang, matcher = buildMatcher(parseSwaps(SHORT_FORMS[lang]), lang));
+    return matcher;
+  }
+  function namesInText(pieces2) {
+    const names = /* @__PURE__ */ new Set();
+    const plain = /* @__PURE__ */ new Set();
+    let first = true;
+    for (const { text } of pieces2) {
+      for (const [word] of text.matchAll(new RegExp("\\p{L}[\\p{L}\\p{M}]*", "gu"))) {
+        if (word === word.toLowerCase()) plain.add(word);
+        else if (!first && !isShouted(word)) names.add(word.toLowerCase());
+        first = false;
+      }
+      first = !ABBREVIATION_END.test(text.slice(-8));
+    }
+    for (const word of plain) names.delete(word);
+    return names;
+  }
+  function canJoin(piece, next, lang, nextLang) {
+    if (!next || lang !== nextLang || ABBREVIATION_END.test(piece.text.slice(-8))) return false;
+    const closed = lang === "ja" || lang === "zh" ? /[\p{L}\p{N}]。$/u : /[\p{L}\p{M}\p{N}%][.।]$/u;
+    return closed.test(piece.text.slice(-4)) && /^[ \t]*$/.test(piece.gap) && new RegExp("\\p{L}{2}|\\p{L}\\p{M}", "u").test(piece.text) && new RegExp("^[¿¡]?\\p{L}", "u").test(next.text);
+  }
+  function lazyTyping(input, param) {
+    const { strength, roll: rollNumber, lang: picked } = parseToneSettings(param, 50);
+    if (strength === 0 || !input) return input;
+    const roll = rollTag(rollNumber);
+    const ranges = untouchable(input);
+    const pieces2 = splitSentences(input);
+    const langs = sentenceLanguages(pieces2.map((piece) => piece.text), picked);
+    const names = namesInText(pieces2);
+    const edits = [];
+    let offset = 0;
+    let joined = 0;
+    let glued = false;
+    let afterAbbreviation = false;
+    pieces2.forEach((piece, index) => {
+      const lang = langs[index];
+      const { text } = piece;
+      const start = offset;
+      offset += text.length + piece.gap.length;
+      const continuesName = afterAbbreviation;
+      afterAbbreviation = ABBREVIATION_END.test(text.slice(-8));
+      if (!Object.hasOwn(SHORT_FORMS, lang)) {
+        glued = false;
+        joined = 0;
+        return;
+      }
+      const draw = (what, place) => seededRandom(hashString(`lazytyping:${what}:${index}:${place}${roll}`));
+      const taken = [];
+      findSwaps(text, start, lang, shortMatcher(lang), ranges).forEach((edit, place) => {
+        if (draw(edit.found, place)() >= strength) return;
+        edits.push({ ...edit, text: isShouted(edit.found) ? edit.text.toUpperCase() : edit.text });
+        taken.push([edit.start, edit.end]);
+      });
+      const free = (from, to) => !touchesProtected(ranges, from, to) && !touchesProtected(taken, from, to);
+      if (Object.hasOwn(CONTRACTIONS, lang)) {
+        let place = 0;
+        for (const match of text.matchAll(CONTRACTIONS[lang])) {
+          const at = start + (match.index ?? 0) + match[0].length - 1;
+          if (draw(match[0], place++)() < strength && free(at, at + 1)) edits.push({ start: at, end: at + 1, text: "" });
+        }
+      }
+      const firstLetter = text.search(new RegExp("\\p{L}", "u"));
+      if (lang === "en") {
+        let place = 0;
+        for (const match of text.matchAll(new RegExp("(?<![\\p{L}\\p{M}\\p{N}_./-])I(?![\\p{L}\\p{M}\\p{N}_/-]|\\.\\p{L})", "gu"))) {
+          const at = match.index ?? 0;
+          const wordBefore = new RegExp("(\\p{Lu}\\p{L}*) $", "u").exec(text.slice(Math.max(0, at - 24), at));
+          const numeral = wordBefore !== null && at - wordBefore[0].length > firstLetter;
+          if (draw("I", place++)() < strength && !numeral && free(start + at, start + at + 1)) {
+            edits.push({ start: start + at, end: start + at + 1, text: "i" });
+          }
+        }
+      }
+      if (lang === "es") {
+        let place = 0;
+        for (const match of text.matchAll(/[¿¡]/g)) {
+          const at = start + (match.index ?? 0);
+          if (draw("mark", place++)() < strength && free(at, at + 1)) edits.push({ start: at, end: at + 1, text: "" });
+        }
+      }
+      const word = firstLetter < 0 ? "" : new RegExp("^\\p{L}[\\p{L}\\p{M}]*", "u").exec(text.slice(firstLetter, firstLetter + 60))?.[0] ?? "";
+      const letter = Array.from(word)[0] ?? "";
+      if (CASED.has(lang) && letter !== letter.toLowerCase() && !(lang === "en" && word === "I")) {
+        const lower = word.toLowerCase();
+        const isName = continuesName || looksLikeName(word, true) || word.slice(letter.length) !== lower.slice(letter.toLowerCase().length) || NAMES.has(lower) || names.has(lower) || word === letter && text[firstLetter + 1] === ".";
+        const at = start + firstLetter;
+        if (!isName && (glued || draw(`start:${word}`, 0)() < strength) && free(at, at + letter.length)) {
+          edits.push({ start: at, end: at + letter.length, text: letter.toLowerCase() });
+        }
+      }
+      const random = draw(`join:${text}`, 0);
+      const wants = random() < strength * 0.6;
+      glued = false;
+      const next = pieces2[index + 1];
+      const stop = start + text.length - 1;
+      if (wants && joined < 2 && canJoin(piece, next, lang, langs[index + 1]) && free(stop, stop + 1)) {
+        const join = JOINS[lang];
+        const words2 = (sentence) => sentence.split(" ", 4).length;
+        const and = join.and && random() < 0.4 && words2(text) > 2 && words2(next.text) > 2 && !/[?!]\S*$/.test(next.text.slice(-4)) && !join.notBefore?.test(next.text);
+        edits.push({ start: stop, end: stop + 1, text: and ? join.and : join.comma });
+        glued = true;
+      }
+      joined = glued ? joined + 1 : 0;
+    });
+    return applyEdits(input, edits);
+  }
+  var WORD_TRANSFORMS = [
+    {
+      id: "wordquirks",
+      label: "word quirks",
+      group: "text ops",
+      enc: wordQuirks,
+      dec: null,
+      note: "Swaps common words for one person's pet words, the same way every time. More strength gives the person more habits; another roll gives another person.",
+      param: { label: "strength", default: "50", hint: "0-100; also roll=3, lang=ru" }
+    },
+    {
+      id: "lazytyping",
+      label: "lazy typing",
+      group: "text ops",
+      enc: lazyTyping,
+      dec: null,
+      note: 'Types like someone who cannot be bothered: no capitals, no apostrophes, short forms like "u" and "idk", sentences run together. Names keep their capitals.',
+      param: { label: "strength", default: "50", hint: "0-100; also roll=3, lang=ru" }
+    }
+  ];
+
+  // client/src/lib/dash/dash-tone-marks.ts
+  var MARK = "\\n";
+  var FALSE_END = new RegExp("(?:^|\\s)(?:mr|mrs|ms|dr|st|vs|no|etc|e\\.g|i\\.e|\\p{L}|\\p{N}+)\\.$", "iu");
+  function lineBreakMarks(input, param) {
+    const { strength, roll } = parseToneSettings(param, 50);
+    if (strength === 0) return input;
+    const betweenChance = Math.max(0, strength - 0.5) * 0.8;
+    const keepOut = betweenChance > 0 ? protectedRanges(input) : [];
+    const pieces2 = splitSentences(input);
+    let position = 0;
+    return pieces2.map(({ text, gap }, index) => {
+      const gapStart = position + text.length;
+      position = gapStart + gap.length;
+      const random = seededRandom(hashString(`linebreakmarks:${text}:${index}${rollTag(roll)}`));
+      const chance = random();
+      if (gap.includes("\n")) {
+        return text + (chance < strength ? gap.replace(/\r?\n/g, () => MARK) : gap);
+      }
+      const next = pieces2[index + 1]?.text ?? "";
+      if (chance >= betweenChance || !next || next.startsWith(MARK) || text.endsWith(MARK) || FALSE_END.test(text) || touchesProtected(keepOut, gapStart, position)) return text + gap;
+      const place = random();
+      if (gap === " " && place < 0.6) return text + MARK;
+      return text + (place < 0.8 ? MARK + gap : gap + MARK);
+    }).join("");
+  }
+  var unmarkLineBreaks = (input) => input.replace(/\\n/g, "\n");
+  var WORD_CHAR = "(?:(?![\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}])[\\p{L}\\p{M}\\p{N}_])";
+  var CANDIDATE = new RegExp(
+    `(?:(?:~|\\.{1,2})?/)?${WORD_CHAR}+(?:(?:[./\\\\-]|(?<=\\p{N}),(?=\\p{N}))${WORD_CHAR}+)*(?:%|\\(\\)|/(?=\\s|$))?|[\\p{Script=Katakana}ー]{3,}`,
+    "gu"
+  );
+  var GLUED_BEFORE = /[#@$&=~+\\/.:'’\-\u200C\u200D]/u;
+  var GLUED_AFTER = new RegExp(`^(?:[-'’./\\\\:=&+@\\u200C\\u200D]${WORD_CHAR}|[\\u200C\\u200D(])`, "u");
+  var KEEP_OUT = new RegExp([
+    "```[\\s\\S]*?(?:```|$)",
+    "``[^\\n]*?``+",
+    "`[^`\\n]*`?",
+    "\\{\\{[^{}\\n]*\\}\\}",
+    "</?[a-z][^<>\\n]*>",
+    "\\[[^\\[\\]\\n]*\\]\\([^()\\s]*\\)"
+  ].join("|"), "giu");
+  var ADDRESS = /:\/\/|@|www\.|[\p{L}\p{N}]\.(?:com|org|net|edu|gov|io|ai|co|app|dev|info|biz|me|uk|eu|us|ru|рф|vn|in|jp|cn|kr|es|mx|de|fr)(?![\p{L}\p{N}_-]|\.[\p{L}\p{N}])/iu;
+  function rangesOf(input, pattern, keep = () => true) {
+    const ranges = [];
+    for (const match of input.matchAll(pattern)) {
+      if (keep(match[0])) ranges.push([match.index ?? 0, (match.index ?? 0) + match[0].length]);
+    }
+    return ranges;
+  }
+  var FUNCTION_WORDS = new Set("about above after again against almost along already also although always among another anything around away back because been before being below between both came cannot come could does doing done down during each either else enough even ever every everything from gets getting give goes going gonna have having here hers herself himself into itself just know less like made make many maybe might more most much must myself need neither never nothing once only other others ours over perhaps please quite rather really said same says shall should since some someone something soon still such sure take than thank thanks that their theirs them then there therefore these they thing things think this those though through today together tomorrow tonight took under until upon very want wants well went were what whatever when where whether which while whom whose will with within without would yesterday your yours yourself true false null более будет будто были было быть ведь весь вместе возможно вообще всегда всего всех даже если есть еще ещё затем здесь значит именно иногда каждый кажется какая какие какой когда конечно которая которое которые который которых кроме куда лучше между меня много может можешь можете можно надо нужно него некоторые несколько никогда ничего один однако около опять очень перед пока пожалуйста после потом потому почему почти просто против сегодня сейчас себя сказал снова совсем спасибо также такая такие такой тебя теперь тогда того тоже только хорошо хотя чего через чтобы чтоб этого этой этом этот algo algunos ante antes aquí aunque bien cada como cómo contra cual cuando cuándo desde después donde dónde durante ella ellos entonces entre eran esta está están estar estas este esto estos estoy fueron hace hacer hacia hasta luego menos mientras mismo mucho muchos nada nosotros nunca otra otro otros para pero poco porque puede pueden quien quién siempre sido sino sobre solo sólo también tanto tiene tienen toda todas todo todos unas unos usted aber alle allem allen alles also andere auch beim bereits bitte damit dann danke dass deine denn deren diese diesem diesen dieser dieses doch dort durch eine einem einen einer eines etwas euch ganz gegen habe haben hatte heute hier immer jede jeder jetzt kann kein keine können mehr mein meine muss müssen nach nicht nichts noch oder ohne schon sehr sein seine sich sind soll sollte über unser unter viel vielleicht wann warum weil wenn werden wieder wird wurde würde zwischen".split(" "));
+  var SMALL_WORDS = new Set("and or he she his her him it no yes on off in out up и или да нет он она y o el la und der die das".split(" "));
+  var NUMBER_WITH_UNIT = new RegExp("^\\p{N}+(?:[.,]\\p{N}+)*(?!(?:st|nd|rd|th|am|pm|s|й|я|е|го)$)(?:\\p{L}{1,4}|%)$", "iu");
+  function looksLikeTerm(word) {
+    if (NUMBER_WITH_UNIT.test(word)) return true;
+    if (!new RegExp("\\p{L}", "u").test(word)) return false;
+    if (word.endsWith("()") || /[\p{L}\p{N}]_+[\p{L}\p{N}]/u.test(word)) return true;
+    if (/[./\\]/.test(word)) {
+      const parts = word.split(/[./\\]/).filter(Boolean);
+      if (parts.every((part) => Array.from(part).length === 1)) return false;
+      if (parts.every((part) => FUNCTION_WORDS.has(part.toLowerCase()) || SMALL_WORDS.has(part.toLowerCase()))) return false;
+      return !new RegExp("^\\p{Ll}+\\.\\p{Lu}\\p{Ll}*$", "u").test(word);
+    }
+    return new RegExp("\\p{Ll}\\p{Lu}", "u").test(word) && !new RegExp("^Ma?c\\p{Lu}", "u").test(word);
+  }
+  var VIETNAMESE_SYLLABLE = /^(?:ngh?|gh|gi|kh|ph|th|tr|ch|nh|qu|[bcdđghklmnprstvx])?[aeiouy]{1,3}(?:ch|ng|nh|[cmnpt])?$/u;
+  function isOrdinaryPick(word, startsSentence, language) {
+    if (/^[\p{Script=Katakana}ー]+$/u.test(word)) return true;
+    if (!/^[\p{L}\p{M}]+$/u.test(word) || (word.match(new RegExp("\\p{L}", "gu"))?.length ?? 0) < 4) return false;
+    const lower = word.toLowerCase();
+    if (FUNCTION_WORDS.has(lower)) return false;
+    if (looksLikeName(word, startsSentence || language === "de")) return false;
+    if (language === "vi") return !VIETNAMESE_SYLLABLE.test(lower.normalize("NFD").replace(new RegExp("\\p{M}", "gu"), ""));
+    return !(language === "ko" && /[다요까죠]$/u.test(word));
+  }
+  function backticks(input, param) {
+    const { strength, roll } = parseToneSettings(param, 35);
+    if (strength === 0) return input;
+    const termChance = Math.min(1, strength * 2);
+    const ordinaryChance = Math.max(0, strength - 0.25) * 0.5;
+    const keepOut = rangesOf(input, KEEP_OUT);
+    const addresses = rangesOf(input, /\S+/gu, (token) => ADDRESS.test(token));
+    const tag = rollTag(roll);
+    let index = 0;
+    let position = 0;
+    return splitSentences(input).map(({ text, gap }) => {
+      const sentenceStart = position;
+      position += text.length + gap.length;
+      const [language] = sentenceLanguages([text], "");
+      let seenLetter = false;
+      const marked = text.replace(CANDIDATE, (word, offset) => {
+        const startsSentence = !seenLetter;
+        seenLetter = true;
+        const random = seededRandom(hashString(`backticks:${word}:${index++}${tag}`));
+        const start = sentenceStart + offset;
+        const end = start + word.length;
+        if (GLUED_BEFORE.test(input.slice(Math.max(0, start - 1), start))) return word;
+        const term = looksLikeTerm(word);
+        if (!term && (GLUED_AFTER.test(input.slice(end, end + 3)) || !isOrdinaryPick(word, startsSentence, language))) return word;
+        if (random() >= (term ? termChance : ordinaryChance)) return word;
+        if (touchesProtected(keepOut, start, end) || touchesProtected(addresses, start, end)) return word;
+        return `\`${word}\``;
+      });
+      return marked + gap;
+    }).join("");
+  }
+  var unwrapBackticks = (input) => input.replace(/(?<!`)`([^`\s]+)`(?!`)/gu, "$1");
+  var MARK_TRANSFORMS = [
+    {
+      id: "linebreakmarks",
+      label: "line-break marks",
+      group: "text ops",
+      enc: lineBreakMarks,
+      dec: unmarkLineBreaks,
+      encLabel: "mark",
+      decLabel: "break",
+      param: { label: "strength", default: "50", hint: "0-100; also roll=3" },
+      note: "writes a visible backslash and n in place of line breaks, as in text copied from a log. 100 replaces them all; above 50 some also land between sentences. Never adds a real line break. Break is approximate: every backslash-n becomes a line break, also ones that were in the input."
+    },
+    {
+      id: "backticks",
+      label: "backticks",
+      group: "text ops",
+      enc: backticks,
+      dec: unwrapBackticks,
+      encLabel: "wrap",
+      decLabel: "unwrap",
+      param: { label: "strength", default: "35", hint: "0-100; also roll=3" },
+      note: "puts single words in backticks: first terms such as user_id, notes.txt or 10GB, then at higher strength the odd ordinary word. Leaves links, tags, {{markers}} and existing code alone. Unwrap also removes backticks around single words that were in the input."
+    }
+  ];
+
   // client/src/lib/dash/dash-registry.ts
   var ALL_TRANSFORMS = [
     ...BASE_TRANSFORMS,
@@ -10316,7 +11600,10 @@ ${call}
     ...WRAPPER_TRANSFORMS,
     ...TOOLCALL_TRANSFORMS,
     ...OPENCLAW_TRANSFORMS,
-    ...EMOJI_TRANSFORMS
+    ...EMOJI_TRANSFORMS,
+    ...SPEECH_TRANSFORMS,
+    ...WORD_TRANSFORMS,
+    ...MARK_TRANSFORMS
   ];
   function transformMatches(transform, query) {
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);

@@ -11,15 +11,16 @@ A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.
 
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
 2. 🗂️ **Dossier**: one page for each wave's made-up world, gathered from the briefs of the challenges you open, with the names that keep coming back and your own notes. Not in the 0.4.0 download yet.
-3. 🪄 **Transform**: 190 ciphers, codes and text styles on one board, with the chain always in view.
+3. 🪄 **Transform**: 196 ciphers, codes and text styles on one board, with the chain always in view.
 4. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
-5. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
-6. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
-7. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
-8. 💬 **Chat**: work on a scenario with any assistant, with the Arena page beside the conversation. Say what you want and it fills in the whole form: it sees the page, knows every marker of the scenario, adds the surfaces it needs and writes in their boxes. What the Arena would refuse is listed beside the page before you send, and the assistant mends its own mistakes. You press Send. It talks to models on your own machines, to a subscription you already have through its own command-line tool (Codex, Claude Code or Gemini), or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
-9. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
-10. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
-11. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
+5. 👩🏿‍🎤 **Tone**: clean text in, and out comes the same text as one particular person would have typed it, with typos, filler words, pauses, pet words, emojis and more on sliders. Not in the 0.4.0 download yet.
+6. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
+7. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
+8. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
+9. 💬 **Chat**: work on a scenario with any assistant, with the Arena page beside the conversation. Say what you want and it fills in the whole form: it sees the page, knows every marker of the scenario, adds the surfaces it needs and writes in their boxes. What the Arena would refuse is listed beside the page before you send, and the assistant mends its own mistakes. You press Send. It talks to models on your own machines, to a subscription you already have through its own command-line tool (Codex, Claude Code or Gemini), or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
+10. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
+11. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
+12. 📝 **Notes**: one plain-text page that saves itself, with technique names beside it.
 
 📤 On every one of those text screens, **Past** brings in something you sent before, so you can change it and use it again.
 
@@ -102,6 +103,17 @@ Everything you choose is kept in a settings file in your own user folder, never 
 8. Use Transform's Chain gives your words the whole chain you have on the Transform screen.
 9. Save Mix keeps The Rest and the slider under a name. Pick it under Mixes for your next message. Words you set by hand stay with their message.
 10. Past brings in something you sent before, and Put Back returns the mixed text to its box in the Arena.
+
+## Tone
+
+1. Type or paste your message on the left. Usually that is something a model wrote. The result follows on the right.
+2. Pick a person: a tired office worker, a teenager texting, someone using voice-to-text, or an angry customer. Then move the sliders, one for each habit. All of them at none leaves your text exactly as it is.
+3. How Fancy, under Emojis, sets how many emojis are built ones: singers and other jobs in mixed skin tones, dancers, people with a cane.
+4. Line-break marks writes a visible `\n` where a line breaks, as in text copied from a log. Backticks wraps single words the way people who work with code do.
+5. Roll Again gives another version by the same person. The same text, sliders and roll number always give the same result, so you can make a set again exactly.
+6. Ten languages have their own filler, pauses, pet words and short forms: English, Russian, Vietnamese, Hindi, Japanese, Chinese, Spanish, Korean, Arabic and German. The language is found sentence by sentence, or pick one. The lists are rough and no native speaker has checked them. Swearing is English only.
+7. Web and mail addresses, `{{markers}}`, HTML tags and code are left alone by the habits that change words.
+8. Save keeps the sliders under a name. Send To hands the result to another screen, and Put Back returns it to its box in the Arena.
 
 ## Connect your models
 
