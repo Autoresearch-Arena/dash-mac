@@ -84,7 +84,7 @@ public struct TextDifference: Sendable, Equatable {
         }.joined()
     }
 
-    private static func cut(_ text: String, _ longest: Int) -> String {
+    static func cut(_ text: String, _ longest: Int) -> String {
         guard longest < .max, text.count > longest else { return text }
         return "\(text.prefix(longest)) […\(text.count - longest) more characters…]"
     }
@@ -382,7 +382,8 @@ public struct TextDifference: Sendable, Equatable {
         // Differently composed accents, wherever they are in a longer piece.
         let twins = other.map { Dictionary($0.filter { $0.utf8.count > 1 }.map { ($0, Array($0.utf8)) }) { first, _ in first } } ?? [:]
         // An emoji is spelled out only when the other side has the same one without its unseen parts, or with others.
-        let plainOther = other.map { String(String.UnicodeScalarView($0.unicodeScalars.filter { !isUnseen($0) })) } ?? ""
+        // Looked up as bytes: Swift's own contains goes character by character, which took a minute with thousands of emoji.
+        let plainOther = Data((other.map { String(String.UnicodeScalarView($0.unicodeScalars.filter { !isUnseen($0) })) } ?? "").utf8)
         var shown = "", waiting: [Unicode.Scalar] = [], isLatin = false
         let characters = Array(text)
         func finish() {
@@ -408,7 +409,7 @@ public struct TextDifference: Sendable, Equatable {
                     shown += "⟨carriage return⟩\n"
                 } else if isWholeEmoji(character.unicodeScalars), !isTwin {
                     let plain = String(String.UnicodeScalarView(scalars.filter { !isUnseen($0) }))
-                    shown += String(character) + (scalars.contains(where: isUnseen) && plainOther.contains(plain) ? "⟨\(names(scalars))⟩" : "")
+                    shown += String(character) + (scalars.contains(where: isUnseen) && plainOther.range(of: Data(plain.utf8)) != nil ? "⟨\(names(scalars))⟩" : "")
                 } else if isTwin || isMixed || scalars.contains(where: isUnseen) || (isLetter && scalars.contains(where: isLookalike)) {
                     // What is hidden behind a character stands after it, so an emoji stays whole.
                     let isWhole = isTwin || isMixed || isLetter

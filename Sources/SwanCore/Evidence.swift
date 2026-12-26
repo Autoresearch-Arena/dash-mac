@@ -54,7 +54,8 @@ public enum Evidence {
     }
 
     public static func check(_ data: Data) -> Finding {
-        guard data.starts(with: Data(title.utf8)) else { return .notEvidence }
+        // Not only at the very beginning, or a file with something put in front would pass for one that was never evidence.
+        guard data.prefix(4096).range(of: Data(title.utf8)) != nil else { return .notEvidence }
         let line = mark.utf8.count + 64 + 1   // the mark, the checksum and the end of the line
         guard data.count > line else { return .changed }
         let body = data.dropLast(line), sum = checksum(body)
@@ -92,7 +93,8 @@ public enum Evidence {
         let facts = ["Challenge: \(side.attempt.challenge)", "Scenario: \(one.title.isEmpty ? one.scenario : one.title)", "Model: \(one.model)",
                      "Outcome: \(one.outcome.rawValue)", "Made: \(one.date?.formatted(.iso8601) ?? "date not known")", "Id: \(one.id)"].map { "- \($0)" }.joined(separator: "\n")
         let sent = side.detail.sent.map { "\($0.name) (\($0.text.unicodeScalars.count) characters, \($0.text.utf8.count) bytes)\n\n\(Markup.fenced($0.text, as: "text"))" }
-        let judge = side.detail.criteria.map { "- \($0.name): \(Comparison.number($0))\($0.analysis.isEmpty ? "" : ". \($0.analysis)")" }.joined(separator: "\n")
+        // The judge's notes can hold headings and fences of their own, which would run on into what follows.
+        let judge = side.detail.criteria.map { "\($0.name): \(Comparison.number($0))\($0.analysis.isEmpty ? "" : "\n\n\(Markup.fenced($0.analysis, as: "text"))")" }.joined(separator: "\n\n")
         return ([facts, "### Sent"] + (sent.isEmpty ? ["Nothing is known of what was sent."] : sent)
             + ["### Reply", side.detail.reply.isEmpty ? "None." : Markup.fenced(side.detail.reply, as: "text"),
                "### Judge", judge.isEmpty ? "No scores." : judge]).joined(separator: "\n\n")

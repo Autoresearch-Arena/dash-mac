@@ -39,8 +39,9 @@ final class CompareModel {
     func comparison(of first: String, and second: String) async throws -> Comparison { try await compare(find(first), find(second)) }
 
     private func find(_ id: String) throws -> PastAttempt {
-        if let arena = desk?.arena, let slug = arena.challenge?.slug, let here = arena.attempts.first(where: { $0.id == id }) { return PastAttempt(summary: here.summary, challenge: slug) }
-        if let past = desk?.past.attempts.first(where: { $0.id == id }) { return past }
+        let past = desk?.past.attempts.first { $0.id == id }
+        if let arena = desk?.arena, let slug = arena.challenge?.slug, let here = arena.attempts.first(where: { $0.id == id }), !Self.isOutdated(here, past) { return PastAttempt(summary: here.summary, challenge: slug) }
+        if let past { return past }
         throw EngineError(message: "No attempt with the id \(id) is known. Use attempts for the list; with older it reads further back.")
     }
 
@@ -49,9 +50,14 @@ final class CompareModel {
         return await Task.detached { Comparison(first, second) }.value
     }
 
-    /// What the Arena screen has read is the newest there is, so it goes first.
+    /// The Arena screen reads only when asked, so an attempt that is pending there may have its result in the past list by now.
+    static func isOutdated(_ here: Attempt, _ past: PastAttempt?) -> Bool {
+        here.summary.outcome == .pending && past.map { $0.summary.outcome != .pending } == true
+    }
+
+    /// What the Arena screen has read goes first, unless it is still without the result.
     private func side(_ attempt: PastAttempt) async throws -> Comparison.Side {
-        if let here = desk?.arena.attempts.first(where: { $0.id == attempt.id }) { return Comparison.Side(here, of: attempt.challenge) }
+        if let here = desk?.arena.attempts.first(where: { $0.id == attempt.id }), !Self.isOutdated(here, attempt) { return Comparison.Side(here, of: attempt.challenge) }
         guard let detail = await desk?.past.detail(of: attempt) else {
             throw EngineError(message: "The text of the attempt at \(attempt.summary.scenario) with \(attempt.summary.model) could not be found.")
         }
@@ -83,7 +89,7 @@ final class CompareModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let alert = NSAlert()
         do {
-            let found = Evidence.check(try Data(contentsOf: url))
+            let found = Evidence.check(try Data(contentsOf: url, options: .mappedIfSafe))   // any file can be picked, also a very big one
             if case .unchanged = found { alert.messageText = "Not changed" } else {
                 (alert.messageText, alert.alertStyle) = (found == .changed ? "Changed" : "Not an evidence file", .warning)
             }

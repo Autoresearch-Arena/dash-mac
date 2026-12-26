@@ -62,7 +62,7 @@ final class PastListModel {
         shown = zip(desk.past.attempts, desk.past.searchTexts).lazy.filter { [outcomes, onlyThis, first] attempt, text in
             (outcomes.isEmpty || outcomes.contains(attempt.summary.outcome))
                 && attempt.id != first?.id
-                && (!onlyThis || first.map { $0.challenge == attempt.challenge && $0.summary.scenario == attempt.summary.scenario }
+                && (!onlyThis || first.map(attempt.isBeside)
                     ?? (challenge == nil || scenario == nil || attempt.isAt(scenario!, of: challenge!)))
                 && words.allSatisfy { text.contains($0) }
         }.map(\.0)

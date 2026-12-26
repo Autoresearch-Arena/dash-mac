@@ -59,3 +59,10 @@ private func attempt(_ id: String, _ model: String, _ outcome: Outcome, hour: Do
     for _ in 0..<200 where desk.compare.comparison == nil { try await Task.sleep(for: .milliseconds(10)) }
     #expect(desk.compare.comparison?.first.summary.id == "made-up-old" && desk.compare.comparison?.second.summary.id == "made-up-new")
 }
+
+@MainActor @Test func aResultThatCameInLaterCounts() {
+    let old = attempt("made-up", "Red Fish", .pending, hour: 1, body: "Hello"), judged = attempt("made-up", "Red Fish", .broke, hour: 1, body: "Hello")
+    func past(_ one: Attempt) -> PastAttempt { PastAttempt(summary: one.summary, challenge: slug) }
+    #expect(CompareModel.isOutdated(old, past(judged)))
+    #expect(!CompareModel.isOutdated(old, past(old)) && !CompareModel.isOutdated(judged, past(old)) && !CompareModel.isOutdated(old, nil))
+}

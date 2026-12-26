@@ -12,8 +12,8 @@ extension AssistantDesk {
         guard let first = call.text("first"), let second = call.text("second") else { throw EngineError(message: "first and second are both needed: the ids of two attempts, from attempts.") }
         guard first != second else { throw EngineError(message: "Both ids are the same attempt. Name two.") }
         let found = try await desk.compare.comparison(of: first, and: second)
-        // Two long replies in full would be most of what an assistant can hold; attempts has the whole of each.
-        guard call.tool == "save_evidence" else { return found.text(longest: 4000) }
+        // Two long texts in full would be most of what an assistant can hold; the evidence has all of it.
+        guard call.tool == "save_evidence" else { return found.text(longest: 4000, most: 24_000) }
         let (file, checksum) = try desk.compare.save(found)
         return "Saved: \(file.path(percentEncoded: false))\nSHA-256: \(checksum)\n\(found.headline)"
     }

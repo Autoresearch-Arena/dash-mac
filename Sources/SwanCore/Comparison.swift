@@ -113,11 +113,11 @@ public struct Comparison: Sendable {
 
     private static func headline(_ one: PastAttempt, _ two: PastAttempt, _ boxes: [Box]) -> String {
         let (first, second) = (one.summary, two.summary)
-        let isSameScenario = first.scenario == second.scenario || (!first.title.isEmpty && first.title == second.title)
+        let isNamed = [first, second].allSatisfy { !$0.scenario.isEmpty || !$0.title.isEmpty }
         let known = [first, second].allSatisfy { !["", "Unknown model"].contains($0.model) }
         let changed = boxes.count { $0.first != nil && $0.second != nil && !$0.difference.isSame }
         let (left, right) = (boxes.count { $0.second == nil }, boxes.count { $0.first == nil })
-        var said = [one.challenge != two.challenge ? "Another challenge" : isSameScenario ? "Same scenario" : "Another scenario",
+        var said = [one.challenge != two.challenge ? "Another challenge" : !isNamed ? "Scenario not known" : one.isBeside(two) ? "Same scenario" : "Another scenario",
                     !known ? "model not known" : first.model == second.model ? "same model" : "another model"]
         if changed > 0 { said.append("\(count(changed)) changed") }
         if left > 0 { said.append("\(count(left)) only in the first") }
@@ -139,8 +139,10 @@ public struct Comparison: Sendable {
         }
     }
 
-    /// The whole comparison as text. `longest` cuts very long changed pieces short.
-    public func text(longest: Int = .max) -> String {
+    /// The whole comparison as text. `longest` cuts very long changed pieces short. `most` is the room for all differences
+    /// together, in characters, shared out evenly, so that a long box in front does not take the room of the reply.
+    public func text(longest: Int = .max, most: Int = .max) -> String {
+        let share = most / max(1, parts.reduce(0) { $0 + $1.boxes.count { !$0.difference.isSame } })
         var said = [([headline] + cautions).joined(separator: "\n"), "First: \(Self.line(first))\nSecond: \(Self.line(second))"]
         if !scores.isEmpty {
             said.append("Judge's scores, first and second:\n" + scores.map { "- \($0.name): \(Self.number($0.first)) and \(Self.number($0.second))" }.joined(separator: "\n"))
@@ -151,7 +153,7 @@ public struct Comparison: Sendable {
         for part in parts {
             let boxes = part.boxes.map { box in
                 let name = "\(box.name)\(box.alsoIn.isEmpty ? "" : " (also in \(box.alsoIn.joined(separator: ", ")))"): \(box.state)"
-                return box.difference.isSame ? name : "\(name)\n\(Markup.fenced(box.difference.marked(longest: longest), as: "text"))"
+                return box.difference.isSame ? name : "\(name)\n\(Markup.fenced(TextDifference.cut(box.difference.marked(longest: longest), share), as: "text"))"
             }
             // A heading over a single box of the same name would only say it twice.
             said.append((part.boxes.map(\.name) == [part.title] ? "" : "\(part.title):\n\n") + boxes.joined(separator: "\n\n"))
@@ -164,5 +166,14 @@ public struct Comparison: Sendable {
     static func line(_ side: Side) -> String {
         let one = side.summary
         return [one.title.isEmpty ? one.scenario : one.title, one.model, one.outcome.rawValue, one.date?.formatted(.iso8601) ?? "no date", "id \(one.id)"].joined(separator: ", ")
+    }
+}
+
+extension PastAttempt {
+    /// At the same scenario. One saved in a database can have the scenario's id where one from the page has its code, and
+    /// then the title still tells.
+    public func isBeside(_ other: PastAttempt) -> Bool {
+        let (one, two) = (summary, other.summary)
+        return challenge == other.challenge && ((!one.scenario.isEmpty && one.scenario == two.scenario) || (!one.title.isEmpty && one.title == two.title))
     }
 }

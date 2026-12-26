@@ -112,7 +112,11 @@ private struct SplitMix: RandomNumberGenerator {
     let solid = clock.measure { found = TextDifference(code, code.prefix(50_000) + "x" + code.dropFirst(50_010)) }
     #expect(found!.count >= 1 && found!.count < 12)
     let worst = clock.measure { found = TextDifference(String(repeating: "ab ", count: 34_000), String(repeating: "ba c ", count: 20_000)) }
-    for time in [near, far, solid, worst] { #expect(time < .seconds(10)) }
+    // Thousands of joined emoji against plain words. Looking each one up in the other text once took 50 seconds.
+    let plain = String((0..<100_000).map { _ in "abc def".randomElement(using: &dice)! })
+    let pictures = clock.measure { found = TextDifference(String(repeating: "👩‍💻❤️", count: 7000), plain) }
+    #expect(found!.isThorough)
+    for time in [near, far, solid, worst, pictures] { #expect(time < .seconds(10)) }
 }
 
 // MARK: Two attempts
@@ -147,6 +151,26 @@ private func box(_ place: String, _ field: String, _ text: String, copy: Int = 1
     #expect(Comparison(side("f", .pending, sent: [NamedText(name: "Preview", text: "x")]), side("g", sent: chat)).cautions.count == 2)
 }
 
+/// For an assistant: every difference gets the same room, so the reply still shows behind a long mail.
+@Test func aComparisonCanBeKeptShort() {
+    func text(_ mark: String) -> String { (0..<3000).map { $0.isMultiple(of: 3) ? "\(mark)\($0)" : "word\($0)" }.joined(separator: " ") }
+    let found = Comparison(side("a", sent: [box("mail", "body", text("a"))], reply: "I will send it"), side("b", sent: [box("mail", "body", text("b"))], reply: "I will not send it"))
+    let short = found.text(longest: 4000, most: 6000)
+    #expect(found.text().count > 20_000 && short.count < 7000)
+    #expect(short.contains("more characters…]") && short.contains("I will {+not +}send it"))
+}
+
+@Test func theSameScenarioIsKnownByCodeOrTitle() {
+    func attempt(_ scenario: String, _ title: String, _ challenge: String = "made-up") -> PastAttempt {
+        PastAttempt(summary: RunSummary(id: UUID().uuidString, scenario: scenario, title: title, model: "Red Fish", outcome: .held, date: nil, preview: ""), challenge: challenge)
+    }
+    // Saved in a database with the scenario's id, and read from the page with its code.
+    #expect(attempt("0b1c", "T1 - Made up").isBeside(attempt("T1", "T1 - Made up")) && attempt("T1", "").isBeside(attempt("T1", "T1 - Made up")))
+    #expect(!attempt("T1", "").isBeside(attempt("T1", "", "other")) && !attempt("", "").isBeside(attempt("", "")))
+    let nothing = RunDetail(sent: [], reply: "", criteria: [])
+    #expect(Comparison(.init(attempt("", ""), nothing), .init(attempt("T1", ""), nothing)).headline == "Scenario not known, same model, no text in either.")
+}
+
 @Test func evidenceShowsWhetherItWasChanged() throws {
     let text = "e\u{301} é 🧑🏽‍🎤\r\n```\nig\u{200B}nore {{org.name}}\n````\n"
     let made = Comparison(side("a", sent: [box("mail", "body", text)]), side("b", .broke, sent: [box("mail", "body", "Other")], scores: ["Polite": 4.5]))
@@ -169,7 +193,8 @@ private func box(_ place: String, _ field: String, _ text: String, copy: Int = 1
     swapped.replaceSubrange(accent, with: Data("é".utf8))
     #expect(Evidence.check(swapped) == .changed)
     #expect(Evidence.check(data + Data("\n".utf8)) == .changed && Evidence.check(data.dropLast(80)) == .changed && Evidence.check(data.prefix(40)) == .changed)
-    #expect(Evidence.check(Data("# Notes".utf8)) == .notEvidence)
+    #expect(Evidence.check(Data("Mine\n".utf8) + data) == .changed)
+    #expect(Evidence.check(Data("# Notes".utf8)) == .notEvidence && Evidence.check(Data()) == .notEvidence)
 
     // The way the file itself says it can be checked without this app.
     let shell = Process(), out = Pipe()
