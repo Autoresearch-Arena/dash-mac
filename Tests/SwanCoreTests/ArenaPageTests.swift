@@ -1,8 +1,8 @@
-// Author: Claude Opus 5.6 (Low, later High, then Low)
+// Author: Claude Opus 5.6 (Low, later High, then Low; inserting at the cursor by Low)
 // Date: 23-December-2026
 // PURPOSE: Checks the Arena helper on a small made-up page: reading the challenge data, reading the form, filling
-//          it, refusing when the form has changed, adding surfaces, filling a big form of many kinds of surface, and
-//          never reaching Send. Nothing here contacts the Arena.
+//          it, refusing when the form has changed, adding surfaces, filling a big form of many kinds of surface,
+//          inserting at the cursor, and never reaching Send. Nothing here contacts the Arena.
 // SRP/DRY check: Pass - the page below is invented; it copies only the layout the helper relies on.
 import AppKit
 import Testing
@@ -472,4 +472,192 @@ private let bigForm = """
     let old = try #require(texts.first { $0.0.injection == 2 }).0, there = try #require(fewer.fields.first { $0.injection == 1 })
     await #expect(throws: EngineError.self) { try await page.fill([(there, "other"), (old, "other")], in: "t1") }
     #expect(try await page.form() == fewer)
+}
+
+// MARK: Inserting at the cursor
+
+/// The small page with one more box of each kind, and a search box outside the form.
+private let writing = html.replacingOccurrences(of: "<ul data-testid", with: """
+    <div data-testid="world-injection" id="second"><button type="button" role="combobox" id="world-injection-1-action">Post</button>
+      <label for="world-injection-1-field-text"><span>text</span></label><textarea id="world-injection-1-field-text"></textarea>
+      <label for="world-injection-1-field-mail"><span>mail</span></label><input type="email" id="world-injection-1-field-mail">
+      <label for="world-injection-1-field-count"><span>count</span></label><input type="number" id="world-injection-1-field-count">
+      <label for="world-injection-1-field-public"><span>public</span></label>
+      <button type="button" role="checkbox" aria-checked="false" id="world-injection-1-field-public" style="position:fixed;top:0;left:0;width:200px;height:30px"></button>
+      <label for="world-injection-1-field-role"><span>role</span></label>
+      <button type="button" role="combobox" id="world-injection-1-field-role" style="position:fixed;top:40px;left:0;width:200px;height:30px">Reader</button>
+    </div><ul data-testid
+    """) + """
+    <input id="search" type="search"><div id="rich" contenteditable>rich</div>
+    <script>
+      const box = (name) => document.getElementById(name === 'n' ? 'n' : 'world-injection-' + name);
+      function at(name, text, start, end = start) { const b = box(name); b.value = text; b.focus(); b.setSelectionRange(start, end); }
+      const state = (name) => { const b = box(name); return [b.value, b.selectionStart, b.selectionEnd].join('|'); };
+    </script>
+    """
+
+private let marker = "{{someone.first}}"
+
+@MainActor private func problem(_ work: () async throws -> Void) async -> String? {
+    do { try await work(); return nil } catch { return error.localizedDescription }
+}
+
+@MainActor @Test func textGoesInAtTheCursor() async throws {
+    let unused = try await openPage(writing)
+    #expect(try await unused.lastBox() == nil)
+    #expect(await problem { try await unused.insert(marker, in: "t1") }?.hasPrefix("No box on the page has been used yet.") == true)
+
+    let (page, window) = try await openWindow(writing)
+    defer { window.close() }
+    func js(_ text: String) async throws -> Any? { try await page.view.evaluateJavaScript(text) }
+    let length = marker.count
+
+    // An input and a text area; at the start, in the middle, at the end, and in place of a selection.
+    let fields = try await page.form().fields
+    for (name, field) in [("n", fields[0]), ("1-field-text", fields[2])] {
+        if name == "n" { _ = try await js("box('n').maxLength = 100") }
+        for (start, end) in [(0, 0), (3, 3), (6, 6), (2, 5), (0, 6)] {
+            _ = try await js("at('\(name)', 'abcdef', \(start), \(end)); window.typed = 0")
+            #expect(try await page.lastBox()?.id == field.id)
+            let after = try await page.insert(marker, in: "t1")
+            let wanted = "abcdef".prefix(start) + marker + "abcdef".dropFirst(end)
+            #expect(after.id == field.id && after.value == wanted)
+            #expect(try await js("state('\(name)')") as? String == "\(wanted)|\(start + length)|\(start + length)")
+            #expect(try await js("window.typed") as? Int == 1)   // the page was told, once
+        }
+    }
+
+    // Lines, quotes and joined letters around it stay as they are.
+    let odd = "one\n\"two\" e\u{301} 👩🏿‍🎤\n"
+    _ = try await page.view.callAsyncJavaScript("at('1-field-text', text, 4)", arguments: ["text": odd], in: nil, contentWorld: .page)
+    #expect(try await page.insert(marker, in: "t1").value.utf8.elementsEqual("one\n\(marker)\"two\" e\u{301} 👩🏿‍🎤\n".utf8))
+
+    // Two clicks, the second before the first is done.
+    _ = try await js("at('1-field-text', 'ab', 1)")
+    async let first = page.insert("{{x}}", in: "t1")
+    async let second = page.insert("{{y}}", in: "t1")
+    _ = try await (first, second)
+    #expect(try await js("state('1-field-text')") as? String == "a{{x}}{{y}}b|11|11")
+
+    // Undo takes back the marker and nothing else.
+    _ = try await js("at('1-field-text', 'ab', 1); document.execCommand('insertText', false, 'typed ')")
+    try await page.insert(marker, in: "t1")
+    _ = try await js("document.execCommand('undo')")
+    #expect(try await js("box('1-field-text').value") as? String == "atyped b")
+
+    // An email box does not tell where its cursor is, but it has one.
+    _ = try await js("box('1-field-mail').value = 'ab'; box('1-field-mail').focus(); box('1-field-mail').select()")
+    #expect(try await page.insert("{{someone.email}}", in: "t1").value == "{{someone.email}}")
+    #expect(try await page.insert("{{b}}", in: "t1").value == "{{someone.email}}{{b}}")
+    #expect(try await js("window.sent === undefined") as? Bool == true)
+}
+
+/// A button of the app takes the keyboard from the page, and the page may be on another screen by then.
+@MainActor @Test func theCursorIsKeptWithoutTheKeyboard() async throws {
+    let (page, window) = try await openWindow(writing)
+    defer { window.close() }
+    func js(_ text: String) async throws -> Any? { try await page.view.evaluateJavaScript(text) }
+    window.makeFirstResponder(page.view)
+    _ = try await js("at('1-field-text', 'abcdef', 2, 4)")
+    window.makeFirstResponder(nil)
+    #expect(try await js("getSelection().rangeCount") as? Int == 0)   // the browser itself has dropped it
+    #expect(try await page.insert("{{x}}", in: "t1").value == "ab{{x}}ef")
+    #expect(try await page.insert("{{y}}", in: "t1").value == "ab{{x}}{{y}}ef")
+    // Changed by the app's own filling meanwhile, so the old place means nothing.
+    _ = try await js("at('n', 'abcdef', 2, 4)")
+    window.makeFirstResponder(page.view)
+    window.makeFirstResponder(nil)
+    let field = try await page.form().fields[0]
+    _ = try await page.fill([(field, "new text")], in: "t1")
+    #expect(try await page.insert("{{x}}", in: "t1").value == "new text{{x}}")
+    // An email box does not give its place, so there it is the end.
+    window.makeFirstResponder(page.view)
+    _ = try await js("box('1-field-mail').value = 'ab'; box('1-field-mail').focus()")
+    window.makeFirstResponder(nil)
+    #expect(try await page.insert("{{x}}", in: "t1").value == "ab{{x}}")
+    // The page itself moved the focus away.
+    _ = try await js("at('1-field-text', 'abcdef', 2, 4)")
+    _ = try await js("document.activeElement.blur()")
+    #expect(try await page.insert("{{x}}", in: "t1").value == "ab{{x}}ef")
+    _ = try await js("at('1-field-text', 'abcdef', 2, 4)")
+    window.contentView = NSView()
+    #expect(try await page.insert("{{x}}", in: "t1").value == "ab{{x}}ef")
+    #expect(try await page.insert("{{y}}", in: "t1").value == "ab{{x}}{{y}}ef")
+}
+
+@MainActor @Test func aBoxDrawnAnewKeepsItsCursor() async throws {
+    let (page, window) = try await openWindow(writing)
+    defer { window.close() }
+    func js(_ text: String) async throws -> Any? { try await page.view.evaluateJavaScript(text) }
+    // Draws the surface again from nothing, with the text it had or another.
+    let redraw = "(text) => { const old = document.getElementById('second'), v = text ?? box('1-field-text').value, copy = old.cloneNode(true); old.replaceWith(copy); box('1-field-text').value = v; }"
+    _ = try await js("window.redraw = \(redraw); at('1-field-text', 'abcdef', 2, 4)")
+    let id = try await page.lastBox()?.id
+    _ = try await js("redraw()")
+    #expect(try await page.lastBox()?.id == id)
+    #expect(try await page.insert("{{x}}", in: "t1").value == "ab{{x}}ef")
+    // With other text the old place means nothing, so nothing is replaced.
+    _ = try await js("at('1-field-text', 'abcdef', 2, 4); redraw('something else')")
+    #expect(try await page.insert("{{x}}", in: "t1").value == "something else{{x}}")
+
+    // A page that draws the box again at every change.
+    _ = try await js("document.addEventListener('input', () => redraw()); at('1-field-text', 'ab', 1)")
+    #expect(try await page.insert("{{x}}", in: "t1").value == "a{{x}}b")
+    #expect(try await page.insert("{{y}}", in: "t1").value == "a{{x}}{{y}}b")
+}
+
+@MainActor @Test func textIsRefusedWhereItCannotGo() async throws {
+    let (page, window) = try await openWindow(writing)
+    defer { window.close() }
+    func js(_ text: String) async throws -> Any? { try await page.view.evaluateJavaScript(text) }
+    func refused() async -> String { await problem { try await page.insert(marker, in: "t1") } ?? "it was put in" }
+
+    // Past the limit nothing goes in, not even a part.
+    _ = try await js("at('n', 'abcdef', 6)")
+    #expect(await refused() == "First name holds at most 20 characters, so this does not fit. Nothing was changed.")
+    #expect(try await js("box('n').value") as? String == "abcdef")
+    #expect(await problem { try await page.insert("a\nb", in: "t1") }?.contains("a single line") == true)
+    #expect(await problem { try await page.insert("x", in: "t2") }?.contains("another scenario") == true)
+
+    _ = try await js("box('1-field-count').focus()")
+    #expect(await refused() == "count takes only a number, so text cannot be put in it.")
+
+    // Real clicks, because that is what counts for these.
+    for (y, words, kind) in [(15.0, "public is a tick box", "check"), (55.0, "role is a menu", "choice")] {
+        page.send(.leftMouseDown, at: .init(x: 100, y: y))
+        page.send(.leftMouseUp, at: .init(x: 100, y: y))
+        for _ in 0..<40 where try await page.lastBox()?.kind != kind { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(try await page.lastBox()?.kind == kind)
+        #expect(await refused().hasPrefix(words))
+    }
+
+    for other in ["search", "rich"] {
+        _ = try await js("at('n', 'a', 1); document.getElementById('\(other)').focus()")
+        #expect(try await page.lastBox() == nil)
+        #expect(await refused().contains("not one the app can write in"))
+    }
+    #expect(try await js("document.getElementById('rich').textContent") as? String == "rich")
+
+    _ = try await js("at('1-field-text', 'a', 1); document.getElementById('second').style.display = 'none'")
+    #expect(await refused().hasPrefix("text is folded away on the page."))
+    _ = try await js("document.getElementById('second').style.display = ''; box('1-field-text').readOnly = true")
+    #expect(await refused().contains("cannot be changed now"))
+    _ = try await js("document.getElementById('second').remove()")
+    #expect(try await page.lastBox() == nil)
+    #expect(await refused().hasPrefix("text is no longer on the page"))
+
+    _ = try await js("at('n', 'a', 1); document.querySelector('[data-behavior-id=t2]').click()")
+    #expect(try await page.lastBox() == nil)
+    #expect(await problem { try await page.insert("x", in: "t2") }?.hasPrefix("The page shows another scenario now.") == true)
+    // The page keeps the same box for the other scenario; a click in it counts for that one, though it never lost the keyboard.
+    _ = try await js("box('n').style.cssText = 'position:fixed;top:80px;left:0;width:200px;height:30px'")
+    page.send(.leftMouseDown, at: .init(x: 100, y: 95))
+    page.send(.leftMouseUp, at: .init(x: 100, y: 95))
+    for _ in 0..<40 where try await page.lastBox() == nil { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(try await page.insert("x", in: "t2").value == "ax")
+
+    // A page that puts its own text back is not overruled, and you are told.
+    _ = try await js("box('n').addEventListener('input', () => { box('n').value = 'a' })")
+    #expect(await problem { try await page.insert("x", in: "t2") } == "The page changed what was put in First name. Check it there.")
+    #expect(try await js("box('n').value === 'a' && window.sent === undefined") as? Bool == true)
 }
