@@ -85,6 +85,13 @@ import WebKit
     #expect(try FileManager.default.contentsOfDirectory(atPath: store.sources.path).allSatisfy { $0 == "Text" })
     desk.library.takeBack()
     #expect(try await use("library", ["search": "needle"], on: desk).text.contains(id))
+
+    // With the file gone for good, everything else about it still comes back.
+    #expect(try await !use("library_save", ["id": id, "fields": ["notes": "Read twice"]], on: desk).failed)
+    try desk.library.delete(id)
+    try FileManager.default.removeItem(at: store.folder.appending(path: "gone-long.txt"))
+    desk.library.takeBack()
+    #expect(desk.library.library.sources.first?.notes == "Read twice" && desk.library.problem?.contains("its file is not") == true)
 }
 
 @MainActor @Test func undoAndRedoOnTheScreen() throws {

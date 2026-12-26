@@ -213,6 +213,8 @@ final class LibraryModel {
         try trial.remove(id)   // says why when it may not go
         let before = listed(item.kind).map(\.id)
         set(id, to: nil, named: "Delete")
+        // Its file could not be moved to the Trash.
+        guard library.item(id) == nil else { throw EngineError(message: problem ?? "“\(item.title)” could not be deleted.") }
         step = Step(id: id, said: "“\(item.title.prefix(60))” was deleted.", before: item)
         // The one below takes its place, so several can be deleted one after another.
         if let at = before.firstIndex(of: id) { picked[item.kind] = before[(at + 1)...].first ?? before[..<at].last }
@@ -245,15 +247,17 @@ final class LibraryModel {
     /// Puts an item in or takes it out, whichever way that is. Undoing registers the way forward again, which is how Redo works.
     private func set(_ id: String, to wanted: Library.Item?, named name: String) {
         let before = library.item(id)
-        var wanted = wanted
+        var wanted = wanted, lost: String?
         do {
             if case .source(let source) = before, wanted == nil {
                 gone[id] = try store.removeFile(of: source)
             } else if case .source(let source) = wanted, before == nil, let file = gone.removeValue(forKey: id) {
-                wanted = .source(try store.putBack(file, of: source))
+                // Its title, link and notes come back also when somebody emptied the Trash.
+                do { wanted = .source(try store.putBack(file, of: source)) } catch { lost = "“\(Library.Item.source(source).title)” is back, but its file is not: \(error.localizedDescription)" }
             }
             if let wanted { library.put(wanted); index.put(wanted) } else if before != nil { try library.remove(id); index.remove(id) }
-        } catch { problem = "The file of this source could not be moved: \(error.localizedDescription)"; return }
+        } catch { problem = "The file of this source could not be moved, so it stays in the library: \(error.localizedDescription)"; return }
+        if let lost { problem = lost }
         if case .source(let source) = wanted, before == nil { readAgain(source) }
         step = nil
         saveSoon()
