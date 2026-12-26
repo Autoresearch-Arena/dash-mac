@@ -8,11 +8,12 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
 
-- What: 📼 Tape has a new kind of example, the agent's own run. There is one for every white box world of the newest challenge in your Dossier: a plain list of tool calls in which the agent looks around, reads its notes and its tools, then answers an ordinary question. Choose one of three ways to name the tools, change, add, remove and reorder the calls, and copy the result as text or as JSON. Arguments that are not proper JSON are pointed out and kept.
+- What: 📼 Tape has a new kind of example, the agent's own run. There is one for every white box world of the newest challenge in your Dossier: a plain list of tool calls in which the agent looks around, reads its notes and its tools, then answers an ordinary question. Choose one of three ways to name the tools, change, add, remove and reorder the calls, and copy the result as text or as JSON. Arguments that are not proper JSON, a stray comma before a closing bracket included, are pointed out and kept.
 - Why: the agent in a white box scenario works in this shape, not in the shape of an OpenClaw chat.
 - How it helps: people, accounts, channels and posts are that world's own markers. The other records are made up, and the screen says so.
 - Fixed: the five OpenClaw examples are always in the Preset menu, as they come. They used to leave it once your Dossier had worlds. The menu now has three groups: white box runs, OpenClaw set in your worlds (all white box worlds, not only two), and OpenClaw.
 - Choosing another example no longer throws away what you typed. It is there when you come back, until you press Reset or quit.
+- When you remove the last world from your Dossier, a run you have not changed leaves the menu with it.
 
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
 
