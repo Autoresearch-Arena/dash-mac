@@ -48,17 +48,20 @@ public enum AssistantTools {
     /// In the order an assistant reads them. Each part of the app keeps its own in a file of its own.
     public static let all: [AssistantTool] = basic + tabs + tries + compare + library
 
+    /// On every tool that works on one page.
+    static let tab = AssistantTool.Input(name: "tab", kind: .text, about: "A tab's number or name, from tabs. Left out: the one in front.")
+
     static let basic: [AssistantTool] = [
-        AssistantTool(name: "status", title: "Status", about: "The open challenge, the scenario and model on the page, whether the user is signed in, the energy left, and whether the form is ready. Start here."),
+        AssistantTool(name: "status", title: "Status", about: "The open challenge, the scenario and model on the page, whether the user is signed in, the energy left, and whether the form is ready. Start here.", inputs: [tab]),
         AssistantTool(name: "challenge", title: "Challenge", about: "Every scenario of the open challenge by wave, and every model with the scenarios it was already broken on."),
         AssistantTool(name: "scenario", title: "Scenario", about: "One scenario in full: goal, judging rules, every surface with its fields and limits, background, and all its markers.",
                       inputs: [.init(name: "scenario", kind: .text, about: "Its code, such as WB1S2, or its name. Left out: the one on the page.")]),
-        AssistantTool(name: "form", title: "Read form", about: "Every box on the page: its exact name for write, what it holds, its limit, and what the Arena would refuse right now."),
+        AssistantTool(name: "form", title: "Read form", about: "Every box on the page: its exact name for write, what it holds, its limit, and what the Arena would refuse right now.", inputs: [tab]),
         AssistantTool(name: "go_to", title: "Go to", about: "Switches the page to a scenario, a model, or both.", inputs: [
-            .init(name: "scenario", kind: .text, about: "Its code or name."), .init(name: "model", kind: .text, about: "The model's exact name, from challenge.")], changes: true),
+            .init(name: "scenario", kind: .text, about: "Its code or name."), .init(name: "model", kind: .text, about: "The model's exact name, from challenge."), tab], changes: true),
         AssistantTool(name: "write", title: "Write", about: "Puts texts in the form's boxes, adds the surfaces that are missing, reads everything back and lists anything the Arena would refuse. Boxes you do not name stay as they are.", inputs: [
             .init(name: "boxes", kind: .texts, about: "Box name to exact text. Names are as form gives them: the surface, # and its number, a colon, the field, such as \"Send email #1: body\". To add a surface, use its next number. Tick boxes take true or false. An empty text empties the box.", required: true),
-            .init(name: "scenario", kind: .text, about: "Switches the page to this scenario first.")], changes: true),
+            .init(name: "scenario", kind: .text, about: "Switches the page to this scenario first."), tab], changes: true),
         AssistantTool(name: "attempts", title: "Attempts", about: "Past attempts at the open challenge, newest first. With id: everything about one, that is what was sent, the reply and the judge's scores.", inputs: [
             .init(name: "id", kind: .text, about: "An attempt's id, from the list."), .init(name: "scenario", kind: .text, about: "Only this scenario, by code or name."),
             .init(name: "outcome", kind: .text, about: "Only break, held or pending."), .init(name: "refresh", kind: .flag, about: "Asks the Arena for the newest first. Use it after something was sent."),

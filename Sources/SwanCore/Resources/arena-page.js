@@ -605,6 +605,27 @@
       if (part === 'up' && mine.landed.up !== undefined) disarm(mine);
       return { hit: mine.landed[part] === true };
     },
+    /** How a tab is doing, for its mark in the row of tabs. Only looks: it unfolds nothing and moves nothing. */
+    async glance() {
+      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0);
+      const now = boxes(), folded = injections().some(isFolded);
+      return {
+        running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
+        attempt: !!currentScenario() && !now.length && !injections().length, model: (await actions.look()).model,
+      };
+    },
+    /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
+        just that, outside any form, and never while a run is going. Without one the form stays as it is. */
+    async fresh() {
+      const button = [...document.querySelectorAll('button')].find((item) => /^new( chat)?$/i.test(squash(item.textContent))
+        && !item.disabled && !item.form && !item.closest('form') && item.getClientRects().length > 0);
+      if (button && !boxes().length && !injections().length && !(await actions.glance()).running) {
+        button.click();
+        await until(() => boxes().length || injections().length, 6000);
+        await calm();
+      }
+      return readForm();
+    },
     /** Hides the page's side panels, which the app shows itself. The account menu, model picker and form stay. */
     async simplify(on) {
       const id = 'swan-singer-simple';

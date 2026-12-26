@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later Max, then Low)
+// Date: 26-December-2026
 // PURPOSE: What a browser does around a page: sign-in windows, links that open elsewhere, the page's own
 //          questions, and choosing a file to upload. Every answer comes from you.
 // SRP/DRY check: Pass - nothing here reads or changes the Arena page.
@@ -49,6 +49,12 @@ final class ArenaWindows: NSObject, WKNavigationDelegate, WKUIDelegate {
         window.makeKeyAndOrderFront(nil)
         windows[popup] = window
         return popup
+    }
+
+    /// The tab they belong to is closing.
+    func closeAll() {
+        windows.values.forEach { $0.close() }
+        windows = [:]
     }
 
     func webViewDidClose(_ view: WKWebView) { windows.removeValue(forKey: view)?.close() }

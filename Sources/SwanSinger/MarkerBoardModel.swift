@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Date: 26-December-2026
 // PURPOSE: State behind the board of markers beside the writing on Arena and Chat: whether it is open, the board of the
 //          scenario you are on, the search, and where a click puts a marker. Boxes of the app and of the Arena page are
 //          told apart by which of them has the keyboard: the side that had it last gets the marker, at its cursor. If
@@ -122,10 +122,12 @@ final class MarkerBoardModel {
     // MARK: A click
 
     func put(_ marker: String) {
-        guard let tag else { return }
+        guard let tag, let arena = desk?.arena else { return }
         let before = clicks
         clicks = Task {
             await before?.value
+            // The click was meant for the tab that was in front then, whose boxes are no longer in reach.
+            guard arena === desk?.arena else { return copy(marker) }
             await put(marker, of: tag)
         }
     }

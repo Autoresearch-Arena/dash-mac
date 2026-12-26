@@ -69,7 +69,8 @@ extension ArenaModel {
         var trouble: String?
         do {
             var left = form.missing(for: spots, in: scenario)
-            if !left.isEmpty { await pageOnScreen(page) }
+            let loan = left.isEmpty ? nil : await takeScreen(page)
+            defer { giveBack(loan) }
             try stillOn()
             while let place = left.first {
                 if let half, half.scenario == scenario.id, half.left == left.count {

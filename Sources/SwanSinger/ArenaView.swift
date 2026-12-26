@@ -1,6 +1,6 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low)
-// Date: 23-December-2026
-// PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right, and
+// Date: 26-December-2026
+// PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right under its row of tabs, and
 //          between them the board of markers when it is open. You sign in and
 //          press Send on the page itself.
 // SRP/DRY check: Pass - state is ArenaModel; the Brief and Write tabs are ArenaBrief and ArenaWrite; attempts reuse the
@@ -23,6 +23,8 @@ struct ArenaView: View {
         // Not an HSplitView: that shares the width out by its own rules and forgets where you left the edge.
         HStack(spacing: 0) {
             VStack(spacing: 0) {
+                // With the page hidden there is nothing to put the tabs above but this side.
+                if !model.showPage, desk.tabs.list.count > 1 { ArenaTabRow(tabs: desk.tabs) }
                 if !slim {
                     ArenaHeader(model: model)
                     Divider()
@@ -41,12 +43,17 @@ struct ArenaView: View {
                     }
                 }
                 .frame(maxHeight: .infinity)
+                // Another tab has boxes with the same names. Without this they would share a cursor and an Undo.
+                .id(model.tab)
             }
             .frame(minWidth: slim ? 220 : PanelEdge.limits.lowerBound, maxWidth: widest, maxHeight: .infinity)
             if model.showPage {
                 PanelEdge(width: $width).disabled(slim)
                 if markers { MarkerColumn(screen: .arena, isBesidePage: true) }
-                PagePane(model: model)
+                VStack(spacing: 0) {
+                    ArenaTabRow(tabs: desk.tabs)
+                    PagePane(model: desk.tabs.shown)
+                }
                 // With the board open as well, the page gives way first in a small window.
                 .frame(minWidth: markers ? 200 : 380, maxWidth: .infinity, maxHeight: .infinity)
             } else if markers {
@@ -67,7 +74,8 @@ struct ArenaView: View {
     }
 }
 
-/// The Arena's own page. It belongs to the model and shows on one screen at a time, here or beside Chat.
+/// The Arena's own page. It belongs to the model and shows on one screen at a time, here or beside Chat. It is the front
+/// tab's, except while a tab behind needs real clicks.
 struct PagePane: View {
     let model: ArenaModel
 
@@ -87,6 +95,7 @@ struct PagePane: View {
                 .background(.background)
             }
         }
+        .id(model.tab)   // every tab has a web view of its own
     }
 }
 
@@ -177,6 +186,7 @@ struct WebPage: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ holder: NSView, context: Context) {
         guard view.superview !== holder else { return }
+        holder.subviews.forEach { $0.removeFromSuperview() }
         view.frame = holder.bounds
         view.autoresizingMask = [.width, .height]
         holder.addSubview(view)
@@ -275,6 +285,8 @@ struct ArenaCommands: Commands {
                 desk.screen = .arena
             }
             .keyboardShortcut("j").disabled(desk.arena.challenge == nil)
+            Divider()
+            TabCommands(desk: desk)
         }
     }
 }
