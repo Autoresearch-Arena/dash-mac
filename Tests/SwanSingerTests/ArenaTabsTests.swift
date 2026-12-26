@@ -96,7 +96,8 @@ private let answers = """
 
 @MainActor private let world = WKContentWorld.world(name: "SwanSinger")
 
-/// Settings that are only in memory, so a test leaves nothing behind on the Mac it runs on.
+/// Settings that are only in memory, so a test leaves nothing behind on the Mac it runs on. A kind of value that is not
+/// here goes to the real settings, so add its two lines when the Arena begins to keep one.
 private final class MemorySettings: UserDefaults, @unchecked Sendable {
     private var values: [String: Any] = [:]
     override func object(forKey name: String) -> Any? { values[name] }
@@ -409,6 +410,15 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     #expect(tabs.front === second)
     #expect(try await values(first) == ["", "From the answer"])
     #expect(try await values(second) == ["", ""])
+
+    // Clicks for a tab behind put the page on the screen, and afterwards everything is as you had it.
+    tabs.shared.showPage = false
+    bench.desk.screen = .notes
+    let loan = try #require(await tabs.lend(to: first))
+    #expect(bench.desk.screen == .arena && tabs.shared.showPage && tabs.shown === first && tabs.front === second)
+    tabs.takeBack(loan)
+    #expect(bench.desk.screen == .notes && !tabs.shared.showPage && tabs.shown === second)
+
     // Asked in a tab that was closed since: it goes nowhere by itself.
     tabs.drop(first.tab)
     chat.answered(id, ChatMessage(role: .assistant, text: "```Ticket #1: body\nLate\n```\n"))

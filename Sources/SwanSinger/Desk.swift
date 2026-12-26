@@ -133,11 +133,17 @@ final class Desk {
 
     /// Puts the Arena page on the screen, for clicks that have to be real. Afterwards the screen you were on comes back.
     private func showPage() -> () -> Void {
-        let before = screen
-        if screen == .chat { chat.showsPage = true; return {} }
+        let before = screen, wasOpen = screen == .chat ? chat.showsPage : tabs.shared.showPage
+        if screen == .chat {
+            chat.showsPage = true
+            return { [weak self] in if !wasOpen { self?.chat.showsPage = false } }
+        }
         screen = .arena
         tabs.shared.showPage = true
-        return { [weak self] in if self?.screen == .arena { self?.screen = before } }
+        return { [weak self] in
+            if !wasOpen { self?.tabs.shared.showPage = false }
+            if self?.screen == .arena { self?.screen = before }
+        }
     }
 
     func save() {
