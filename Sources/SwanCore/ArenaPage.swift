@@ -1,7 +1,8 @@
-// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms by Low)
+// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low)
 // Date: 23-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
-//          attempts, and hands Swift plain values. Can fill fields when told to; cannot submit (see that file).
+//          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
+//          when told to; cannot submit (see that file).
 // SRP/DRY check: Pass - reading the page's structure is arena-page.js; clicking its menus is ArenaPageMenus; how
 //          attempts are laid out is ArenaStore.
 import Foundation
@@ -209,6 +210,25 @@ public final class ArenaPage {
             do { try await pick(text, in: field) } catch { problem = [problem, error.localizedDescription].compactMap(\.self).joined(separator: " ") }
         }
         return (choices.isEmpty ? form : try await self.form(), problem)
+    }
+
+    private struct Used: Decodable { let field: FormField?; var used: Double? }
+
+    /// The form box on the page that was used last, also while the keyboard is elsewhere in the app. Nil when none was, or
+    /// it is gone, folded away or of another scenario. It can be a tick box or a menu (`kind`), which takes no text.
+    /// Nil also when you did not use it after `date`, though the page may have had the keyboard since.
+    public func lastBox(after date: Date = .distantPast) async throws -> FormField? {
+        let last: Used = try await ask("last")
+        return (last.used ?? 0) / 1000 > date.timeIntervalSince1970 ? last.field : nil   // the page counts in milliseconds
+    }
+
+    /// Puts text at the cursor in the box that was used last, or in place of what is selected there, as if it was typed.
+    /// The cursor ends up after it. The scenario is the one the text belongs to; the page must be showing it.
+    /// Gives the box as it is afterwards. The error is a sentence to show.
+    @discardableResult
+    public func insert(_ text: String, in scenario: String) async throws -> FormField {
+        guard let field = try await (ask("insert", [scenario, text]) as Used).field else { throw EngineError(message: "The page did not answer.") }
+        return field
     }
 
     public func attempts(_ slug: String, page: Int, challenge: Challenge) async throws -> (found: [Attempt], more: Bool) {

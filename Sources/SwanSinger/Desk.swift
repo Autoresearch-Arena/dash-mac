@@ -83,6 +83,7 @@ final class Desk {
     let notes = NotesModel()
     let dossier: DossierModel
     let past = PastModel()
+    let markers = MarkerBoardModel()
     /// Why the last text could not go back into the Arena, and the text itself, so it can still be copied.
     private(set) var stuck: (reason: String, text: String)?
     private var origins: [Section: Origin] = [:]
@@ -101,6 +102,7 @@ final class Desk {
         mix = MixModel(transform: transform)
         tone = ToneModel(transform: transform)
         past.desk = self
+        markers.desk = self
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         dossier.changed = { [weak tape] in tape?.know($0) }
         tape.know(dossier.worlds)

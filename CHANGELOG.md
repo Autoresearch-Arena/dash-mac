@@ -8,6 +8,13 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
 
+- What: 🧷 the Markerboard. Every marker of the scenario you are on, as small buttons in one column between your writing and the Arena page, on both 🦢 Arena and 💬 Chat. One click puts the marker at your cursor.
+- Why: the Arena's own list is a menu of over a hundred entries with a second menu behind it, and you had to find the right one every time.
+- How it helps: the agent's boss is on top, then you, people with the job the brief gives them, other usernames, channels, posts and organisations. Each one appears once, with its forms (first, last, email and so on) side by side. Usernames that are easy to mix up stand together, with the letters that differ in colour. Where the brief says so, it shows a fixed name or "changes every chat"; where it does not, it says nothing.
+- A click goes to the box you used last: under Write, the chat message, or a box on the Arena page itself. A line on top of the board always says which. With no box yet, the marker is copied. Undo takes it back out.
+- The Markers button in the toolbar opens and closes it, and the app remembers. Find searches names, jobs and markers. Right-click copies.
+- To make room, the bar above the page in Chat shows symbols without words when it is narrow, and the page can be narrower while the board is open.
+
 - What: 📼 Tape has a new kind of example, the agent's own run. There is one for every white box world of the newest challenge in your Dossier: a plain list of tool calls in which the agent looks around, reads its notes and its tools, then answers an ordinary question. Choose one of three ways to name the tools, change, add, remove and reorder the calls, and copy the result as text or as JSON. Arguments that are not proper JSON, a stray comma before a closing bracket included, are pointed out and kept.
 - Why: the agent in a white box scenario works in this shape, not in the shape of an OpenClaw chat.
 - How it helps: people, accounts, channels and posts are that world's own markers. The other records are made up, and the screen says so.

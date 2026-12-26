@@ -45,6 +45,7 @@ Keep this table true. Before you start a piece, change its line to "in progress"
 | 22. Dossier: one page for each wave's made-up world, from the briefs | nothing | Done, on main, not in a download yet, Claude Fable 5.2 Low; not yet looked at with a real challenge open |
 | 0.5: Chat laid out like the Claude Code app, with the Arena page beside it and the scenario sent along | 8, 9 | Done, Claude Opus 5.6 Low |
 | 0.5: the assistant in Chat fills in the Arena form, with every marker and a check before Send; pick the model by name | 4, 9 | Done, Claude Opus 5.6 Low; tried on the live form with five surfaces, nothing sent |
+| 0.5: Markerboard, every marker of the scenario as buttons beside the writing on Arena and Chat | 4, 9 | Built, Claude Opus 5.6 Low, 25 Dec 2026; tried on made-up pages only, not on the live one |
 
 ## What was asked for
 

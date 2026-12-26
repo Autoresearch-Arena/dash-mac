@@ -101,7 +101,7 @@ private struct MessageBox: View {
             .overlay(alignment: .topLeading) {
                 if text.isEmpty { Text(prompt).font(.system(size: 14)).foregroundStyle(Palette.quiet).lineLimit(1).padding(.leading, 13).padding(.top, 10).accessibilityHidden(true) }
             }
-            .overlay { ExactTextView(text: $text, font: .systemFont(ofSize: 14), onReturn: send, onPictures: onPictures).padding(.horizontal, 2).padding(.top, 2) }
+            .overlay { ExactTextView(text: $text, font: .systemFont(ofSize: 14), onReturn: send, boxName: "your message", onPictures: onPictures).padding(.horizontal, 2).padding(.top, 2) }
     }
 }
 

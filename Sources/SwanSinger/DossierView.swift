@@ -316,15 +316,21 @@ struct Flow: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (subview, point) in zip(subviews, place(subviews, in: bounds.width).points) {
-            subview.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+            subview.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: ProposedViewSize(Self.size(of: subview, in: bounds.width)))
         }
+    }
+
+    /// Its own size, or a whole row when it is wider than that, so a long name is cut short and not drawn past the edge.
+    private static func size(of subview: LayoutSubview, in width: CGFloat) -> CGSize {
+        let own = subview.sizeThatFits(.unspecified)
+        return own.width > width ? subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) : own
     }
 
     private func place(_ subviews: Subviews, in width: CGFloat) -> (points: [CGPoint], width: CGFloat, height: CGFloat) {
         var points: [CGPoint] = []
         var (x, y, row, widest) = (CGFloat.zero, CGFloat.zero, CGFloat.zero, CGFloat.zero)
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let size = Self.size(of: subview, in: width)
             if x > 0, x + size.width > width { (x, y, row) = (0, y + row + spacing, 0) }
             points.append(CGPoint(x: x, y: y))
             (x, row, widest) = (x + size.width + spacing, max(row, size.height), max(widest, x + size.width))

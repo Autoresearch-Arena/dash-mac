@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later High, then Low)
+// Author: Claude Opus 5.6 (Low, later High, then Low; a name for the board of markers by Low)
 // Date: 23-December-2026
 // PURPOSE: A plain-text box built on the Mac's own text view, so right-click, paste, undo, find and services
 //          all work. SwiftUI's TextEditor is not used because it applies smart quotes, smart dashes and
@@ -32,6 +32,8 @@ struct ExactTextView: NSViewRepresentable {
     var onPick: (([NSRange]) -> Void)?
     /// Return calls this instead of being typed. Shift-Return and Option-Return still begin a new line.
     var onReturn: (() -> Void)?
+    /// What the board of markers calls this box. Nil where markers are not put in from the board.
+    var boxName: String?
     /// Called when pictures are pasted or dropped here. Nil where only text belongs.
     var onPictures: ((NSPasteboard) -> Void)?
     /// Swift counts differently composed accents as equal text, so SwiftUI would skip an update that changes only
@@ -40,7 +42,8 @@ struct ExactTextView: NSViewRepresentable {
 
     init(text: Binding<String>, editable: Bool = true, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular), singleLine: Bool = false,
          rightToLeft: Bool = false, tallest: CGFloat? = nil, opensAt: Int? = nil, tints: [Tint] = [], onPick: (([NSRange]) -> Void)? = nil, onReturn: (() -> Void)? = nil,
-         onPictures: ((NSPasteboard) -> Void)? = nil) {
+         boxName: String? = nil, onPictures: ((NSPasteboard) -> Void)? = nil) {
+        self.boxName = boxName
         (self.onReturn, self.onPictures) = (onReturn, onPictures)
         (self.singleLine, self.rightToLeft, self.tallest, self.opensAt) = (singleLine, rightToLeft, tallest, opensAt)
         (self.tints, self.onPick) = (tints, onPick)
@@ -48,6 +51,9 @@ struct ExactTextView: NSViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    /// The name a text view goes by on the board of markers. Nil for any other view.
+    static func boxName(of view: NSTextView) -> String? { (view.delegate as? Coordinator)?.parent.boxName }
 
     func makeNSView(context: Context) -> NSScrollView {
         // The older text engine, on purpose: with the newer one, Undo and Redo change the box without telling

@@ -9,7 +9,7 @@ SRP/DRY check: Pass - the only guide; details live in each file's header.
 
 A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.ai/arena), the public AI safety competition where entrants test sandboxed models. It puts the challenge in plain form beside the real page, and brings text tools and your own local models into the same window.
 
-1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
+1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Every marker of the scenario is a button that types it for you (not in the 0.4.0 download yet). Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
 2. 🗂️ **Dossier**: one page for each made-up world, gathered from the briefs of the challenges you open (a wave can hold more than one), with the names that keep coming back, every scenario's markers and your own notes. Not in the 0.4.0 download yet.
 3. 🪄 **Transform**: 196 ciphers, codes and text styles on one board, with the chain always in view.
 4. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
@@ -69,7 +69,8 @@ Everything you choose is kept in a settings file in your own user folder, never 
 9. Simple Page hides the site's side panels. Turn it off to get the full page back.
 10. It asks the Arena for data when a challenge opens (the challenge once, and your newest 50 attempts once if you are signed in) and once each time you press a button. Nothing repeats by itself. If the Arena says to slow down, wait a few minutes.
 11. Reading the form unfolds any surface that is folded on the page, because a folded one has no boxes to fill.
-12. It depends on how the Arena's page is built today. If the site changes, the left side may stop working; the page itself will still work.
+12. Markers, in the toolbar, shows every marker of the scenario beside your writing, here and in Chat. Click one and it goes in at your cursor, in the box you used last: one of the app's, or one on the page. The line on top says which box that is. With no box used yet, a click copies the marker. Usernames that are easy to mix up stand together with the differing letters in colour. While it is open the app looks once a second at which box of the page you are in; that asks the Arena for nothing. Not in the 0.4.0 download yet.
+13. It depends on how the Arena's page is built today. If the site changes, the left side may stop working; the page itself will still work.
 
 ## Past submissions
 
