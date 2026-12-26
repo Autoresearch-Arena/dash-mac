@@ -6,6 +6,19 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
+
+- What: 📼 Tape's examples are now set in the first two white box worlds of the newest challenge in your Dossier, such as WB1 and WB2. The Preset menu has every example once for each. Sender, colleague, channel, bot, repository and services come from that world's briefs in your own Dossier.
+- Why: the made-up bot, server and people fitted no scenario, so all of it had to be typed over.
+- How it helps: people and the organisation are written as that world's own markers, so the Arena puts in the right names in every chat. What a brief does not plainly say keeps the old wording, and the numbers stay made up. Without a Dossier the examples are as before.
+- What you typed or kept with Keep as Mine stays. One exception on the screen only: a kept marker that a world does not have is left out of that world's examples.
+
+## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
+
+- Fixed: 🗂️ Dossier no longer mixes two made-up worlds that share a wave. It now goes by the code the scenario names start with, such as WB1 or WB2, and shows it in the title: "WB2, Wave 1".
+- Why: the background and names of two different organisations were shown as one world.
+- How it helps: worlds you already have are taken apart by themselves the next time the app opens. Every scenario stays, with its markers. Your notes are copied to each part. A summary written about the mixture is dropped, so ask for a new one.
+
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low, Claude Fable 5.2 High)
 
 - What: 👩🏿‍🎤 Tone is a new screen, between Mix and Scripts (Command-T). It takes clean text and makes it read as if one person typed it. Nine sliders: typos, filler words, pauses, word quirks, lazy typing, emojis, swearing, line-break marks and backticks. A tenth sets how fancy the emojis are, up to singers and dancers in mixed skin tones. Four ready-made people set the sliders for you, and you can save your own.

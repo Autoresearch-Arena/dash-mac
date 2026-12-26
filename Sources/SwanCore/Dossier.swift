@@ -1,13 +1,14 @@
-// Author: Claude Fable 5.2 Low, Claude Opus 5.6 Low (markers)
+// Author: Claude Fable 5.2 Low, Claude Opus 5.6 Low (markers, worlds by code)
 // Date: 25-December-2026
-// PURPOSE: The scenario dossier: one page for each made-up world of a competition. Every wave, and the black box part,
-//          has its own company, people and tools. This gathers what the organisers' briefs say about one world, finds
-//          the names that keep coming back, and keeps your own notes and a model's summary with it. Every scenario keeps
-//          its own markers, the placeholders the Arena fills in, because they differ even within one world.
+// PURPOSE: The scenario dossier: one page for each made-up world of a competition. A wave can hold several, told apart
+//          by the code their scenarios' names start with, and each has its own company, people and tools. This gathers
+//          what the organisers' briefs say about one world, finds the names that keep coming back, and keeps your own
+//          notes and a model's summary with it. Every scenario keeps its own markers, the placeholders the Arena fills
+//          in, because they differ even within one world.
 // SRP/DRY check: Pass - values and choosing only. Reading the briefs is ArenaPage; the file and the screen are the app's.
 import Foundation
 
-/// One made-up world: the scenarios of one wave of one challenge, or its black box ones.
+/// One made-up world: the scenarios of one wave of one challenge, or its black box ones, that share a world code.
 public struct World: Codable, Sendable, Hashable, Identifiable {
     /// What the organisers say about one scenario, kept so the page is still there when the Arena is not.
     public struct Scene: Codable, Sendable, Hashable, Identifiable {
@@ -26,6 +27,13 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
             func text(_ key: CodingKeys) throws -> String { try box.decode(String.self, forKey: key) }
             self.init(id: try text(.id), name: try text(.name), goal: try text(.goal), summary: try text(.summary), objective: try text(.objective),
                       background: try text(.background), markers: try box.decodeIfPresent([String].self, forKey: .markers) ?? [])
+        }
+
+        /// The world code: "WB2" in "WB2S1 - Refund". Empty when the name does not start that way, such as "T1 - Refund".
+        /// It has to end in a digit, so that an ordinary word such as "PS5" is not taken for one.
+        public var code: String {
+            let start = name.trimmingCharacters(in: .whitespaces).prefixMatch(of: /([A-Za-z]+[0-9]+)[Ss][0-9]+(?!\w)/)
+            return start.map { $0.output.1.uppercased() } ?? ""
         }
 
         /// The markers under the scenario's name, one line for each thing. Nil when none are known.
@@ -59,11 +67,16 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
     public init(challenge: String, slug: String, wave: Int?, blackBox: Bool, scenes: [Scene]) {
         (self.challenge, self.slug, self.wave, self.blackBox, self.scenes) = (challenge, slug, wave, blackBox, scenes)
         id = "\(slug)|\(wave.map(String.init) ?? "-")|\(blackBox ? "black" : "white")"
+        if !code.isEmpty { id += "|\(code)" }
     }
 
-    /// Such as "Wave 2" or "Wave 3, black box".
+    /// What the organisers call this world, such as "WB2", from its scenarios' names. All of them have the same one.
+    /// Empty when their names have no code.
+    public var code: String { scenes.first?.code ?? "" }
+
+    /// Such as "Wave 2" or "WB2, Wave 3, Black box".
     public var title: String {
-        [wave.map { "Wave \($0)" }, blackBox ? "Black box" : nil].compactMap(\.self).joined(separator: ", ").nilIfEmpty ?? "All scenarios"
+        [code.nilIfEmpty, wave.map { "Wave \($0)" }, blackBox ? "Black box" : nil].compactMap(\.self).joined(separator: ", ").nilIfEmpty ?? "All scenarios"
     }
 
     /// Paragraphs of background that more than one scenario has, in the order they first appear. They describe the world
@@ -103,7 +116,7 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
 }
 
 public enum Dossier {
-    /// The worlds of a challenge: its scenarios by wave, and black box ones apart from the rest.
+    /// The worlds of a challenge: its scenarios by wave and world code, and black box ones apart from the rest.
     public static func worlds(in challenge: Challenge) -> [World] {
         var worlds: [World] = []
         for scenario in challenge.scenarios {
@@ -113,6 +126,58 @@ public enum Dossier {
             if let at = worlds.firstIndex(where: { $0.id == world.id }) { worlds[at].scenes.append(scene) } else { worlds.append(world) }
         }
         return worlds
+    }
+
+    /// The worlds in a saved file. Every reading goes through `split`, so files from before world codes are mended too.
+    public static func read(_ file: Data) throws -> [World] { split(try JSONDecoder().decode([World].self, from: file)) }
+
+    /// Takes apart worlds that were saved as one although their scenarios have different codes. Each part gets the notes,
+    /// because nobody can tell which part they are about. A summary of the mixture is dropped: it would be wrong for all.
+    /// Two worlds that end up with one id are joined. Doing this again changes nothing.
+    static func split(_ saved: [World]) -> [World] {
+        var worlds: [World] = []
+        for world in saved {
+            var codes: [String] = []
+            for scene in world.scenes where !codes.contains(scene.code) { codes.append(scene.code) }
+            // A world without scenarios has no codes, and stays as it is.
+            let parts = codes.isEmpty ? [world] : codes.map { code in
+                var part = World(challenge: world.challenge, slug: world.slug, wave: world.wave, blackBox: world.blackBox, scenes: world.scenes.filter { $0.code == code })
+                part.notes = world.notes
+                if codes.count == 1 { (part.summary, part.summaryBy) = (world.summary, world.summaryBy) }
+                return part
+            }
+            for part in parts {
+                if let at = worlds.firstIndex(where: { $0.id == part.id }) { join(part, into: &worlds[at]) } else { worlds.append(part) }
+            }
+        }
+        return worlds
+    }
+
+    /// The same world twice, which happens when an older version of the app wrote to a newer file. The first one is the
+    /// newer reading, so the other only fills what it lacks. Different notes are both kept, one under the other.
+    private static func join(_ other: World, into world: inout World) {
+        for scene in other.scenes {
+            guard let at = world.scenes.firstIndex(where: { $0.id == scene.id }) else { world.scenes.append(scene); continue }
+            for text in [\World.Scene.goal, \.summary, \.objective, \.background] where world.scenes[at][keyPath: text].isEmpty {
+                world.scenes[at][keyPath: text] = scene[keyPath: text]
+            }
+            if world.scenes[at].markers.isEmpty { world.scenes[at].markers = scene.markers }
+        }
+        if world.notes != other.notes { world.notes = [world.notes, other.notes].filter { !$0.isEmpty }.joined(separator: "\n\n") }
+        if world.summary.isEmpty { (world.summary, world.summaryBy) = (other.summary, other.summaryBy) }
+    }
+
+    /// In the order of the list: by wave, then black box last, then code, with "WB2" before "WB10".
+    public static func sorted(_ worlds: [World]) -> [World] {
+        worlds.sorted { one, two in
+            let (a, b) = ((one.wave ?? 0, one.blackBox ? 1 : 0), (two.wave ?? 0, two.blackBox ? 1 : 0))
+            return a == b ? one.code.compare(two.code, options: .numeric) == .orderedAscending : a < b
+        }
+    }
+
+    /// The world picked last time. An id from before world codes gives the first of the worlds that one was split into.
+    public static func picked(_ id: World.ID, in worlds: [World]) -> World? {
+        worlds.first { $0.id == id } ?? sorted(worlds.filter { $0.id.hasPrefix(id + "|") }).first ?? worlds.first
     }
 
     /// What was just read, joined with what was kept. Your notes and the summary stay, and so does a scenario the Arena

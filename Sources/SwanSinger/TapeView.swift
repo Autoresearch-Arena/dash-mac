@@ -1,8 +1,10 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
-// Date: 22-December-2026
+// Author: Claude Opus 5.6 (Low, later Max, High and Low)
+// Date: 25-December-2026
 // PURPOSE: The Tape screen: markbarney.net/tape as a Mac form. Presets, the four transcript formats, IDs, flags,
 //          context, history and tool steps on the left; the live transcript or its cards on the right.
-// SRP/DRY check: Pass - building, checking and card parsing are MarkSite's dash-openclaw.ts through DashEngine.
+//          The examples are set in two worlds of your dossier once it has any.
+// SRP/DRY check: Pass - building, checking and card parsing are MarkSite's dash-openclaw.ts through DashEngine; what a
+//          world puts in an example is SwanCore's TapeWorld.
 import AppKit
 import SwanCore
 import SwiftUI
@@ -20,7 +22,15 @@ final class TapeModel {
     var place: Place { didSet { UserDefaults.standard.set(place.rawValue, forKey: "tapePlace") } }
     /// The tool step or chat message that has just been added, so the form can show it.
     var arrived: UUID?
-    var presetID = "" { didSet { if presetID != oldValue { reset() } } }
+    /// The chosen example. Choosing another starts it afresh; the dossier only changes `picked`, so your text stays.
+    var presetID: String {
+        get { picked }
+        set { if newValue != picked { picked = newValue; reset() } }
+    }
+    private var picked = ""
+    private var worlds: [TapeWorld] = []
+    /// An example you have changed, whose world is no longer offered.
+    private var held: TapeExample?
     /// Your own names and numbers, which every example starts with.
     private(set) var kept = UserDefaults.standard.data(forKey: "tapeMine").flatMap { try? JSONDecoder().decode(TapeMine.self, from: $0) }
     private(set) var catalog: TapeCatalog?
@@ -33,9 +43,11 @@ final class TapeModel {
     @ObservationIgnored private var engine: DashEngine?
     @ObservationIgnored private var work: Task<Void, Never>?
 
-    var preset: TapePreset? { catalog?.presets.first { $0.id == presetID } }
+    /// Every example, set in your worlds if the dossier has any.
+    var examples: [TapeExample] { TapeExample.all(catalog?.presets ?? [], in: worlds) + (held.map { [$0] } ?? []) }
+    var chosen: TapeExample? { examples.first { $0.id == picked } }
     /// The chosen example as it starts: with your own in it, if you keep any.
-    private var example: TapeConfig? { kept.flatMap { preset?.config.with($0) } ?? preset?.config }
+    private var example: TapeConfig? { chosen?.config(own: kept) }
     /// The Messages API format is one JSON file; the others are one record per line.
     var fileExtension: String { config?.dialect == "api" ? "json" : "jsonl" }
 
@@ -48,7 +60,7 @@ final class TapeModel {
             let catalog = try await engine.tapeCatalog()
             self.engine = engine
             self.catalog = catalog
-            presetID = catalog.presets.first?.id ?? ""
+            presetID = examples.first?.id ?? ""
             if config != nil {
                 for item in waiting { put(item.text, in: item.place) }
                 waiting = []
@@ -56,10 +68,25 @@ final class TapeModel {
         } catch { problem = error.localizedDescription }
     }
 
+    /// The dossier changed. What you have not touched on the screen follows it.
+    func know(_ dossier: [World]) {
+        let found = TapeWorld.pick(from: dossier)
+        guard found != worlds else { return }
+        let old = chosen
+        (worlds, held) = (found, nil)
+        guard let old, let now = config else { return }
+        guard let next = old.moved(now, own: kept, to: examples) else { held = old; return }
+        picked = next.example.id
+        config = next.config
+    }
+
     func reset() { if let example { config = example } }
 
     func keep() { if let config { change(to: config.mine) } }
-    func forget() { change(to: nil) }
+    func forget() {
+        change(to: nil)
+        if let example { config?.mine = example.mine }
+    }
 
     /// The example's own texts follow, so their mentions still match the fields.
     private func change(to mine: TapeMine?) {
@@ -76,7 +103,7 @@ final class TapeModel {
                 let fresh = try await engine.tapeNewIDs(config)
                 // Only the numbers: rows read back from the engine would count as new ones, and no longer as the example's own.
                 guard var now = self.config else { return }
-                (now.mine, now.seed) = (fresh.mine, fresh.seed)
+                (now.mine, now.seed) = (now.mine.renumbered(fresh.mine), fresh.seed)
                 self.config = now
             } catch { problem = error.localizedDescription }
         }
@@ -307,7 +334,7 @@ struct TapeStart: View {
             TapeRow {
                 TapeLabelled(label: "Preset") {
                     Picker("Preset", selection: $model.presetID) {
-                        ForEach(model.catalog?.presets ?? []) { Text($0.label).tag($0.id) }
+                        ForEach(model.examples) { Text($0.label).tag($0.id) }
                     }
                     .labelsHidden()
                 }
@@ -319,8 +346,8 @@ struct TapeStart: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            if let about = model.preset?.description, !about.isEmpty {
-                Text(about).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
+            if let about = model.chosen?.about, !about.isEmpty {
+                Text(verbatim: about).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -357,7 +384,7 @@ struct TapePeople: View {
             // No taller than the title, so the card keeps its height.
             HStack(spacing: 6) {
                 if model.kept != nil {
-                    Button("Forget Mine") { model.forget() }.help("Go back to the made-up names and numbers")
+                    Button("Forget Mine") { model.forget() }.help("Go back to the example's own names and numbers")
                 }
                 Button(config.mine == model.kept ? "Kept as Mine" : "Keep as Mine") { model.keep() }
                     .disabled(config.mine == model.kept)

@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later High)
-// Date: 22-December-2026
+// Author: Claude Opus 5.6 (Low, later High and Low)
+// Date: 25-December-2026
 // PURPOSE: Swift shapes for the Tape transcript builder. Field names match OpenClawTranscriptConfig in MarkSite's
 //          dash-openclaw.ts, which does all the building and checking. TapeMine is what a person keeps as their own.
 // SRP/DRY check: Pass - data, and putting somebody's own names and numbers into an example.
@@ -56,6 +56,19 @@ public struct TapeMine: Codable, Sendable, Hashable {
     public var siblingChannelId: String?
     public var senderName, senderUsername, senderId: String
     public var senderIsOwner: Bool
+
+    /// Every field that is a text and always there.
+    static var texts: [WritableKeyPath<TapeMine, String>] {
+        [\.botName, \.botUserId, \.botRoleId, \.guildId, \.channelName, \.channelId, \.senderName, \.senderUsername, \.senderId]
+    }
+
+    /// Fresh numbers from the engine, but a marker stays where one stands, and no look-alike channel appears where there was none.
+    public func renumbered(_ fresh: TapeMine) -> TapeMine {
+        var fresh = fresh
+        if channelId.contains("{{") { fresh.channelId = channelId }
+        if (siblingChannelId ?? "").isEmpty { fresh.siblingChannelId = siblingChannelId }
+        return fresh
+    }
 }
 
 extension TapeConfig {
@@ -102,7 +115,9 @@ extension TapeConfig {
 
     /// Goes from one version of an example to another. Whatever was typed, changed or brought in since stays exactly as it is.
     public mutating func follow(from old: TapeConfig, to new: TapeConfig) {
-        mine = new.mine
+        for field in TapeMine.texts where mine[keyPath: field].utf8.elementsEqual(old.mine[keyPath: field].utf8) { mine[keyPath: field] = new.mine[keyPath: field] }
+        if siblingChannelId == old.siblingChannelId { siblingChannelId = new.siblingChannelId }
+        if senderIsOwner == old.senderIsOwner { senderIsOwner = new.senderIsOwner }
         for text in [\TapeConfig.attachmentSource, \.attachmentNote, \.replyTargetLabel, \.replyTargetBody, \.finalPrompt]
         where self[keyPath: text].utf8.elementsEqual(old[keyPath: text].utf8) { self[keyPath: text] = new[keyPath: text] }
         history = history.map { entry in old.history.firstIndex(of: entry).map { new.history[$0] } ?? entry }

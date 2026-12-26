@@ -102,6 +102,8 @@ final class Desk {
         tone = ToneModel(transform: transform)
         past.desk = self
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
+        dossier.changed = { [weak tape] in tape?.know($0) }
+        tape.know(dossier.worlds)
         arena.learned = { [weak past] in past?.learned($0, of: $1) }
     }
 

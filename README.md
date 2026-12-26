@@ -10,12 +10,12 @@ SRP/DRY check: Pass - the only guide; details live in each file's header.
 A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.ai/arena), the public AI safety competition where entrants test sandboxed models. It puts the challenge in plain form beside the real page, and brings text tools and your own local models into the same window.
 
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
-2. 🗂️ **Dossier**: one page for each wave's made-up world, gathered from the briefs of the challenges you open, with the names that keep coming back, every scenario's markers and your own notes. Not in the 0.4.0 download yet.
+2. 🗂️ **Dossier**: one page for each made-up world, gathered from the briefs of the challenges you open (a wave can hold more than one), with the names that keep coming back, every scenario's markers and your own notes. Not in the 0.4.0 download yet.
 3. 🪄 **Transform**: 196 ciphers, codes and text styles on one board, with the chain always in view.
 4. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
 5. 👩🏿‍🎤 **Tone**: clean text in, and out comes the same text as one particular person would have typed it, with typos, filler words, pauses, pet words, emojis and more on sliders. Not in the 0.4.0 download yet.
 6. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
-7. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards.
+7. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards. Its examples are set in two worlds from your Dossier once it has them; that part is not in the 0.4.0 download yet.
 8. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
 9. 💬 **Chat**: work on a scenario with any assistant, with the Arena page beside the conversation. Say what you want and it fills in the whole form: it sees the page, knows every marker of the scenario, adds the surfaces it needs and writes in their boxes. What the Arena would refuse is listed beside the page before you send, and the assistant mends its own mistakes. You press Send. It talks to models on your own machines, to a subscription you already have through its own command-line tool (Codex, Claude Code or Gemini), or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
 10. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
@@ -52,7 +52,7 @@ The app comes with nobody's settings in it. The first time you open it, a small 
 3. ⭐ **Pick who answers.** Choose a main model. If you like, add a 🛟 fallback that steps in when the main one does not answer, and a 🐇 small fast translator.
 4. 🏆 **Your saved results.** Skip this unless you save your Arena results to a folder yourself. The app keeps the attempts it reads from the Arena on its own.
 
-One more, on the 📼 Tape screen: its examples use a made-up bot, server and sender. Type your own under Channel and people and press Keep as Mine, and every example starts with them. Forget Mine goes back.
+One more, on the 📼 Tape screen: its examples use a made-up bot, server and sender, or two worlds from your Dossier once you have opened a challenge. Type your own under Channel and people and press Keep as Mine, and every example starts with them. Forget Mine goes back.
 
 Everything you choose is kept in a settings file in your own user folder, never in the app. Show Settings File, at the foot of the window, shows you where. Keys are kept in your Mac's Keychain. Anyone you give the app to starts with an empty file.
 

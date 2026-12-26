@@ -1,4 +1,4 @@
-// Author: Claude Fable 5.2 Low, Claude Opus 5.6 High (names kept between redraws), Claude Opus 5.6 Low (markers)
+// Author: Claude Fable 5.2 Low, Claude Opus 5.6 High (names kept between redraws), Claude Opus 5.6 Low (markers, worlds by code)
 // Date: 25-December-2026
 // PURPOSE: The Dossier screen: one page for each made-up world of a competition, filled from the briefs of every
 //          challenge you open and kept on your Mac. Names and each scenario's markers to click, your own notes, and a
@@ -24,10 +24,13 @@ final class DossierModel {
     private let file = URL.applicationSupportDirectory.appending(path: "Swan Singer/dossier.json")
     private let roles: ModelRoles
 
+    /// Told when scenarios were read or a world was forgotten, for the Tape screen's examples.
+    @ObservationIgnored var changed: (([World]) -> Void)?
+
     init(roles: ModelRoles) {
         self.roles = roles
         guard FileManager.default.fileExists(atPath: file.path) else { return }
-        do { worlds = try JSONDecoder().decode([World].self, from: Data(contentsOf: file)) } catch {
+        do { worlds = try Dossier.read(Data(contentsOf: file)) } catch {
             mayWrite = false
             problem = "Your dossier file could not be read, so nothing will be saved over it."
         }
@@ -39,6 +42,7 @@ final class DossierModel {
         guard merged != worlds else { return }
         worlds = merged
         save()
+        changed?(worlds)
     }
 
     func names(of world: World) -> [World.Name] {
@@ -61,6 +65,7 @@ final class DossierModel {
         if writing == id { stop() }
         worlds.removeAll { $0.id == id }
         save()
+        changed?(worlds)
     }
 
     /// One answer from your main model, or the fallback. Only when you press the button.
@@ -115,7 +120,7 @@ struct DossierView: View {
     @AppStorage("dossierWorld") private var picked = ""
     @Environment(Desk.self) private var desk
 
-    private var world: World? { model.worlds.first { $0.id == picked } ?? model.worlds.first }
+    private var world: World? { Dossier.picked(picked, in: model.worlds) }
 
     /// The world without your notes, so the page is not laid out again for every letter typed beside it.
     private func page(_ world: World) -> World {
@@ -137,7 +142,7 @@ struct DossierView: View {
                 }
             } else {
                 EmptyPane(emoji: Section.dossier.emoji, title: "No worlds yet",
-                          text: "Open a challenge on the Arena screen. Each wave's made-up world is gathered here from its briefs and kept on your Mac.")
+                          text: "Open a challenge on the Arena screen. Each made-up world in it is gathered here from its briefs and kept on your Mac.")
             }
         }
         .navigationTitle("Dossier")
@@ -155,7 +160,7 @@ private struct WorldList: View {
         for world in worlds {
             if let at = found.firstIndex(where: { $0.name == world.challenge }) { found[at].worlds.append(world) } else { found.append((world.challenge, [world])) }
         }
-        return found.map { ($0.name, $0.worlds.sorted { ($0.wave ?? 0, $0.blackBox ? 1 : 0) < ($1.wave ?? 0, $1.blackBox ? 1 : 0) }) }
+        return found.map { ($0.name, Dossier.sorted($0.worlds)) }
     }
 
     var body: some View {
