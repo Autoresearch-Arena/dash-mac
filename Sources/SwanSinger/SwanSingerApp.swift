@@ -75,6 +75,7 @@ struct SwanSingerApp: App {
                 Divider()
             }
             PastCommands(desk: desk)
+            CompareCommands()
             ArenaCommands(desk: desk)
             TransformCommands(desk: desk)
             CommandGroup(replacing: .help) {
@@ -82,6 +83,12 @@ struct SwanSingerApp: App {
                 Link("Swan Singer Guide", destination: URL(string: "https://github.com/Autoresearch-Arena/swan-singer#readme")!)
             }
         }
+        // Opened by picking two attempts, never by itself when the app starts.
+        Window("Compare", id: CompareView.window) { CompareView(model: desk.compare).environment(desk).tint(Palette.control).frame(minWidth: 420, minHeight: 320) }
+            .defaultSize(width: 1000, height: 720)
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+            .commandsRemoved()
         Settings { SetupView(desk: desk) }
     }
 }
@@ -90,12 +97,14 @@ struct SwanSingerApp: App {
 private struct MainWindow: View {
     let desk: Desk
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         RootView(desk: desk).task {
             desk.start()
             if !desk.setupShown, desk.roles.nonePicked { openSettings() }
         }
+        .onChange(of: desk.compare.asked) { openWindow(id: CompareView.window) }
     }
 }
 

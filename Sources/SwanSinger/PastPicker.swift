@@ -36,6 +36,8 @@ final class PastListModel {
     /// Empty means all.
     var outcomes: Set<Outcome> = [] { didSet { filter() } }
     var onlyThis = true { didSet { filter() } }
+    /// The attempt that the next one picked is compared with. Nil while the list only brings one in.
+    var first: PastAttempt? { didSet { filter() } }
     private(set) var shown: [PastAttempt] = []
     var selection: PastAttempt.ID? {
         didSet { if selection != oldValue { picked = shown.first { $0.id == selection } } }
@@ -57,9 +59,11 @@ final class PastListModel {
         let (challenge, scenario) = (desk.arena.challenge, desk.arena.scenario)
         // Whoever is on the newest stays on the newest.
         let wasFirst = selection == shown.first?.id
-        shown = zip(desk.past.attempts, desk.past.searchTexts).lazy.filter { [outcomes, onlyThis] attempt, text in
+        shown = zip(desk.past.attempts, desk.past.searchTexts).lazy.filter { [outcomes, onlyThis, first] attempt, text in
             (outcomes.isEmpty || outcomes.contains(attempt.summary.outcome))
-                && (!onlyThis || challenge == nil || scenario == nil || attempt.isAt(scenario!, of: challenge!))
+                && attempt.id != first?.id
+                && (!onlyThis || first.map { $0.challenge == attempt.challenge && $0.summary.scenario == attempt.summary.scenario }
+                    ?? (challenge == nil || scenario == nil || attempt.isAt(scenario!, of: challenge!)))
                 && words.allSatisfy { text.contains($0) }
         }.map(\.0)
         if wasFirst || !shown.contains(where: { $0.id == selection }) { selection = shown.first?.id }
@@ -85,13 +89,15 @@ final class PastListModel {
 
 struct PastList: View {
     let screen: Section
+    /// Set when the list was opened to find the second of two attempts.
+    var comparing: PastAttempt?
     @Environment(Desk.self) private var desk
     @Environment(\.dismiss) private var dismiss
     @State private var list = PastListModel()
 
     var body: some View {
         VStack(spacing: 0) {
-            PastSearch(list: list, scenario: desk.arena.scenario)
+            PastSearch(list: list, scenario: list.first.map { $0.summary.title.isEmpty ? $0.summary.scenario : $0.summary.title } ?? desk.arena.scenario?.name)
             Palette.line.frame(height: 1)
             if desk.past.attempts.isEmpty {
                 if desk.past.hasRead {
@@ -101,7 +107,7 @@ struct PastList: View {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else if list.shown.isEmpty {
-                EmptyPane(emoji: Emoji.past, title: "No attempt matches", text: list.onlyThis && desk.arena.scenario != nil ? "Turn off This Scenario to see all of them." : "")
+                EmptyPane(emoji: Emoji.past, title: "No attempt matches", text: list.onlyThis && (list.first != nil || desk.arena.scenario != nil) ? "Turn off This Scenario to see all of them." : "")
             } else {
                 PastRows(list: list, bringIn: bringIn)
             }
@@ -109,18 +115,26 @@ struct PastList: View {
             FieldChips(fields: list.fields, lit: list.lit?.id) { list.lit = $0 }
                 .padding(.horizontal, 8).frame(height: 32)
             Palette.line.frame(height: 1)
-            PastFoot(past: desk.past, canBringIn: list.picked != nil, bringIn: bringIn)
+            if let first = list.first {
+                CompareFoot(first: first, canCompare: list.picked != nil, cancel: { if comparing == nil { list.first = nil } else { dismiss() } }, compare: bringIn)
+            } else {
+                PastFoot(past: desk.past, canBringIn: list.picked != nil, compare: { list.first = list.picked }, bringIn: bringIn)
+            }
         }
         .frame(width: 460, height: 380)
         .onChange(of: desk.past.attempts, initial: true) {
             list.desk = desk
-            list.filter()
+            if let comparing, list.first == nil { list.first = comparing } else { list.filter() }
         }
         .task(id: list.picked?.id) { await list.look() }
     }
 
     private func bringIn() {
         guard let picked = list.picked else { return }
+        if let first = list.first {
+            desk.compare.show(first, picked)
+            return dismiss()
+        }
         if let detail = list.detail {
             desk.past.bring(picked, detail, on: list.lit, to: screen)
         } else {
@@ -133,8 +147,8 @@ struct PastList: View {
 /// The top of the list. The search box has the focus, and the arrow keys still move through the list.
 private struct PastSearch: View {
     @Bindable var list: PastListModel
-    /// The scenario open in the Arena.
-    let scenario: Challenge.Scenario?
+    /// The name of the scenario open in the Arena, or of the attempt to compare with.
+    let scenario: String?
     @FocusState private var searching: Bool
 
     var body: some View {
@@ -152,7 +166,7 @@ private struct PastSearch: View {
                     .help("Only \(outcome.rawValue)")
             }
             if let scenario {
-                Toggle("This Scenario", isOn: $list.onlyThis).toggleStyle(.button).help("Only \(scenario.name)")
+                Toggle("This Scenario", isOn: $list.onlyThis).toggleStyle(.button).help("Only \(scenario)")
             }
         }
         .controlSize(.small)
@@ -210,13 +224,14 @@ private struct PastRow: View {
 private struct PastFoot: View {
     @Bindable var past: PastModel
     let canBringIn: Bool
-    let bringIn: () -> Void
+    let compare, bringIn: () -> Void
 
     var body: some View {
         HStack {
             Toggle("Pull in my newest by itself", isOn: $past.byItself)
                 .help("When the box is empty, or still holds what was pulled in last, your newest attempt at the scenario open in the Arena comes in by itself. What you typed is never replaced.")
             Spacer()
+            Button("Compare With…", action: compare).disabled(!canBringIn).help("Keep this attempt and pick another one to compare it with")
             Button("Bring In", action: bringIn).keyboardShortcut(.defaultAction).disabled(!canBringIn)
         }
         .controlSize(.small)

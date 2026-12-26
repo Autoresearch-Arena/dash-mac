@@ -43,7 +43,7 @@ public enum Evidence {
 
             ## Checksum
 
-            The last line is the SHA-256 checksum of everything in front of it. If one character changes, it no longer fits. Swan Singer checks it with Check a File, under Compare. In Terminal: sed '$d' FILE | shasum -a 256
+            The last line is the SHA-256 checksum of everything in front of it. If one character changes, it no longer fits. Swan Singer checks it with Check Evidence File in its File menu. In Terminal: sed '$d' FILE | shasum -a 256
 
             Whoever changes this file can also work out a new checksum. To prove later that it is the same file, give the checksum to someone else today.
 

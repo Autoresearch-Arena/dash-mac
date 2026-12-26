@@ -110,8 +110,9 @@ final class ArenaModel {
     }
 
     /// For the tests: a made-up page and its challenge, with nothing loaded from the Arena.
-    func use(_ page: ArenaPage, _ challenge: Challenge) {
+    func use(_ page: ArenaPage, _ challenge: Challenge, _ attempts: [Attempt] = []) {
         (self.page, self.challenge, slug, scenarioID) = (page, challenge, challenge.slug, challenge.scenarios.first?.id ?? "")
+        self.attempts = attempts
     }
 
     func goHome() { open(ArenaPage.home) }

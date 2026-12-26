@@ -128,7 +128,7 @@ struct ResultsView: View {
                 ResultsFilterBar(model: model)
                 Palette.line.frame(height: 1)
                 ProblemBar(text: model.problem)
-                RunTable(runs: model.shown, selection: $model.selection)
+                RunTable(runs: model.shown, selection: $model.selection, challenge: model.competition?.name ?? "")
             }
             .frame(minWidth: 400, idealWidth: 620, maxWidth: .infinity, maxHeight: .infinity)
             RunDetailView(run: model.selected, detail: model.detail, challenge: model.competition?.name ?? "")
@@ -188,9 +188,31 @@ struct ResultsFilterBar: View {
 struct RunTable: View {
     let runs: [RunSummary]
     @Binding var selection: RunSummary.ID?
+    /// The challenge's short name.
+    let challenge: String
+    /// More than one, picked with Command or Shift. The one in `selection` is among them and stays the one in full.
+    @State private var several: Set<RunSummary.ID> = []
+
+    private var picked: Binding<Set<RunSummary.ID>> {
+        Binding {
+            // Once another one is picked elsewhere, for example by Get Result, these no longer count.
+            selection.map { several.contains($0) ? several : [$0] } ?? []
+        } set: { new in
+            several = new.count > 1 ? new : []
+            if selection.map(new.contains) != true { selection = new.first }
+        }
+    }
 
     var body: some View {
-        Table(runs, selection: $selection) {
+        VStack(spacing: 0) {
+            table
+            let both = picked.wrappedValue
+            if both.count == 2 { CompareBar(runs: runs.filter { both.contains($0.id) }, challenge: challenge) }
+        }
+    }
+
+    private var table: some View {
+        Table(runs, selection: picked) {
             TableColumn("Outcome") { OutcomeLabel(outcome: $0.outcome) }.width(min: 66, ideal: 72, max: 90)
             TableColumn("Scenario") { Text($0.scenario).help($0.title) }.width(min: 48, ideal: 54, max: 100)
             TableColumn("Model") { Text($0.model).help($0.model) }.width(min: 90, ideal: 130)
@@ -260,6 +282,7 @@ private struct RunHeader: View {
                 Text(run.model).lineLimit(1).help(run.model)
                 if let date = run.date { Text(date, format: .attempt).foregroundStyle(Palette.quiet).fixedSize() }
                 Spacer(minLength: 4)
+                CompareButton(attempt: attempt)
                 PastSendMenu(attempt: attempt, detail: detail)
             }
             .font(.system(size: 11))

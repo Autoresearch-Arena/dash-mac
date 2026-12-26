@@ -250,7 +250,7 @@ struct AttemptsView: View {
                     EmptyPane(emoji: Emoji.attempts, title: "No attempts to show",
                               text: "They are read once when you open a challenge signed in. Get Result reads the newest again.")
                 } else {
-                    RunTable(runs: shown.map(\.summary), selection: $model.attemptID)
+                    RunTable(runs: shown.map(\.summary), selection: $model.attemptID, challenge: model.challenge?.slug ?? "")
                 }
             }
             .frame(minHeight: 160, maxHeight: .infinity)
