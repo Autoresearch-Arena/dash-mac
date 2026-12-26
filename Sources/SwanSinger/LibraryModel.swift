@@ -17,8 +17,8 @@ final class LibraryModel {
         let before: Library.Item?
         /// Files of a site that went or were replaced. They can be put back also after you typed on in the others.
         var files: [Library.Site.File] = []
-        /// How much had been typed by then.
-        var typed = 0
+        /// You typed on in this item since.
+        var isTypedOver = false
     }
     /// What Undo holds on to, one for each item, so that typing in one item leaves the way back of the others alone.
     private final class Mark {
@@ -227,6 +227,7 @@ final class LibraryModel {
         // Taking an earlier change back now would take what you typed along. A file that went is put back by itself, unless it
         // is that very file you type in.
         if let step, step.id == item.id, step.files.isEmpty || Self.differences(from: before, to: item).contains(where: { one in step.files.contains { $0.path == one } }) { self.step = nil }
+        else if step?.id == item.id { step?.isTypedOver = true }
         if let mark = marks[item.id] { undo?.removeAllActions(withTarget: mark) }
         saveSoon()
         if isSearching { search(again: true) }
@@ -286,7 +287,7 @@ final class LibraryModel {
         set(item.id, to: item, named: "Library Change")
         var lost: [Library.Site.File] = []
         if case .site(let old) = before { lost = Self.differences(from: before, to: item).compactMap { old.file($0) } }
-        step = Step(id: item.id, said: said, before: before, files: lost, typed: typed)
+        step = Step(id: item.id, said: said, before: before, files: lost)
     }
 
     /// The paths of a site's files that are not the same any more.
@@ -300,7 +301,7 @@ final class LibraryModel {
 
     func takeBack() {
         guard let step else { return }
-        if !step.files.isEmpty, case .site(var site) = library.item(step.id), typed != step.typed {
+        if !step.files.isEmpty, case .site(var site) = library.item(step.id), step.isTypedOver {
             step.files.forEach { site.put($0) }
             set(step.id, to: .site(site), named: "Library Change")
             return show(step.id)
@@ -523,8 +524,9 @@ extension Desk {
     func putInForm(_ prompt: Library.Prompt) {
         guard let challenge = arena.challenge, let scenario = arena.scenario else { return }
         let (summary, detail) = prompt.asAttempt(at: scenario)
-        arena.followUps = prompt.followUps.filter { !$0.isEmpty }
         bring(PastInHand(summary: summary, challenge: challenge.slug, detail: detail, field: detail.sent.first, ticked: Set(detail.sent.compactMap(\.spot))), to: .arena)
+        // After that, as anything brought in lets go of the last prompt's.
+        (arena.followUps, arena.followUpsAfter) = (prompt.followUps.filter { !$0.isEmpty }, detail.sent.first { $0.spot == nil }?.text)
     }
 
     /// One text in a box you picked, for a prompt that names none.

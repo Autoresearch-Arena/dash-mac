@@ -21,6 +21,8 @@ struct KeptTab: Codable, Equatable {
     var models: [String]?
     /// The custom site its form had: a domain or a name.
     var site: String?
+    /// The chat it began, in the try it holds.
+    var chat: UUID?
     var isFirst: Bool?
 }
 
@@ -173,12 +175,10 @@ extension ArenaModel {
                 }
             } else { trouble.append("The page did not go to the scenario of the text, so the text was not copied.") }
         }
-        // The page may have kept them by itself. An attempt has no form to set up.
-        if several.count > 1, mine == turn, form?.fields.isEmpty == false {
-            batch = several
-            if let now = try? await page.look().model, now.firstMatch(of: /\d+/).flatMap({ Int($0.0) }) != several.count || !now.lowercased().hasPrefix("batch") {
-                do { try await setModels(several) } catch { batch = []; trouble.append(error.localizedDescription) }
-            }
+        // Always, because the page says how many it has and not which. An attempt has no form to set up, so then it waits.
+        if several.count > 1, mine == turn {
+            (batch, wantsModels) = (several, several)
+            if form?.fields.isEmpty == false { do { try await bringModels() } catch { trouble.append(error.localizedDescription) } }
         }
         // After the text. While an attempt is showing there is no choice of sites, and then it waits for the next form.
         if mine == turn { do { try await bringSite() } catch { trouble.append(error.localizedDescription) } }

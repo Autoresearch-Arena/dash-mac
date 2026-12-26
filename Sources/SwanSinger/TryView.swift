@@ -35,7 +35,7 @@ struct TryBar: View {
                     TryPanel(tries: desk.tries, tab: model, scenario: scenario, challenge: challenge, texts: texts, one: one,
                              models: model.challenge?.models.map(\.name) ?? [], onPage: model.isBatch ? "" : model.seen?.model ?? "") { isOpen = false }
                 }
-                if let followed { Text("message \((followed.newest.turns?.count ?? 0) + 2)").foregroundStyle(Palette.quiet).lineLimit(1).help("What you write now goes on in the same chat and stays with this try") }
+                if let followed { Text("message \(followed.next)").foregroundStyle(Palette.quiet).lineLimit(1).help("What you write now goes on in the same chat and stays with this try") }
                 Spacer(minLength: 0)
                 if !earlier.isEmpty {
                     Menu("Tries") {

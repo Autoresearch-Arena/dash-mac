@@ -168,7 +168,7 @@ public enum SiteText {
                 at = end
                 continue
             }
-            if find("<!--", from: at) == at {
+            if at + 4 <= all.count, all[at..<at + 4].elementsEqual("<!--".utf8) {
                 // One that never ends takes in the rest of the page, as in a browser.
                 let end = find("-->", from: at + 4)
                 found.append(.comment(text(at + 4, end)))

@@ -258,7 +258,7 @@ struct SiteBar: View {
             let others = (sites.onArena ?? []).filter { there in !own.contains { Library.Site.domain($0.domain) == there.domain } }
             HStack(spacing: 6) {
                 Menu {
-                    Button("No Site") { sites.use(String?.none, in: model) }.disabled(site.isEmpty)
+                    Button("No Site") { sites.use(String?.none, in: model) }.disabled(site.isEmpty && model.wantsSite.isEmpty)
                     Divider()
                     ForEach(own) { one in
                         Button("\(Library.Item.site(one).title)  \(!sites.isThere(one) ? "uploads it first" : sites.difference(one) == nil ? one.domain : "\(one.domain), not the newest")") { sites.use(one, in: model) }
@@ -267,7 +267,7 @@ struct SiteBar: View {
                     Divider()
                     Button("Read the Arena’s List") { sites.read() }
                     Button("New Site…") { desk.library.add(.site(Library.Site())); desk.screen = .library }
-                } label: { Text("\(Emoji.shelf(.site)) \(site.isEmpty ? "No site" : site)").lineLimit(1) }
+                } label: { Text("\(Emoji.shelf(.site)) \(!site.isEmpty ? site : model.wantsSite.isEmpty ? "No site" : "\(model.wantsSite), not chosen yet")").lineLimit(1) }
                     .frame(maxWidth: 260, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                     .help(site.isEmpty ? "A web page of your own that the agent can open at a made-up address" : "The agent in this tab can open \(site)")
                 Spacer(minLength: 0)

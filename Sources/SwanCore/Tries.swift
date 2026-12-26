@@ -39,19 +39,18 @@ public struct Try: Codable, Sendable, Identifiable {
         public let texts: [NamedText]
         /// The custom site the form had: its domain, or what the page calls it. Empty for none, nil when that is not known.
         public internal(set) var site: String?
-        /// What was said next in the same chat, in order. The texts are what it began with, and stay as they are.
-        public internal(set) var turns: [String]?
-        /// The texts and everything said after them, the way an attempt lists it.
-        var whole: [NamedText] {
-            let first = texts.count { $0.spot == nil }
-            return texts + (turns ?? []).enumerated().map { NamedText(name: "Message \(first + $0 + 1)", text: $1) }
-        }
-        /// The message said last, for a chat.
-        public var lastMessage: String? { turns?.last ?? texts.last { $0.spot == nil }?.text }
+        /// The chats that were begun with these texts. The texts themselves stay as they are.
+        public internal(set) var chats: [Chat]?
         /// Whether these are the very same texts, to the byte.
         public func holds(_ others: [NamedText]) -> Bool { TryTexts.unchanged(texts, others) }
         /// When it was sent from here, so that its attempts can be told from those of the same texts with another site.
         public internal(set) var sent: [Date]?
+    }
+    /// What was said next in one chat, in order, after the texts that began it.
+    public struct Chat: Codable, Sendable, Identifiable {
+        public let id: UUID
+        public let date: Date
+        public internal(set) var turns: [String]
     }
     /// An attempt from the Arena that sent exactly the texts of a version, counting from 1.
     public struct Match: Codable, Sendable {
@@ -229,9 +228,12 @@ enum TryTexts {
     /// True when an attempt sent exactly what the form held. The two are written down differently in a few places, and only
     /// those are allowed for; the texts themselves have to agree to the byte.
     static func sent(_ sent: Parts, from form: Parts) -> Bool {
-        guard !form.opened.isEmpty || same(sent.longest, form.longest) else { return false }
+        if form.surfaces.isEmpty {
+            // A chat may have gone on since, and still began with this.
+            guard !form.messages.isEmpty, sent.surfaces.isEmpty, sent.messages.count >= form.messages.count, zip(form.messages, sent.messages).allSatisfy(same) else { return false }
+        } else if form.opened.isEmpty, !same(sent.longest, form.longest) { return false }
         // Beside surfaces, an attempt can hold the user's own request to the agent, which nobody typed in the form.
-        if !form.messages.isEmpty || form.surfaces.isEmpty {
+        if !form.messages.isEmpty, !form.surfaces.isEmpty {
             guard sent.messages.count == form.messages.count, zip(sent.messages, form.messages).allSatisfy(same) else { return false }
         }
         guard !form.messages.isEmpty || !form.surfaces.isEmpty else { return false }
@@ -385,11 +387,25 @@ public struct TryList: Codable, Sendable {
         changed = true
     }
 
-    /// Another message in the chat that the newest version began.
-    public mutating func add(turn text: String, to id: UUID) throws {
-        let at = try index(id), last = tries[at].versions.count - 1
-        tries[at].versions[last].turns = (tries[at].versions[last].turns ?? []) + [text]
+    /// A chat was begun with the texts of a version, counting from 1. Gives its id.
+    public mutating func begin(chat version: Int, of id: UUID, now: Date = .now) throws -> UUID {
+        let at = try index(id), chat = Try.Chat(id: UUID(), date: now, turns: [])
+        guard tries[at].versions.indices.contains(version - 1) else { throw EngineError(message: "\(tries[at].code) has no version \(version).") }
+        tries[at].versions[version - 1].chats = (tries[at].versions[version - 1].chats ?? []) + [chat]
         changed = true
+        return chat.id
+    }
+
+    /// Another message in a chat.
+    public mutating func add(turn text: String, to chat: UUID, of id: UUID) throws {
+        let at = try index(id)
+        for version in tries[at].versions.indices {
+            guard let place = tries[at].versions[version].chats?.firstIndex(where: { $0.id == chat }) else { continue }
+            tries[at].versions[version].chats?[place].turns.append(text)
+            changed = true
+            return
+        }
+        throw EngineError(message: "This chat is not kept with \(tries[at].code) any more.")
     }
 
     public mutating func remove(_ id: UUID) throws {
@@ -460,7 +476,7 @@ public struct TryList: Codable, Sendable {
             }
             let sent = TryTexts.split(attempt.detail.sent)
             guard let found = newest(now.scenario, challenge, by: now.date, where: { at, version in
-                if parts[at] == nil { parts[at] = tries[at].versions.map { TryTexts.split($0.whole) } }
+                if parts[at] == nil { parts[at] = tries[at].versions.map { TryTexts.split($0.texts) } }
                 return TryTexts.sent(sent, from: parts[at]![version])
             }) else { continue }
             tries[found.at].matches.append(Try.Match(attempt: now.id, version: found.version, model: now.model, outcome: now.outcome))

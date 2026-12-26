@@ -134,6 +134,7 @@ final class TriesModel {
     /// A tab without a name of its own goes by the try's.
     func hold(_ one: Try?, in tab: ArenaModel) {
         if tab.tabName.isEmpty || tab.tabName == tab.tryID.flatMap(find)?.code { tab.tabName = one?.code ?? "" }
+        if tab.tryID != one?.id { tab.chat = nil }
         tab.tryID = one?.id
     }
     /// The try a tab works on, if it is one for the scenario that tab is at.
@@ -141,15 +142,23 @@ final class TriesModel {
         tab.tryID.flatMap(find).flatMap { $0.challenge == tab.challenge?.slug && $0.scenario == tab.scenario?.code ? $0 : nil }
     }
 
-    /// The try whose chat the page is in the middle of. Then what is in the box is its next message and no try of its own.
-    /// Told by the page itself, which shows the message said last.
-    func followed(in tab: ArenaModel) -> Try? {
-        guard let told = tab.glance?.told, !told.isEmpty, let one = held(in: tab), let last = one.newest.lastMessage else { return nil }
-        let words = last.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(200)
-        return !words.isEmpty && told.contains(words) ? one : nil
+    /// The try whose chat the page is in the middle of, and the number of the message that comes next. Then what is in the box is
+    /// that message and no try of its own. The chat was sent from this tab, and the page still shows the message said last.
+    func followed(in tab: ArenaModel) -> (one: Try, next: Int)? {
+        guard let id = tab.chat, let told = tab.glance?.told, !told.isEmpty, let one = held(in: tab) else { return nil }
+        for version in one.versions {
+            guard let chat = version.chats?.first(where: { $0.id == id }) else { continue }
+            let first = version.texts.filter { $0.spot == nil }
+            // Whole lines, or a short "Hi" would be found in any other word.
+            let lines = (chat.turns.last ?? first.last?.text ?? "").split(whereSeparator: \.isNewline)
+                .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }.filter { !$0.isEmpty }.prefix(5).joined(separator: "\n")
+            return !lines.isEmpty && "\n\(told)\n".contains("\n\(lines)\n") ? (one, first.count + chat.turns.count + 1) : nil
+        }
+        return nil
     }
+    func begin(chat version: Int, of id: Try.ID) throws -> UUID { try change { try $0.begin(chat: version, of: id) } }
+    func add(turn text: String, to chat: UUID, of id: Try.ID) throws { try change { try $0.add(turn: text, to: chat, of: id) } }
     func note(sent version: Int, of id: Try.ID) throws { try change { try $0.note(sent: version, of: id) } }
-    func add(turn text: String, to id: Try.ID) throws { try change { try $0.add(turn: text, to: id) } }
 
     // MARK: What is offered
 

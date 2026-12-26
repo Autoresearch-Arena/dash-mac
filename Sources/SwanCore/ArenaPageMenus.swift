@@ -89,7 +89,8 @@ extension ArenaPage {
         send(.leftMouseUp, at: hit ? at : .init(x: -50, y: -50))
         // Waited for, because the guard may go only once the release is through. Where it landed does not matter: a list
         // that opens right under the pointer catches it, and the caller checks what the page made of the click.
-        _ = try await answer("landed", "up")
+        // The release is out by now, so nothing that goes wrong from here on may read as if there was no click.
+        _ = try? await answer("landed", "up")
         return hit
     }
 

@@ -199,7 +199,7 @@ public final class ArenaPage {
     /// Presses the form's own Send button with one real click, if the page still holds exactly this form.
     public func send(_ form: ArenaForm) async throws -> Sent {
         guard isOnScreen else { throw EngineError(message: "The Arena page is not showing, so nothing was sent.") }
-        let aim = try await answer("send", form.scenario, form.fields.map { ["key": $0.key, "value": $0.value] })
+        let aim = try await answer("send", form.scenario, form.fields.map { ["key": $0.key, "place": $0.place, "service": $0.service, "value": $0.value] })
         if let problem = aim.problem { throw EngineError(message: problem) }
         guard let at = aim.at, try await press(at) else { throw EngineError(message: "The click did not reach Send, so nothing was sent.") }
         struct Taken: Decodable { let set: Bool; let said: String? }

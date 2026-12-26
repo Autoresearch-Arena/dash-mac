@@ -32,7 +32,7 @@ extension AssistantDesk {
             return "Tab \(number(of: arena, desk)) is set up for \(once.joined(separator: ", ")).\(cost) Nothing was sent."
         case "send":
             let arena = try await tab(call, desk)
-            let said = try await arena.inLine { try await desk.sendNow(from: arena) }
+            let said = try await desk.sendInLine(from: arena)
             return "\(said) The answer takes a while; attempts with refresh shows it, and tabs says whether the run is still going."
         default: return nil
         }

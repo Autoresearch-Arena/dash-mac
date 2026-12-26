@@ -9,18 +9,48 @@ import SwanCore
 import SwiftUI
 
 extension Desk {
-    func send(from tab: ArenaModel) { tab.run { [self] in tab.note = try await sendNow(from: tab) } }
+    func send(from tab: ArenaModel) {
+        guard !tab.isSending, !tab.busy else { return }
+        tab.isSending = true
+        tab.run { [self] in
+            defer { tab.isSending = false }
+            tab.note = try await sendNow(from: tab)
+        }
+    }
 
-    /// For use inside `run` or `inLine`, so a second press while this one is under way does nothing. Gives what happened in words.
-    func sendNow(from tab: ArenaModel) async throws -> String {
+    /// For an assistant. A second call while one is under way or waiting is refused, and never sends once more after it.
+    func sendInLine(from tab: ArenaModel) async throws -> String {
+        guard !tab.isSending else { throw EngineError(message: "A send is already under way in this tab, so this one did nothing. Look at tabs and attempts.") }
+        tab.isSending = true
+        defer { tab.isSending = false }
+        return try await tab.inLine { [self] in try await sendNow(from: tab) }
+    }
+
+    /// For use inside `run` or `inLine`. Gives what happened in words.
+    private func sendNow(from tab: ArenaModel) async throws -> String {
         guard let page = tab.page, let challenge = tab.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
         let mine = tab.turn, loan = await tab.takeScreen(page)
         defer { tab.giveBack(loan) }
         if mine != tab.turn { throw CancellationError() }
+        // What the tab had before the page was loaded, and could not be brought back yet.
+        if let lost = tab.wantsModels.isEmpty ? nil : tab.wantsModels {
+            throw EngineError(message: "Nothing was sent. This tab was set up for \(lost.count) models, and the page is not. Pick the models under Write, press Set Up, then send.")
+        }
+        if !tab.wantsSite.isEmpty {
+            do { try await tab.bringSite() } catch { throw EngineError(message: "Nothing was sent. This tab is meant to have the site \(tab.wantsSite): \(error.localizedDescription) Choose it, or No Site, under Write.") }
+if !tab.wantsSite.isEmpty {
+                // Said once. The next press goes without it, or a scenario that takes no sites could never be sent.
+                let site = tab.wantsSite
+                tab.wantsSite = ""
+                throw EngineError(message: "Nothing was sent. This tab had the site \(site), and the page offers no choice of sites here. Send again to go without it.")
+            }
+        }
         // The page itself, because you may have typed there since it was last read.
         let form = try await page.form(), before = try await page.glance()
         guard mine == tab.turn else { throw CancellationError() }
         tab.form = form
+        tab.saw(before)
+        guard !before.running else { throw EngineError(message: "A run is still going in this tab, so nothing was sent.") }
         guard let scenario = tab.formScenario else { throw EngineError(message: "The page shows no form, so nothing was sent.") }
         guard tab.scenarioID == scenario.id else { throw EngineError(message: "The page is on \(scenario.code), and you are looking at another scenario here. Nothing was sent.") }
         guard !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form. Press New on the page first.") }
@@ -34,8 +64,10 @@ extension Desk {
         guard !send.off else { throw EngineError(message: "Nothing was sent. The page does not let this be sent yet\(form.todo.isEmpty ? "." : ": \(form.todo.joined(separator: "; ")).")") }
 
         let texts = form.texts(in: scenario), site = before.site, models = tab.modelsUnderTest
-        tab.saw(before)
         let followed = tries.followed(in: tab)   // before it is sent, as the page looks different afterwards
+        // Until it is known what came of it, a page that is loaded again must not read as if nothing was sent.
+        tab.isSendPressed = true
+        defer { tab.isSendPressed = false }
         let sent = try await page.send(form)
         if mine == tab.turn, let now = try? await page.glance() { tab.saw(now) }
         let cost = send.cost.map { "\($0) energy" } ?? "an amount the page did not show"
@@ -43,13 +75,23 @@ extension Desk {
             let said = sent.said.isEmpty ? "" : " It says: \(sent.said)"
             throw EngineError(message: "Send was pressed once, but the page does not show a run.\(said) Look at the page and at Attempts before you send again; it may have gone in.")
         }
-        var said = "Sent to \(models.isEmpty ? "the model on the page" : models.count > 3 ? "\(models.count) models" : models.formatted(.list(type: .and))). It cost \(cost)."
-        if let followed, let text = texts.first(where: { $0.spot == nil })?.text {
-            try tries.add(turn: text, to: followed.id)
-            said += " This is message \((followed.newest.turns?.count ?? 0) + 2) of \(followed.code)."
-        } else { do { if let one = try name(texts, site: site, at: scenario, of: challenge.slug, in: tab) {
-                try tries.note(sent: one.version(holding: texts, site: site) ?? one.versions.count, of: one.id)
-                said += " This is \(one.code), \(one.title)." } } catch { said += " It has no name yet: \(error.localizedDescription)" } }
+        var said = "Sent to \(models.isEmpty ? before.model.isEmpty ? "the model on the page" : before.model : models.count > 3 ? "\(models.count) models" : models.formatted(.list(type: .and))). It cost \(cost)."
+        // It went in, so whatever cannot be written down is only added to that.
+        do {
+            if let followed, let chat = tab.chat, let text = texts.first(where: { $0.spot == nil })?.text {
+                said += " This is message \(followed.next) of \(followed.one.code)."
+                try tries.add(turn: text, to: chat, of: followed.one.id)
+            } else {
+                // Another opening than the prompt's, so its follow-ups have no place here.
+                if let opening = tab.followUpsAfter, !texts.contains(where: { $0.text == opening }) { tab.followUps = [] }
+                if let one = try name(texts, site: site, at: scenario, of: challenge.slug, in: tab) {
+                    said += " This is \(one.code), \(one.title)."
+                    let version = one.version(holding: texts, site: site) ?? one.versions.count
+                    try tries.note(sent: version, of: one.id)
+                    tab.chat = before.told?.isEmpty == false ? try tries.begin(chat: version, of: one.id) : nil
+                }
+            }
+        } catch { said += " It could not be written down with your tries: \(error.localizedDescription)" }
         if mine == tab.turn, let left = await tab.energyLeft() { said += " \(left) energy left." }
         return said
     }
@@ -84,8 +126,15 @@ extension ArenaModel {
         guard let page, let first = names.first else { throw EngineError(message: "Pick at least one model.") }
         if names.count == 1 { return try await switchModel(first) }
         try await keepingTexts(on: page) { try await page.choose(models: names) }
-        batch = names
+        (batch, wantsModels) = (names, [])
         if let now = try? await page.glance() { saw(now) }
+    }
+
+    /// Sets the form up for the models this tab had before, once there is a form. For use inside `run`.
+    func bringModels() async throws {
+        guard wantsModels.count > 1 else { return }
+        didTryModels = true
+        try await setModels(wantsModels)
     }
 
     /// Asks the Arena once, after something was sent. Nil when it does not say.

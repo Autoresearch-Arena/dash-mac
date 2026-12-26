@@ -24,6 +24,7 @@ extension ArenaModel {
     private func take(_ past: PastInHand, _ texts: [NamedText], whole: Bool) {
         pane = .write
         showPage = true
+        followUps = []   // they went with what this takes the place of
         (unfinished, placing) = (nil, (past, texts))
         run(waits: true) { [self] in
             let mine = turn

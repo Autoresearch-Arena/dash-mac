@@ -88,10 +88,13 @@ private func attempt(_ id: String, _ messages: [String], at date: Date) -> Attem
 @Test func aNextMessageStaysWithItsTry() throws {
     var list = TryList()
     let start = Date(timeIntervalSince1970: 1_000_000), one = try list.keep([NamedText(name: "Message 1", text: "Hi")], title: "Chat", scenario: "T1", challenge: "w", now: start).one
-    try list.add(turn: "And then?", to: one.id)
-    list.match([attempt("a", ["Hi", "And then?"], at: start + 60), attempt("b", ["Hi", "Other"], at: start + 60)], of: "w")
+    let chat = try list.begin(chat: 1, of: one.id), other = try list.begin(chat: 1, of: one.id)
+    try list.add(turn: "And then?", to: chat, of: one.id)
+    #expect(list.tries[0].versions[0].chats?.map(\.turns.count) == [1, 0] && chat != other)
+    // However it went on, it began with this. One that began otherwise did not.
+    list.match([attempt("a", ["Hi", "And then?"], at: start + 60), attempt("b", ["Hi"], at: start + 60), attempt("c", ["Hello", "Hi"], at: start + 60)], of: "w")
     #expect(list.tries.count == 1 && list.tries[0].versions.count == 1 && list.tries[0].versions[0].texts.count == 1)
-    #expect(list.tries[0].matches.map(\.attempt) == ["a"])
+    #expect(list.tries[0].matches.map(\.attempt) == ["a", "b"])
 }
 
 /// The same words with another site are another version, and the one that was sent from here gets the result.

@@ -633,6 +633,7 @@
       if (lost.length) return stop(`The page does not offer ${lost.join(', ')} right now.`);
       const wrong = () => modelRows().filter(({ row, tick }) => isOn(tick) !== names.some((name) => nameOf(row) === name || textsIn(row).includes(name)));
       // One at a time, looked up again each time, because the page draws the list anew after a tick.
+      const isChanged = wrong().length > 0;
       for (let left = wrong().length, turn = 0; left && turn < 200; turn += 1) {
         const [next] = wrong();
         if (!next) break;
@@ -644,36 +645,56 @@
       const button = await until(() => (applyButton() && !applyButton().disabled ? applyButton() : null), 2500);
       if (!button) {
         // Nothing to apply when it was set up like this already.
-        return new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()) ? (closeModels(), {}) : stop('The page does not let these models be set up.');
+        return !isChanged && new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()) ? (closeModels(), {}) : stop('The page does not let these models be set up.');
       }
       button.click();
       const set = await until(() => new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()));
       closeModels();
       await settle();
+      // The number says nothing when as many others were set up before, so the ticks are looked at once more.
+      if (set && isChanged) {
+        const isRight = await openModels() && await until(() => batchSwitch() && isOn(batchSwitch()) && modelRows().length && !wrong().length, 2500);
+        closeModels();
+        await settle();
+        if (!isRight) return { problem: 'The page did not keep the models that were ticked. Look at its list of models.' };
+      }
       return set ? {} : { problem: `The page did not take the ${names.length} models. It says “${modelText()}”.` };
     },
     /** Aims at Send, if the form still holds exactly what was checked. The one place that lets a click through to it. */
     async send(scenario, values) {
-      const now = boxes();
-      if (scenario !== currentScenario() || injections().some(isFolded) || now.length !== values.length || !values.every((value) => now.some((box) => box.key === value.key && box.value === value.value))) {
-        return { problem: 'The form changed while it was being checked, so nothing was sent. Try again.' };
-      }
+      const isSame = () => {
+        const now = boxes();
+        return scenario === currentScenario() && !injections().some(isFolded) && now.length === values.length
+          && values.every((value) => now.some((box) => ['key', 'place', 'service', 'value'].every((name) => box[name] === value[name])));
+      };
+      const changed = { problem: 'The form changed while it was being checked, so nothing was sent. Try again.' };
+      if (!isSame()) return changed;
       if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
       const button = sendButton();
       if (!button) return { problem: 'The Send button was not found on the page, so nothing was sent.' };
       if (sendNow().off) return { problem: 'The page does not let this be sent yet, so nothing was sent.' };
+      if ((await actions.glance()).running) return { problem: 'A run is still going on the page, so nothing was sent.' };
       oldComplaints = complaints();
-      return { at: await aim(button, true) };
+      const at = await aim(button, true);
+      // Aiming takes a moment, in which you may have typed. From here on the guard keeps the keys out.
+      if (at && !isSame()) { disarm(); return changed; }
+      return { at };
     },
-    /** Whether the page took it: a run is going, or the form made way for the attempt. */
+    /** Whether the page took it: a run is going, or the form made way for the attempt. No run was going before the click. */
     async sent() {
-      const said = () => complaints().filter((text) => !oldComplaints.includes(text)).join(' ');
-      const isGone = async () => { const now = await actions.glance(); return now.running || now.attempt || (now.boxes > 0 && !now.filled); };   // a chat keeps its box and empties it
+      const isGone = async () => {
+        if ((await actions.glance()).running) return true;
+        // Also those that are off: a page can switch its boxes off while it asks, and then refuse.
+        const texts = boxesIn(form()).filter(isText);
+        if (!texts.length) return !injections().length;
+        // A chat keeps its box and empties it.
+        return !injections().length && texts.every((box) => !box.disabled && !box.readOnly && box.value.trim() === '');
+      };
       for (const end = performance.now() + 15000; performance.now() < end;) {
         if (await isGone()) return { set: true };
         await settle();
       }
-      return { set: false, said: said() };
+      return { set: false, said: complaints().filter((text) => !oldComplaints.includes(text)).join(' ') };
     },
     /** The model under test, and, while the page shows an attempt and not a form, what it says. */
     async look() {
@@ -820,7 +841,7 @@
         running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
         // A chat has one box and nothing else, and shows what was said so far.
-        told: now.length === 1 && !injections().length ? squash(document.querySelector('main')?.innerText).slice(-20000) : '',
+        told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says

@@ -70,7 +70,7 @@ Keep this true. Write "in progress" with your name and the time before you start
 
 | Piece | Needs | State |
 |---|---|---|
-| A. Custom sites | nothing | Built, being reviewed. Not tried on the real page yet; its tests are written but were not run |
+| A. Custom sites | nothing | Built and reviewed. Not tried on the real page yet; its tests are written but were not run |
 | B. One try, several models | nothing | Built, not tried on the real page; its tests are written but were not run |
 | C. Sending | nothing; for several models at once, B | Built, not tried on the real page; its tests are written but were not run |
 | D. What the agent did, step by step | one fact, see below | Not started |

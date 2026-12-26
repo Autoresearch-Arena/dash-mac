@@ -60,8 +60,19 @@ final class ArenaModel {
     var seen: (model: String, text: String)? { didSet { if let seen { glance?.model = seen.model } } }
     /// The models the form was set up for here, when there are several. The page itself only says how many.
     var batch: [String] = [] { didSet { if batch != oldValue { shared.tabs?.keep() } } }
-    /// What a prompt from the library still has to say in this chat.
+    /// What a prompt from the library still has to say in this chat, and the text the chat has to begin with for that.
     var followUps: [String] = []
+    @ObservationIgnored var followUpsAfter: String?
+    /// The chat this tab began, by its id in the try it holds.
+    var chat: UUID? { didSet { if chat != oldValue { shared.tabs?.keep() } } }
+    /// Models from before, until the page is set up for them again. Tried once for each time the page is loaded.
+    var wantsModels: [String] = []
+    @ObservationIgnored var didTryModels = false
+    /// From the press on Send in the app, or an assistant's call, until its answer.
+    var isSending = false
+    /// The page's Send was pressed, or is about to be, and what came of it is not known yet.
+    @ObservationIgnored var isSendPressed = false
+    @ObservationIgnored private var isSendInDoubt = false
     /// What an answer in Chat last put in each box of the page.
     @ObservationIgnored private var answered: [String: String] = [:]
     /// The box you were last in, by the same key as its draft.
@@ -97,7 +108,7 @@ final class ArenaModel {
     /// The site the form had when there last was one, for copies and for the next launch.
     @ObservationIgnored private(set) var lastSite: String { didSet { if lastSite != oldValue { shared.tabs?.keep() } } }
     /// The site from before, until the page has it again. Tried once for each time the page is loaded.
-    @ObservationIgnored var wantsSite: String
+    var wantsSite: String
     @ObservationIgnored var didTrySite = false
     /// The page was opened before you signed in, so it does not know that you have since.
     @ObservationIgnored private(set) var isSignedOut = false
@@ -127,7 +138,7 @@ final class ArenaModel {
         drafts = shared.settings.dictionary(forKey: "arenaDrafts" + last) as? [String: String] ?? [:]
         bases = shared.settings.dictionary(forKey: "arenaDraftBases" + last) as? [String: String] ?? [:]
         scenarioID = kept.scenario ?? ""
-        batch = kept.models ?? []
+        (batch, chat) = (kept.models ?? [], kept.chat)
         guard let slug = kept.slug else { return }
         known = shared.challenge(slug)
         arrival = Arrival(model: lastModel, models: batch)
@@ -136,7 +147,7 @@ final class ArenaModel {
     /// What is kept of this tab between launches. The unsent text has places of its own.
     var kept: KeptTab {
         KeptTab(id: tab, name: tabName.isEmpty ? nil : tabName, tryID: tryID, slug: known?.slug, scenario: scenarioID.isEmpty ? nil : scenarioID,
-                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, isFirst: isFirst ? true : nil)
+                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, chat: chat, isFirst: isFirst ? true : nil)
     }
     private func keep(_ texts: [String: String], at name: String) {
         guard !isClosed else { return }
@@ -176,7 +187,13 @@ final class ArenaModel {
             if wantsSite.isEmpty { lastSite = site } else if !site.isEmpty { (wantsSite, lastSite) = ("", site) }   // you chose another on the page
             else if arrival == nil, !didTrySite, now.boxes > 0 { run { [self] in try await bringSite() } }
         }
-        if arrival == nil, !batch.isEmpty, !now.model.isEmpty, !now.model.lowercased().hasPrefix("batch") { batch = [] }
+        if arrival == nil, !wantsModels.isEmpty {
+            if !didTryModels, now.boxes > 0 { run { [self] in try await bringModels() } }
+        } else if arrival == nil, !batch.isEmpty, !now.model.isEmpty {
+            // Changed on the page itself, which says how many there are and not which.
+            let count = now.model.firstMatch(of: /\d+/).flatMap { Int($0.0) }
+            if !now.model.lowercased().hasPrefix("batch") || count != nil && count != batch.count { batch = [] }
+        }
         if now != glance {
             glance = now
             shared.tabs?.keep()
@@ -252,7 +269,10 @@ final class ArenaModel {
         guard let now else { return }
         if isInFront { shared.settings.set(Self.address(now), forKey: "arenaChallenge") }   // for a version without tabs
         // What this page was still to be brought to belongs to the challenge you left.
-        if known?.slug != now { (known, form, attemptID, arrival) = (shared.challenge(now), nil, nil, nil) }
+        if known?.slug != now { 
+            (known, form, attemptID, arrival) = (shared.challenge(now), nil, nil, nil)
+            (wantsSite, lastSite, wantsModels, batch, followUps, chat) = ("", "", [], [], [], nil)
+        }
         shared.tabs?.keep()
     }
 
@@ -367,18 +387,35 @@ final class ArenaModel {
     func switchModel(_ name: String) async throws {
         guard let page else { return }
         try await keepingTexts(on: page) { try await page.choose(model: name) }
-        batch = []
+        (batch, wantsModels) = ([], [])
     }
 
     /// Runs something that changes the models, and puts back what the page drops from its boxes meanwhile.
     func keepingTexts(on page: ArenaPage, _ work: () async throws -> Void) async throws {
         let before = pageMatches ? try await page.form() : nil
-        try await work()
+        var failure: (any Error)?
+        do { try await work() } catch { failure = error }
+        // Also when it failed, because it may have got halfway.
         seen = try await page.look()
         form = try await page.form()
-        guard let before, let now = form, now.scenario == before.scenario else { return }
-        let lost = before.fields.compactMap { old in now.fields.first { $0.id == old.id && $0.value.isEmpty && !old.value.isEmpty }.map { ($0, old.value) } }
-        if !lost.isEmpty { form = try await page.fill(lost, in: now.scenario).form }
+        var trouble: String?
+        if let before, let now = form, now.scenario == before.scenario {
+            let full = before.fields.filter { !$0.value.isEmpty }
+            let lost = full.compactMap { old in now.fields.first { $0.id == old.id && $0.value.isEmpty }.map { ($0, old.value) } }
+            if !lost.isEmpty {
+                let loan = lost.contains { $0.0.kind == "choice" } ? await takeScreen(page) : nil
+                defer { giveBack(loan) }
+                let answer = try await page.fill(lost, in: now.scenario)
+                (form, trouble) = (answer.form, answer.problem)
+            }
+            // A box that is gone altogether leaves its text under Write, where it can be seen and copied.
+            for old in full where old.kind == nil && !now.fields.contains(where: { $0.id == old.id }) && draft(old) == nil {
+                (drafts[key(old)], bases[key(old)]) = (old.value, old.value)
+                trouble = [trouble, "\(Self.name(of: old)) is gone from the page. Its text is under Write."].compactMap(\.self).joined(separator: " ")
+            }
+        }
+        if let failure { throw trouble.map { EngineError(message: "\(failure.localizedDescription) \($0)") } ?? failure }
+        if let trouble { problem = trouble }
     }
 
     /// Adds one and leaves its menus to you.
@@ -642,7 +679,7 @@ final class ArenaModel {
             if waits { next = work }
             return
         }
-        (busy, problem, note) = (true, nil, nil)
+        (busy, problem, note, isSendInDoubt) = (true, nil, nil, false)
         turn += 1
         let (mine, asked) = (turn, slug)
         Task {
@@ -677,7 +714,7 @@ final class ArenaModel {
         let mine = turn
         // A page that is replaced meanwhile never answers, and raises the turn.
         while outcome == nil {
-            guard mine == turn else { throw EngineError(message: "The Arena page was loaded again before this was finished. Check the form, then try again.") }
+            guard mine == turn else { throw isSendInDoubt ? EngineError(message: Self.inDoubt) : EngineError(message: "The Arena page was loaded again before this was finished. Check the form, then try again.") }
             try await Task.sleep(for: .milliseconds(25))
         }
         return try outcome!.get()
@@ -691,8 +728,14 @@ final class ArenaModel {
         if let placing { unfinished = Unfinished(past: placing.past, reason: "The page was loaded again before the attempt was back under Write. Press Use Again to carry on.",
                                                  texts: placing.texts) }
         (next, placing, half) = (nil, nil, nil)
-        didTrySite = false
+        (didTrySite, didTryModels) = (false, false)
+        if isSendPressed { (isSendPressed, isSendInDoubt, problem) = (false, true, Self.inDoubt) }
+        isSending = false
+        // The new page may come up without them.
+        if wantsSite.isEmpty { wantsSite = lastSite }
+        if arrival == nil, batch.count > 1 { wantsModels = batch }
     }
+    private static let inDoubt = "Send was pressed and the page was loaded again, so it is not known whether it went in. Look at Attempts before you send again."
 }
 
 /// A text of yours that no box shows now. The id is its draft's key.

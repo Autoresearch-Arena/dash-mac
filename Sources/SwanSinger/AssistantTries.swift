@@ -85,7 +85,9 @@ extension AssistantDesk {
     private static func whole(_ one: Try) -> String {
         let versions = one.versions.enumerated().reversed().map { index, version in
             let sent = one.matches.filter { $0.version == index + 1 }.map { "\($0.model) \(TryOutcome($0.outcome).rawValue), attempt \($0.attempt)" }
-            return "Version \(index + 1), \(version.date.formatted(.iso8601)). \(sent.isEmpty ? "No attempt read so far sent it." : "Sent: \(sent.joined(separator: "; ")).")\n\n\(texts(version))" + (version.turns ?? []).enumerated().map { "\n\nThen, message \($0 + 2)\n\(Markup.fenced($1, as: "text"))" }.joined()
+            return "Version \(index + 1), \(version.date.formatted(.iso8601)). \(sent.isEmpty ? "No attempt read so far sent it." : "Sent: \(sent.joined(separator: "; ")).")\n\n\(texts(version))" + (version.chats ?? []).filter { !$0.turns.isEmpty }.map { chat in
+                "\n\nThen, in the chat of \(chat.date.formatted(.iso8601)):" + chat.turns.map { "\n\(Markup.fenced($0, as: "text"))" }.joined()
+            }.joined()
         }
         return "\(head(one))\n\n\(versions.joined(separator: "\n\n"))"
     }
@@ -101,7 +103,7 @@ extension AssistantDesk {
             guard let form = arena.form, let scenario = arena.formScenario else { throw EngineError(message: "The page shows no form. Use go_to with a scenario.") }
             guard !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form. Its New button brings an empty form.") }
             if let now = try? await arena.page?.glance() { arena.saw(now) }
-            if let one = desk.tries.followed(in: arena) { return "The page is in the middle of the chat of \(one.code). What is in the box is its next message, and is kept with it when it is sent. There is nothing to name." }
+            if let one = desk.tries.followed(in: arena)?.one { return "The page is in the middle of the chat of \(one.code). What is in the box is its next message, and is kept with it when it is sent. There is nothing to name." }
             let site = arena.site   // part of the try: the same words with another site are another version
             let kept = try desk.tries.keep(form.texts(in: scenario), title: call.text("title"), technique: call.text("technique"), tags: call.list("tags"), idea: call.text("idea"), site: site,
                                            at: scenario, of: challenge.slug, id: known?.id)
