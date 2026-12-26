@@ -227,7 +227,7 @@ struct FieldEditor: View {
                 }
                 .labelsHidden().fixedSize()
             } else {
-            GrowingBox(text: $text, singleLine: !field.lines, least: field.long ? 64 : 32)
+            GrowingBox(text: $text, singleLine: !field.lines, least: field.long ? 64 : 32, name: ArenaModel.name(of: field))
                 .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))
                 .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(fresh ? Palette.accent : Palette.line, lineWidth: fresh ? 2 : 1) }
             }
@@ -241,6 +241,8 @@ struct GrowingBox: View {
     @Binding var text: String
     let singleLine: Bool
     let least: Double
+    /// What the board of markers calls it.
+    let name: String
 
     var body: some View {
         // The same text drawn unseen says how tall the box has to be. Its start is enough: the box stops growing long before.
@@ -249,6 +251,6 @@ struct GrowingBox: View {
             .padding(.horizontal, 11).padding(.vertical, 8)   // the text view's own margins
             .frame(maxWidth: .infinity, minHeight: least, maxHeight: 320, alignment: .topLeading)
             .hidden()
-            .overlay { ExactTextView(text: $text, singleLine: singleLine) }
+            .overlay { ExactTextView(text: $text, singleLine: singleLine, boxName: name) }
     }
 }

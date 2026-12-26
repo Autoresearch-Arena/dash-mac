@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low)
 // Date: 25-December-2026
 // PURPOSE: The Chat screen, laid out like the Claude Code app: the conversation with its message box on the left, the
-//          live Arena page on the right. Your chats are in the sidebar. An answer's text can go into the page's boxes;
+//          live Arena page on the right, and between them the board of markers when it is open. Your chats are in the sidebar. An answer's text can go into the page's boxes;
 //          pressing Send on the page is only ever done by you.
 // SRP/DRY check: Pass - layout only; state is ChatModel, what the assistant sees is ArenaContext, the page is ArenaModel's.
 import SwanCore
@@ -15,12 +15,16 @@ struct ChatView: View {
     private static let usualWidth = 560.0
 
     var body: some View {
+        let markers = desk.showsMarkers(on: .chat)
         HStack(spacing: 0) {
             ChatColumn(model: model, asWritten: asWritten)
-                .frame(minWidth: 360, maxWidth: model.showsPage ? width : .infinity, maxHeight: .infinity)
+                .frame(minWidth: markers ? 290 : 360, maxWidth: model.showsPage ? width : .infinity, maxHeight: .infinity)
             if model.showsPage {
                 PanelEdge(usual: Self.usualWidth, width: $width)
-                ChatPage(arena: desk.arena).frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                if markers { MarkerColumn(screen: .chat, isBesidePage: true) }
+                ChatPage(arena: desk.arena).frame(minWidth: markers ? 270 : 380, maxWidth: .infinity, maxHeight: .infinity)
+            } else if markers {
+                MarkerColumn(screen: .chat, isBesidePage: false)
             }
         }
         .background(Palette.panel)
@@ -32,6 +36,7 @@ struct ChatView: View {
                 Divider()
                 Button("Delete Chat", role: .destructive) { if let id = model.selection { model.delete(id) } }.disabled(model.current?.messages.isEmpty != false)
             }
+            MarkerToggle(screen: .chat)
             Toggle("Show Page", systemImage: "sidebar.right", isOn: $model.showsPage).help("Show or hide the Arena page")
         }
         .task { if model.models.isEmpty { await model.loadModels() } }

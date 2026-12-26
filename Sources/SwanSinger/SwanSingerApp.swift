@@ -127,6 +127,7 @@ struct RootView: View {
         }
         .tint(Palette.control)
         .environment(desk)
+        .background(WindowReader { desk.markers.watch($0) })
         // Every challenge the Arena page reads adds its worlds to the dossier, whichever screen is showing.
         .onChange(of: desk.arena.challenge?.scenarios, initial: true) { if let challenge = desk.arena.challenge { desk.dossier.learn(challenge) } }
     }

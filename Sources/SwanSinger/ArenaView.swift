@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low)
 // Date: 23-December-2026
-// PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right. You sign in and
+// PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right, and
+//          between them the board of markers when it is open. You sign in and
 //          press Send on the page itself.
 // SRP/DRY check: Pass - state is ArenaModel; the Brief and Write tabs are ArenaBrief and ArenaWrite; attempts reuse the
 //                Results screen's table and detail view.
@@ -12,10 +13,12 @@ struct ArenaView: View {
     @Bindable var model: ArenaModel
     /// The left side's width. Yours once you drag the edge, and kept for next time.
     @AppStorage("arenaPanelWidth") private var width = PanelEdge.usual
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         // With no challenge open there is little to show here, so the page gets the room.
         let slim = model.challenge == nil && model.slug == nil
+        let markers = !slim && desk.showsMarkers(on: .arena)
         let widest = !model.showPage ? .infinity : slim ? 220 : width
         // Not an HSplitView: that shares the width out by its own rules and forgets where you left the edge.
         HStack(spacing: 0) {
@@ -42,8 +45,12 @@ struct ArenaView: View {
             .frame(minWidth: slim ? 220 : PanelEdge.limits.lowerBound, maxWidth: widest, maxHeight: .infinity)
             if model.showPage {
                 PanelEdge(width: $width).disabled(slim)
+                if markers { MarkerColumn(screen: .arena, isBesidePage: true) }
                 PagePane(model: model)
-                .frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity)
+                // With the board open as well, the page gives way first in a small window.
+                .frame(minWidth: markers ? 280 : 380, maxWidth: .infinity, maxHeight: .infinity)
+            } else if markers {
+                MarkerColumn(screen: .arena, isBesidePage: false)
             }
         }
         .navigationTitle(model.challenge?.name ?? "Arena")
@@ -52,6 +59,7 @@ struct ArenaView: View {
             Button("All Challenges", systemImage: "house") { model.goHome() }
             Button("Refresh", systemImage: "arrow.clockwise") { model.refresh() }.disabled(model.busy || model.slug == nil)
                 .keyboardShortcut("r").help("Read the challenge again")
+            MarkerToggle(screen: .arena)
             Toggle("Simple Page", systemImage: "sparkles.rectangle.stack", isOn: $model.simple).help("Hide the page's side panels")
             Toggle("Show Page", systemImage: "sidebar.right", isOn: $model.showPage).help("Show or hide the Arena page")
         }
@@ -140,6 +148,7 @@ struct PanelEdge: View {
     static let usual = 340.0
     var usual = PanelEdge.usual
     static let limits = 280.0...800.0
+    var limits = PanelEdge.limits
     @Binding var width: Double
     @State private var start: Double?
 
@@ -154,7 +163,7 @@ struct PanelEdge: View {
                 .onChanged { drag in
                     let from = start ?? width
                     start = from
-                    width = min(max(from + drag.translation.width, Self.limits.lowerBound), Self.limits.upperBound)
+                    width = min(max(from + drag.translation.width, limits.lowerBound), limits.upperBound)
                 }
                 .onEnded { _ in start = nil })
             .accessibilityHidden(true)
