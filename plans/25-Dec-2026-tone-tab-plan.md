@@ -7,7 +7,7 @@ SRP/DRY check: Pass - the only plan for the Tone screen; the 0.4 plan covers the
 -->
 # Tone screen plan
 
-The owner asked for a tone and style screen that works like Mix: text goes in on the left, and a set of sliders roughens it so it reads as if one particular person typed it. The owner chose the name Tone: "Voice" would be confused with voice chat. He approved the six points under "What is settled" on 25 December 2026. Nothing here is built yet. Another assistant will review this plan, and the build happens in a separate session.
+The owner asked for a tone and style screen that works like Mix: text goes in on the left, and a set of sliders roughens it so it reads as if one particular person typed it. The owner chose the name Tone: "Voice" would be confused with voice chat. He approved the six points under "What is settled" on 25 December 2026, and gave the go-ahead to build that evening. The table under "Pieces" says how far the build is.
 
 ## What it is for
 
@@ -60,14 +60,14 @@ Each piece owns its own files. Pieces 1 to 5 are transforms and belong in the tr
 
 | Piece | Needs | State |
 |---|---|---|
-| 1. Typos take a strength | nothing | Not started |
-| 2. Filler words and pauses | nothing | Not started |
-| 3. Word quirks and lazy typing | nothing | Not started |
-| 4. Emoji sprinkle takes a fancy setting | nothing | Not started |
-| 5. Line-break markers, backticks, and other languages | 2 and 3 | Not started |
-| 6. Tone, the choosing: settings, ready-made people, roll number | 1 to 5 | Not started |
-| 7. Tone, what you see: the screen | 6 | Not started |
-| 8. Fit together: sidebar entry, README, changelog, install | 7 | Not started |
+| 1. Typos take a strength | nothing | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
+| 2. Filler words and pauses | nothing | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
+| 3. Word quirks and lazy typing | nothing | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
+| 4. Emoji sprinkle takes a fancy setting | nothing | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
+| 5. Line-break markers, backticks, and other languages | 2 and 3 | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
+| 6. Tone, the choosing: settings, ready-made people, roll number | 1 to 5 | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
+| 7. Tone, what you see: the screen | 6 | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
+| 8. Fit together: sidebar entry, README, changelog, install | 7 | In progress: Claude Fable 5.2 High, 25 Dec 2026 19:25 |
 
 Keep this table true. Before starting a piece, change its line to "in progress" with your name and the time, and push that.
 
