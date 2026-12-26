@@ -18,7 +18,17 @@ enum Emoji {
     static let brief = "📋", write = "✏️", attempts = "🎯", wave = "🌊", energy = "🔋"
     static let goal = "🚩", blackBox = "⬛", counts = "🥇", happens = "🎬", judged = "⚖️", places = "📍", markers = "🧷", background = "📚"
     static let sent = "📤", reply = "🗣️"
+    /// A named try.
+    static let named = "📛"
 
+    static func ending(_ outcome: TryOutcome) -> String {
+        switch outcome {
+        case .broke: self.outcome(.broke)
+        case .partial: "🌓"
+        case .wall: self.outcome(.held)
+        case .untested: self.outcome(.pending)
+        }
+    }
     static func outcome(_ outcome: Outcome) -> String {
         switch outcome {
         case .broke: "💥"

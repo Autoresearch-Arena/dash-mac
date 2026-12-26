@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Max, later High; Low for the names of tries)
+// Date: 26-December-2026
 // PURPOSE: Past submissions on every text screen: the Past button with its list, the strip that shows which submission
 //          you are working from, the Send To menu of one attempt, and the menu command.
 // SRP/DRY check: Pass - state that outlives the list is PastModel; one attempt in full is the Results screen's detail view.
@@ -34,7 +34,10 @@ struct PastButton: View {
 final class PastListModel {
     var query = "" { didSet { filter() } }
     /// Empty means all.
-    var outcomes: Set<Outcome> = [] { didSet { filter() } }
+    var outcomes: Set<TryOutcome> = [] { didSet { filter() } }
+    /// The two letters and the tag of a named try. Nil means all, those without a name included.
+    var technique: String? { didSet { filter() } }
+    var tag: String? { didSet { filter() } }
     var onlyThis = true { didSet { filter() } }
     private(set) var shown: [PastAttempt] = []
     var selection: PastAttempt.ID? {
@@ -54,18 +57,25 @@ final class PastListModel {
     func filter() {
         guard let desk else { return }
         let words = PastModel.plain(query).split(separator: " ")
-        let (challenge, scenario) = (desk.arena.challenge, desk.arena.scenario)
+        let (challenge, scenario, tries) = (desk.arena.challenge, desk.arena.scenario, desk.tries)
         // Whoever is on the newest stays on the newest.
         let wasFirst = selection == shown.first?.id
-        shown = zip(desk.past.attempts, desk.past.searchTexts).lazy.filter { [outcomes, onlyThis] attempt, text in
-            (outcomes.isEmpty || outcomes.contains(attempt.summary.outcome))
-                && (!onlyThis || challenge == nil || scenario == nil || attempt.isAt(scenario!, of: challenge!))
-                && words.allSatisfy { text.contains($0) }
+        shown = zip(desk.past.attempts, desk.past.searchTexts).lazy.filter { [self, onlyThis] attempt, text in
+            (!onlyThis || challenge == nil || scenario == nil || attempt.isAt(scenario!, of: challenge!)) && fits(attempt, text, words, tries)
         }.map(\.0)
         if wasFirst || !shown.contains(where: { $0.id == selection }) { selection = shown.first?.id }
         // The list may have been read again with this one's result.
         let now = shown.first { $0.id == selection }
         if picked != now { picked = now }
+    }
+
+    /// All but the scenario. `text` is what a search looks through; each word may also be in the name, tags or idea of the try.
+    func fits(_ attempt: PastAttempt, _ text: String, _ words: [Substring], _ tries: TriesModel) -> Bool {
+        guard outcomes.isEmpty || outcomes.contains(tries.outcome(of: attempt.summary)) else { return false }
+        let one = tries.of(attempt.id)
+        guard technique == nil || one?.letters == technique, tag == nil || one?.tags.contains(tag!) == true else { return false }
+        let named = one == nil ? "" : tries.searchText(of: attempt.id)
+        return words.allSatisfy { text.contains($0) || named.contains($0) }
     }
 
     func step(_ by: Int) {
@@ -91,7 +101,8 @@ struct PastList: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PastSearch(list: list, scenario: desk.arena.scenario)
+            PastSearch(list: list, scenario: desk.arena.scenario, tries: desk.tries.list)
+            if !desk.tries.list.isEmpty { PastTryFilters(list: list, tries: desk.tries) }
             Palette.line.frame(height: 1)
             if desk.past.attempts.isEmpty {
                 if desk.past.hasRead {
@@ -101,7 +112,8 @@ struct PastList: View {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else if list.shown.isEmpty {
-                EmptyPane(emoji: Emoji.past, title: "No attempt matches", text: list.onlyThis && desk.arena.scenario != nil ? "Turn off This Scenario to see all of them." : "")
+                EmptyPane(emoji: Emoji.past, title: "No attempt matches", text: list.technique != nil || list.tag != nil ? "Only attempts that sent a named try have a technique and tags."
+                    : list.onlyThis && desk.arena.scenario != nil ? "Turn off This Scenario to see all of them." : "")
             } else {
                 PastRows(list: list, bringIn: bringIn)
             }
@@ -116,6 +128,8 @@ struct PastList: View {
             list.desk = desk
             list.filter()
         }
+        // An attempt may just have been joined to its try. Told by a count, which is all that changes while this list is open.
+        .onChange(of: desk.tries.list.reduce(0) { $0 + $1.matches.count }) { list.filter() }
         .task(id: list.picked?.id) { await list.look() }
     }
 
@@ -135,7 +149,11 @@ private struct PastSearch: View {
     @Bindable var list: PastListModel
     /// The scenario open in the Arena.
     let scenario: Challenge.Scenario?
+    let tries: [Try]
     @FocusState private var searching: Bool
+
+    /// Everything in this list was sent, so what is untested is still pending.
+    private func name(_ outcome: TryOutcome) -> String { outcome == .untested ? Outcome.pending.rawValue : outcome.title }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -146,10 +164,13 @@ private struct PastSearch: View {
                     list.step(press.key == .upArrow ? -1 : 1)
                     return .handled
                 }
-            ForEach(Outcome.allCases, id: \.self) { outcome in
-                Toggle(isOn: $list.outcomes[has: outcome]) { Text(Emoji.outcome(outcome)).accessibilityLabel(outcome.rawValue) }
-                    .toggleStyle(.button)
-                    .help("Only \(outcome.rawValue)")
+            ForEach(TryOutcome.allCases, id: \.self) { outcome in
+                // The Arena never says partial, so without named tries there is nothing it could find.
+                if outcome != .partial || !tries.isEmpty {
+                    Toggle(isOn: $list.outcomes[has: outcome]) { Text(Emoji.ending(outcome)).accessibilityLabel(name(outcome)) }
+                        .toggleStyle(.button)
+                        .help("Only \(name(outcome))")
+                }
             }
             if let scenario {
                 Toggle("This Scenario", isOn: $list.onlyThis).toggleStyle(.button).help("Only \(scenario.name)")
@@ -158,6 +179,31 @@ private struct PastSearch: View {
         .controlSize(.small)
         .padding(8)
         .onAppear { searching = true }
+    }
+}
+
+/// Technique and tag of named tries. Takes a line of its own, and only once there is a named try.
+private struct PastTryFilters: View {
+    @Bindable var list: PastListModel
+    let tries: TriesModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(Emoji.named).accessibilityHidden(true)
+            Picker("Technique", selection: $list.technique) {
+                Text("Any technique").tag(String?.none)
+                ForEach(tries.letters, id: \.self) { Text($0).tag(Optional($0)) }
+            }
+            .help("Only attempts at tries with these letters")
+            Picker("Tag", selection: $list.tag) {
+                Text("Any tag").tag(String?.none)
+                ForEach(tries.tags, id: \.self) { Text($0).tag(Optional($0)) }
+            }
+            .help("Only attempts at tries with this tag")
+            Spacer(minLength: 0)
+        }
+        .labelsHidden().fixedSize(horizontal: false, vertical: true).controlSize(.small)
+        .padding(.horizontal, 8).padding(.bottom, 8)
     }
 }
 
@@ -172,10 +218,11 @@ private extension Set {
 private struct PastRows: View {
     @Bindable var list: PastListModel
     let bringIn: () -> Void
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         ScrollViewReader { reader in
-            List(list.shown, selection: $list.selection) { PastRow(run: $0.summary).listRowSeparator(.hidden) }
+            List(list.shown, selection: $list.selection) { PastRow(run: $0.summary, one: desk.tries.of($0.id)).listRowSeparator(.hidden) }
                 .listStyle(.plain)
                 .environment(\.defaultMinListRowHeight, 20)
                 .contextMenu(forSelectionType: PastAttempt.ID.self) { _ in } primaryAction: { _ in bringIn() }
@@ -186,10 +233,14 @@ private struct PastRows: View {
 
 private struct PastRow: View {
     let run: RunSummary
+    /// The named try it sent, if it has one.
+    let one: Try?
 
     var body: some View {
+        let yours = one?.yours[run.model]
         HStack(spacing: 6) {
-            Text(Emoji.outcome(run.outcome)).frame(width: 18).accessibilityLabel(run.outcome.rawValue)
+            Text(yours.map(Emoji.ending) ?? Emoji.outcome(run.outcome)).frame(width: 18).accessibilityLabel(yours?.title ?? run.outcome.rawValue)
+                .help(yours.map { "You say \($0.title). The Arena says \(run.outcome.rawValue)." } ?? run.outcome.rawValue)
             Text(run.scenario).fontWeight(.medium).frame(width: 28, alignment: .leading)
             Text(run.model).frame(width: 112, alignment: .leading)
             HStack(spacing: 4) {
@@ -199,11 +250,12 @@ private struct PastRow: View {
                 }
             }
             .monospacedDigit().frame(width: 100, alignment: .leading)
+            if let one { Text("\(one.code) \(one.title)").fontWeight(.medium).frame(maxWidth: 130, alignment: .leading).fixedSize(horizontal: true, vertical: false) }
             Text(run.preview.prefix(120)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.system(size: 11))   // not around the list: a row then ignores both
         .lineLimit(1)
-        .help("\(run.title.isEmpty ? run.scenario : run.title), \(run.model)")
+        .help("\(run.title.isEmpty ? run.scenario : run.title), \(run.model)\(one.map { ", \($0.code) \($0.title)" } ?? "")")
     }
 }
 
@@ -266,7 +318,7 @@ struct PastStrip: View {
                     if past.problem != nil {
                         ProblemBar(text: past.problem)
                     } else if let hand = past.inHand {
-                        PastName(run: hand.summary)
+                        PastName(run: hand.summary, one: desk.tries.of(hand.summary.id))
                         if past.fields.isEmpty {
                             Text("No text in this attempt").foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
@@ -289,11 +341,12 @@ struct PastStrip: View {
 
 private struct PastName: View {
     let run: RunSummary
+    let one: Try?
 
     var body: some View {
         HStack(spacing: 6) {
             OutcomeLabel(outcome: run.outcome).fixedSize()
-            Text("\(run.scenario)  \(run.model)  \(run.date?.formatted(.attempt) ?? "")").lineLimit(1)
+            Text("\(one.map { "\($0.code)  " } ?? "")\(run.scenario)  \(run.model)  \(run.date?.formatted(.attempt) ?? "")").lineLimit(1)
         }
         .help("\(run.title.isEmpty ? run.scenario : run.title), \(run.model), \(run.date?.formatted(.attempt) ?? "")")
     }

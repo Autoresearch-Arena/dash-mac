@@ -37,6 +37,8 @@ public struct Try: Codable, Sendable, Identifiable {
         public let date: Date
         /// Every box that held something, with its place in the form.
         public let texts: [NamedText]
+        /// Whether these are the very same texts, to the byte.
+        public func holds(_ others: [NamedText]) -> Bool { TryTexts.unchanged(texts, others) }
     }
     /// An attempt from the Arena that sent exactly the texts of a version, counting from 1.
     public struct Match: Codable, Sendable {
@@ -52,6 +54,7 @@ public struct Try: Codable, Sendable, Identifiable {
         /// Yours wins.
         public var shown: TryOutcome { yours ?? arena ?? .untested }
         public var id: String { model }
+        public init(model: String, arena: TryOutcome? = nil, yours: TryOutcome? = nil) { (self.model, self.arena, self.yours) = (model, arena, yours) }
     }
 
     public let id: UUID
