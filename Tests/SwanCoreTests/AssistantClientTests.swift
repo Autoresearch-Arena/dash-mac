@@ -120,6 +120,13 @@ private func program(_ name: String, _ body: String, in folder: URL) throws -> U
     #expect(failure?.message.contains("no such server") == true)
 }
 
+@Test func aConnectionSwitchedOffInCodexIsNoConnection() async throws {
+    let place = try folder()
+    defer { try? FileManager.default.removeItem(at: place) }
+    let tool = try program("codex", "echo 'swan-singer (disabled)'", in: place)   // as Codex 0.164.0 answered
+    #expect(await AssistantClient(kind: .codex, program: tool).state() == .off)
+}
+
 @Test func openCodeIsConnectedAndLetGoWithoutLosingAnything() async throws {
     let place = try folder(), files = FileManager.default
     defer { try? files.removeItem(at: place) }

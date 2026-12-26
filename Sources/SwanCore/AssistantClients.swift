@@ -22,7 +22,7 @@ public struct AssistantClient: Sendable, Hashable {
         }
         /// When a fresh connection starts to work. OpenCode watches its settings, also for sessions that are open.
         public var whenItWorks: String {
-            self == .opencode ? "OpenCode has it from your next message." : "Start a new \(title) session to use it."
+            self == .opencode ? "OpenCode can use it from your next message." : "Start a new \(title) session to use it."
         }
     }
     /// `moved` means the assistant has the connection, but to a copy of Swan Singer that is no longer there.
@@ -68,7 +68,8 @@ public struct AssistantClient: Sendable, Hashable {
         // Read from its settings, because asking OpenCode itself starts its background service and everything connected to it.
         if kind == .opencode { return Self.openCodeState(environment) }
         guard let answer = try? await run(kind == .gemini ? ["mcp", "list"] : ["mcp", "get", Self.connection], environment),
-              answer.succeeded, answer.text.contains(Self.connection) else { return .off }
+              answer.succeeded, answer.text.contains(Self.connection),
+              !answer.text.contains("\(Self.connection) (disabled)") else { return .off }   // Codex, when it was switched off in its settings
         // A wording this app does not know counts as connected: better than offering to connect what already works.
         guard let program = Self.program(in: answer.text) else { return .on }
         return Self.state(of: program)

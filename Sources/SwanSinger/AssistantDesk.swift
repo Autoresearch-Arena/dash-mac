@@ -29,6 +29,8 @@ final class AssistantDesk {
     var isWorking: Bool { entries.contains { $0.answer == nil } }
 
     @ObservationIgnored private var listener: AssistantListener?
+    /// Trying again while the line is taken. Only ever one, however often the switch is flipped.
+    @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var engine: DashEngine?
     /// When the Arena was last asked for attempts, as an assistant may ask again and again while it waits for a result.
     @ObservationIgnored private var asked = Date.distantPast
@@ -36,6 +38,7 @@ final class AssistantDesk {
     func start() { listen() }
 
     private func listen() {
+        retry?.cancel()
         listener?.stop()
         (listener, problem) = (nil, nil)
         guard isOn else { return }
@@ -44,9 +47,9 @@ final class AssistantDesk {
         } catch {
             problem = error.localizedDescription
             // Most often another copy of the app that is about to close, as after an update. Then the line is free soon.
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(5))
-                if let self, isOn, listener == nil { listen() }
+            retry = Task { [weak self] in
+                guard (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+                self?.listen()
             }
         }
     }

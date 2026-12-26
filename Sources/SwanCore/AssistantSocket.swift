@@ -121,8 +121,9 @@ public final class AssistantListener: Sendable {
 
     public func stop() {
         guard !source.isCancelled else { return }
-        source.cancel()
+        // The file goes first: once the line is closed, another copy of the app may already have put its own file there.
         try? FileManager.default.removeItem(at: file)
+        source.cancel()
     }
 
     deinit { stop() }

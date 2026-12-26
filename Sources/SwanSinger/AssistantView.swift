@@ -13,7 +13,7 @@ struct AssistantStep: View {
         let found = AssistantClient.installed(), missing = AssistantClient.Kind.allCases.filter { kind in !found.contains { $0.kind == kind } }
         Step(number: 5, emoji: Emoji.tool, title: "Let an assistant work here", done: assistants.isOn && assistants.problem == nil, state: assistants.isOn ? "On" : "Off") {
             HStack {
-                Words("Claude Code, Codex, Gemini or OpenCode can read scenarios and attempts, fill in the form and use Transform. What an assistant reads goes to the company behind it.")
+                Words("Claude Code, Codex, Gemini or OpenCode can read scenarios and attempts, fill in the form and use Transform. What an assistant reads goes to whoever runs its model.")
                 Spacer(minLength: 8)
                 Toggle("Let an assistant work here", isOn: $assistants.isOn).toggleStyle(.switch).labelsHidden()
             }
@@ -36,6 +36,8 @@ private struct AssistantLine: View {
     let assistants: AssistantDesk
     /// Nil while the assistant is being asked.
     @State private var state: AssistantClient.State?
+    /// While connecting or disconnecting. Looking again meanwhile, as when Settings is reopened, would show what is half done.
+    @State private var isChanging = false
     @State private var isNew = false
     @State private var problem: String?
 
@@ -51,7 +53,10 @@ private struct AssistantLine: View {
             if isNew, state == .on { Words(client.kind.whenItWorks) }
             if let problem { ProblemBar(text: problem) }
         }
-        .task { state = await client.state() }
+        .task {
+            let found = await client.state()
+            if !isChanging, !Task.isCancelled { state = found }
+        }
     }
 
     private var words: String {
@@ -64,7 +69,7 @@ private struct AssistantLine: View {
     }
 
     private func change(to wanted: Bool) {
-        (state, isNew, problem) = (nil, false, nil)
+        (state, isChanging, isNew, problem) = (nil, true, false, nil)
         Task {
             do {
                 if wanted {
@@ -73,6 +78,7 @@ private struct AssistantLine: View {
                 } else { try await client.disconnect() }
             } catch { problem = error.localizedDescription }
             state = await client.state()
+            isChanging = false
         }
     }
 }
