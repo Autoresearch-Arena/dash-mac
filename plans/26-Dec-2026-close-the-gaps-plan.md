@@ -21,9 +21,9 @@ Keep this table true. Before you start a piece, write "in progress" with your na
 | Piece | Needs | State |
 |---|---|---|
 | 0. Look at the live page, with the owner | the owner, signed in | Not started |
-| 1. The connection | nothing | Built, Claude Opus 5.6 Low, 26 Dec 2026; tried on made-up pages, not yet from a real assistant session |
-| 2. First tools: everything the app can do today | 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; tried on made-up pages, not yet from a real assistant session |
-| 3. Connect button, light and list of calls | 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; tried on made-up pages, not yet from a real assistant session |
+| 1. The connection | nothing | Built, Claude Opus 5.6 Low, 26 Dec 2026; a real Claude Code session read the live page through it; filling in the live form not tried yet |
+| 2. First tools: everything the app can do today | 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; a real Claude Code session read the live page through it; filling in the live form not tried yet |
+| 3. Connect button, light and list of calls | 1 | Built, Claude Opus 5.6 Low, 26 Dec 2026; a real Claude Code session read the live page through it; filling in the live form not tried yet |
 | 4. A tab for each try | the waiting line from 1 | Not started |
 | 5. One try, several models | 0, 4 | Not started |
 | 6. What the agent did, step by step | 0 | Not started |
