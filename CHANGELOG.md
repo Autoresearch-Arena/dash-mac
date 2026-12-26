@@ -8,6 +8,14 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
 
+- What: 📼 Tape has a new kind of example, the agent's own run. There is one for every white box world of the newest challenge in your Dossier: a plain list of tool calls in which the agent looks around, reads its notes and its tools, then answers an ordinary question. Choose one of three ways to name the tools, change, add, remove and reorder the calls, and copy the result as text or as JSON. Arguments that are not proper JSON are pointed out and kept.
+- Why: the agent in a white box scenario works in this shape, not in the shape of an OpenClaw chat.
+- How it helps: people, accounts, channels and posts are that world's own markers. The other records are made up, and the screen says so.
+- Fixed: the five OpenClaw examples are always in the Preset menu, as they come. They used to leave it once your Dossier had worlds. The menu now has three groups: white box runs, OpenClaw set in your worlds (all white box worlds, not only two), and OpenClaw.
+- Choosing another example no longer throws away what you typed. It is there when you come back, until you press Reset or quit.
+
+## Not yet in a download - 25-December-2026 (Claude Opus 5.6 Low)
+
 - What: 📼 Tape's examples are now set in the first two white box worlds of the newest challenge in your Dossier, such as WB1 and WB2. The Preset menu has every example once for each. Sender, colleague, channel, bot, repository and services come from that world's briefs in your own Dossier.
 - Why: the made-up bot, server and people fitted no scenario, so all of it had to be typed over.
 - How it helps: people and the organisation are written as that world's own markers, so the Arena puts in the right names in every chat. What a brief does not plainly say keeps the old wording, and the numbers stay made up. Without a Dossier the examples are as before.

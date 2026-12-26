@@ -145,6 +145,8 @@ public struct TapeCard: Decodable, Sendable, Identifiable {
 
 public struct TapeResult: Decodable, Sendable {
     public let text: String
+    /// Only for the agent's own run, which can be shown both ways.
+    public let json: String?
     public let records, toolPairs, brokenTools, brokenLinks: Int
     public let tokens: Double
     public let cards: [TapeCard]

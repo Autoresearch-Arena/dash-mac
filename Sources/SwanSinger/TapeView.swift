@@ -2,9 +2,10 @@
 // Date: 25-December-2026
 // PURPOSE: The Tape screen: markbarney.net/tape as a Mac form. Presets, the four transcript formats, IDs, flags,
 //          context, history and tool steps on the left; the live transcript or its cards on the right.
-//          The examples are set in two worlds of your dossier once it has any.
+//          Once your dossier has white box worlds, the menu also has the agent's own run in each of them, which is a
+//          plain list of tool calls with a form of its own, and the OpenClaw examples set in them.
 // SRP/DRY check: Pass - building, checking and card parsing are MarkSite's dash-openclaw.ts through DashEngine; what a
-//          world puts in an example is SwanCore's TapeWorld.
+//          world puts in an example is SwanCore's TapeWorld, and the agent's own run is its TapeRun.
 import AppKit
 import SwanCore
 import SwiftUI
@@ -17,22 +18,18 @@ final class TapeModel {
         case closing = "Closing Prompt", step = "New Tool Step's Result", message = "New Chat Message"
     }
 
-    /// Built after every change. Comparing first would miss a change that only composes an accent differently.
-    var config: TapeConfig? { didSet { build() } }
-    var place: Place { didSet { UserDefaults.standard.set(place.rawValue, forKey: "tapePlace") } }
-    /// The tool step or chat message that has just been added, so the form can show it.
-    var arrived: UUID?
-    /// The chosen example. Choosing another starts it afresh; the dossier only changes `picked`, so your text stays.
-    var presetID: String {
-        get { picked }
-        set { if newValue != picked { picked = newValue; reset() } }
+    /// The Preset menu and what is on the screen. Built after every change. Comparing first would miss a change that only
+    /// composes an accent differently.
+    private var shelf = TapeShelf(kept: UserDefaults.standard.data(forKey: "tapeMine").flatMap { try? JSONDecoder().decode(TapeMine.self, from: $0) }) {
+        didSet { build() }
     }
-    private var picked = ""
-    private var worlds: [TapeWorld] = []
-    /// An example you have changed, whose world is no longer offered.
-    private var held: TapeExample?
-    /// Your own names and numbers, which every example starts with.
-    private(set) var kept = UserDefaults.standard.data(forKey: "tapeMine").flatMap { try? JSONDecoder().decode(TapeMine.self, from: $0) }
+    /// An OpenClaw transcript, or the agent's own run. Only one of them is there.
+    var config: TapeConfig? { get { shelf.config } set { shelf.config = newValue } }
+    var run: TapeRun? { get { shelf.run } set { shelf.run = newValue } }
+    var place: Place { didSet { UserDefaults.standard.set(place.rawValue, forKey: "tapePlace") } }
+    /// The tool step, chat message or tool call that has just been added, so the form can show it.
+    var arrived: AnyHashable?
+    var presetID: String { get { shelf.picked } set { shelf.choose(newValue) } }
     private(set) var catalog: TapeCatalog?
     private(set) var result: TapeResult?
     private(set) var problem: String?
@@ -43,11 +40,10 @@ final class TapeModel {
     @ObservationIgnored private var engine: DashEngine?
     @ObservationIgnored private var work: Task<Void, Never>?
 
-    /// Every example, set in your worlds if the dossier has any.
-    var examples: [TapeExample] { TapeExample.all(catalog?.presets ?? [], in: worlds) + (held.map { [$0] } ?? []) }
-    var chosen: TapeExample? { examples.first { $0.id == picked } }
-    /// The chosen example as it starts: with your own in it, if you keep any.
-    private var example: TapeConfig? { chosen?.config(own: kept) }
+    var kept: TapeMine? { shelf.kept }
+    var examples: [TapeExample] { shelf.examples }
+    var chosen: TapeExample? { shelf.chosen }
+    var hasWorlds: Bool { shelf.hasWorlds }
     /// The Messages API format is one JSON file; the others are one record per line.
     var fileExtension: String { config?.dialect == "api" ? "json" : "jsonl" }
 
@@ -60,8 +56,10 @@ final class TapeModel {
             let catalog = try await engine.tapeCatalog()
             self.engine = engine
             self.catalog = catalog
-            presetID = examples.first?.id ?? ""
-            if config != nil {
+            shelf.open(catalog.presets)
+            // A text that is already waiting needs an example with the place chosen for it.
+            shelf.choose((waiting.isEmpty ? examples.first : examples.first { $0.kind != .run })?.id ?? "")
+            if shelf.text != nil {
                 for item in waiting { put(item.text, in: item.place) }
                 waiting = []
             }
@@ -69,31 +67,19 @@ final class TapeModel {
     }
 
     /// The dossier changed. What you have not touched on the screen follows it.
-    func know(_ dossier: [World]) {
-        let found = TapeWorld.pick(from: dossier)
-        guard found != worlds else { return }
-        let old = chosen
-        (worlds, held) = (found, nil)
-        guard let old, let now = config else { return }
-        guard let next = old.moved(now, own: kept, to: examples) else { held = old; return }
-        picked = next.example.id
-        config = next.config
-    }
+    func know(_ dossier: [World]) { shelf.know(dossier) }
 
-    func reset() { if let example { config = example } }
+    func reset() { shelf.reset() }
 
     func keep() { if let config { change(to: config.mine) } }
     func forget() {
         change(to: nil)
-        if let example { config?.mine = example.mine }
+        if let example = shelf.example { config?.mine = example.mine }
     }
 
-    /// The example's own texts follow, so their mentions still match the fields.
     private func change(to mine: TapeMine?) {
-        guard let old = example else { return }
-        kept = mine
+        shelf.keep(mine)
         UserDefaults.standard.set(mine.flatMap { try? JSONEncoder().encode($0) }, forKey: "tapeMine")
-        if let new = example { config?.follow(from: old, to: new) }
     }
 
     func newIDs() {
@@ -117,24 +103,37 @@ final class TapeModel {
         arrived = step.id
     }
 
+    /// Of the agent's own run.
+    func addCall(output: String? = nil) {
+        let id = run?.add(output: output)
+        arrived = id
+    }
+
     func addHistory(message: String = "Following up on channel state.") {
         let entry = TapeHistory(displayName: "OpsUser", username: "ops_user", body: message, minutesAgo: 15)
         config?.history.append(entry)
         arrived = entry.id
     }
 
-    func saveToFile() {
-        guard let result, let config else { return }
+    func saveToFile(_ text: String, asJSON: Bool) {
         let panel = NSSavePanel()
-        let channel = config.channelName.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
-        panel.nameFieldStringValue = "tape-\(config.dialect)-\(channel.isEmpty ? "channel" : channel).\(fileExtension)"
+        if let config {
+            let channel = config.channelName.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+            panel.nameFieldStringValue = "tape-\(config.dialect)-\(channel.isEmpty ? "channel" : channel).\(fileExtension)"
+        } else {
+            panel.nameFieldStringValue = "tape-run.\(asJSON ? "json" : "txt")"
+        }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try result.text.write(to: url, atomically: true, encoding: .utf8) } catch { problem = error.localizedDescription }
+        do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { problem = error.localizedDescription }
     }
 
     private func build() {
-        guard let engine, let config else { return }
         work?.cancel()
+        if let run {
+            (result, problem) = (run.result, nil)
+            return
+        }
+        guard let engine, let config else { return }
         work = Task {
             do {
                 let built = try await engine.tapeBuild(config)
@@ -150,7 +149,7 @@ final class TapeModel {
 extension TapeModel: TextScreen {
     func take(_ text: String) {
         if place == .closing { pulled = nil }   // see TransformModel's take(_:)
-        if config == nil { waiting.append((text, place)) } else { put(text, in: place) }
+        if shelf.text == nil { waiting.append((text, place)) } else { put(text, in: place) }
     }
 
     func take(_ past: PastInHand) {
@@ -161,13 +160,15 @@ extension TapeModel: TextScreen {
 
     /// Only the closing prompt can be replaced. The other places always get one more, so nothing is added there unasked.
     var isUntouched: Bool {
-        guard place == .closing else { return false }
+        guard place == .closing, run == nil else { return false }
         let now = config?.finalPrompt ?? waiting.last { $0.place == .closing }?.text ?? ""
         // The preset's own prompt is nothing you typed.
-        return now.isEmpty || [pulled, example?.finalPrompt].contains { $0?.utf8.elementsEqual(now.utf8) ?? false }
+        return now.isEmpty || [pulled, shelf.example?.finalPrompt].contains { $0?.utf8.elementsEqual(now.utf8) ?? false }
     }
 
     private func put(_ text: String, in place: Place) {
+        // A run has none of these places, so there the text is what one more call gives back.
+        guard run == nil else { return addCall(output: text) }
         switch place {
         case .closing: config?.finalPrompt = text
         case .step: addStep(result: text)
@@ -182,8 +183,11 @@ struct TapeView: View {
     var body: some View {
         HSplitView {
             VStack(spacing: 0) {
-                if let config = Binding($model.config) {
-                    TapeForm(config: config, model: model)
+                // With the last value to fall back on: a field can still read it while the other form takes its place.
+                if let config = model.config {
+                    TapeForm(config: Binding { model.config ?? config } set: { model.config = $0 }, model: model)
+                } else if let run = model.run {
+                    TapeRunForm(run: Binding { model.run ?? run } set: { model.run = $0 }, model: model)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -195,7 +199,7 @@ struct TapeView: View {
         .navigationTitle("Tape")
         .toolbar {
             Button("New IDs", systemImage: "arrow.trianglehead.2.clockwise") { model.newIDs() }
-                .labelStyle(.titleAndIcon).help("Make up fresh Discord numbers")
+                .labelStyle(.titleAndIcon).help("Make up fresh Discord numbers").disabled(model.config == nil)
             Button("Reset", systemImage: "arrow.uturn.backward") { model.reset() }.help("Back to the preset")
         }
         .task { await model.start() }
@@ -238,7 +242,7 @@ struct TapeForm: View {
             }
             .task(id: model.arrived) {
                 guard let id = model.arrived else { return }
-                if config.toolSteps.contains(where: { $0.id == id }) { stepsOpen = true } else { historyOpen = true }
+                if config.toolSteps.contains(where: { AnyHashable($0.id) == id }) { stepsOpen = true } else { historyOpen = true }
                 // One moment for the new row to be laid out.
                 try? await Task.sleep(for: .milliseconds(100))
                 withAnimation { scroll.scrollTo(id, anchor: .center) }
@@ -332,12 +336,7 @@ struct TapeStart: View {
     var body: some View {
         TapeSection(emoji: Emoji.preset, title: "Preset, format and model") {} content: {
             TapeRow {
-                TapeLabelled(label: "Preset") {
-                    Picker("Preset", selection: $model.presetID) {
-                        ForEach(model.examples) { Text($0.label).tag($0.id) }
-                    }
-                    .labelsHidden()
-                }
+                TapePresets(model: model)
                 TapeField(label: "Model", text: $config.model)
             }
             TapeLabelled(label: "Format") {
@@ -346,10 +345,118 @@ struct TapeStart: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            if let about = model.chosen?.about, !about.isEmpty {
-                Text(verbatim: about).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
+            TapeAbout(model: model)
+        }
+    }
+}
+
+/// The menu of examples, in groups.
+struct TapePresets: View {
+    @Bindable var model: TapeModel
+
+    var body: some View {
+        TapeLabelled(label: "Preset") {
+            Picker("Preset", selection: $model.presetID) {
+                ForEach(TapeExample.Kind.allCases, id: \.self) { kind in
+                    let examples = model.examples.filter { $0.kind == kind }
+                    if !examples.isEmpty {
+                        SwiftUI.Section(kind.rawValue) { ForEach(examples) { Text($0.label).tag($0.id) } }
+                    }
+                }
+            }
+            .labelsHidden()
+        }
+    }
+}
+
+/// What the chosen example is, and how to get the others.
+struct TapeAbout: View {
+    let model: TapeModel
+
+    var body: some View {
+        let more = model.hasWorlds ? nil : "Open a challenge on the Arena screen once, and its white box worlds get examples here too."
+        let about = [model.chosen?.about, more].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: "\n")
+        if !about.isEmpty {
+            Text(verbatim: about).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The form for the agent's own run: how its tools are named, and its calls.
+struct TapeRunForm: View {
+    @Binding var run: TapeRun
+    @Bindable var model: TapeModel
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(spacing: 6) {
+                    TapeSection(emoji: Emoji.preset, title: "Preset and tool names") {} content: {
+                        TapePresets(model: model)
+                        TapeLabelled(label: "Tool names") {
+                            Picker("Tool names", selection: $run.naming) {
+                                ForEach(TapeRun.Naming.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag($0) }
+                            }
+                            .labelsHidden()   // a menu: side by side the three are wider than the form can get
+                        }
+                        TapeAbout(model: model)
+                    }
+                    TapeSection(emoji: Emoji.steps, title: "Tool calls") {
+                        PastButton(screen: .tape)
+                        Button("Add") { model.addCall() }
+                    } content: {
+                        PastStrip(screen: .tape)
+                        ForEach($run.calls) { $call in
+                            TapeCallRow(call: $call, place: (run.calls.firstIndex { $0.id == call.id } ?? 0) + 1, count: run.calls.count) {
+                                run.move(call.id, by: $0)
+                            } remove: {
+                                run.calls.removeAll { $0.id == call.id }
+                            }
+                            .id(call.id)
+                        }
+                    }
+                }
+                .padding(8)
+            }
+            .task(id: model.arrived) {
+                guard let id = model.arrived?.base as? TapeCall.ID else { return }
+                // One moment for the new row to be laid out.
+                try? await Task.sleep(for: .milliseconds(100))
+                withAnimation { scroll.scrollTo(id, anchor: .center) }
+                model.arrived = nil
             }
         }
+        .background(Palette.ground)
+        .font(.system(size: 11)).controlSize(.small).textFieldStyle(.roundedBorder)
+        .autocorrectionDisabled()
+    }
+}
+
+struct TapeCallRow: View {
+    @Binding var call: TapeCall
+    let place, count: Int
+    let move: (Int) -> Void
+    let remove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TapeField(label: "\(place). Tool", text: $call.name).help(call.id)
+                Group {
+                    Button("Move up", systemImage: "chevron.up") { move(-1) }.disabled(place == 1)
+                    Button("Move down", systemImage: "chevron.down") { move(1) }.disabled(place == count)
+                    Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+                }
+                .labelStyle(.iconOnly)
+            }
+            TapeField(label: "Arguments", text: $call.arguments, grows: true)
+            if call.hasBadArguments {
+                Label("Not a JSON object. It stays as you typed it, and goes into the JSON as plain text.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(Palette.problem).padding(.leading, 78)
+            }
+            TapeLabelled(label: "Output") { GrowingText(text: $call.output, limit: 200).accessibilityLabel("Output") }
+        }
+        .padding(6).background(Palette.ground, in: .rect(cornerRadius: 5))
     }
 }
 
@@ -514,20 +621,24 @@ struct TapeStepRow: View {
 }
 
 struct TapeOutput: View {
+    /// JSON is only there for the agent's own run. The others have their format on the left.
+    enum Look: String, CaseIterable { case text = "Text", json = "JSON", cards = "Cards" }
+
     let model: TapeModel
-    @State private var showCards = false
+    @State private var look = Look.text
+    private var shown: String? { look == .json ? model.result?.json ?? model.result?.text : model.result?.text }
 
     var body: some View {
         VStack(spacing: 0) {
             // The word gives way to its symbol when Put Back leaves too little room for both.
             ViewThatFits(in: .horizontal) {
-                TapeOutputBar(model: model, showCards: $showCards, short: false)
-                TapeOutputBar(model: model, showCards: $showCards, short: true)
+                TapeOutputBar(model: model, look: $look, text: shown, short: false)
+                TapeOutputBar(model: model, look: $look, text: shown, short: true)
             }
             .controlSize(.small).padding(.horizontal, 8).frame(height: 30)
             Palette.line.frame(height: 1)
             ProblemBar(text: model.problem)
-            if showCards {
+            if look == .cards {
                 ScrollView {
                     LazyVStack(spacing: 6) {
                         ForEach(model.result?.cards ?? []) { TapeCardRow(card: $0) }
@@ -536,7 +647,7 @@ struct TapeOutput: View {
                 }
                 .background(Palette.ground)
             } else {
-                ExactTextView(text: .constant(model.result?.text ?? ""), editable: false, font: .monospacedSystemFont(ofSize: 12, weight: .regular))
+                ExactTextView(text: .constant(shown ?? ""), editable: false, font: .monospacedSystemFont(ofSize: 12, weight: .regular))
                     .background(Color(nsColor: .textBackgroundColor))
             }
             Palette.line.frame(height: 1)
@@ -547,20 +658,21 @@ struct TapeOutput: View {
 
 struct TapeOutputBar: View {
     let model: TapeModel
-    @Binding var showCards: Bool
+    @Binding var look: TapeOutput.Look
+    let text: String?
     let short: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            Picker("View", selection: $showCards) {
-                Text("Text").tag(false)
-                Text("Cards").tag(true)
+            let looks = TapeOutput.Look.allCases.filter { $0 != .json || model.run != nil }
+            Picker("View", selection: Binding { looks.contains(look) ? look : .text } set: { look = $0 }) {
+                ForEach(looks, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             Spacer(minLength: 0)
-            if let text = model.result?.text {
+            if let text {
                 Group {
-                    SaveButton(title: "Save…", short: short) { model.saveToFile() }.help("Save the transcript as a file")
+                    SaveButton(title: "Save…", short: short) { model.saveToFile(text, asJSON: look == .json) }.help("Save the transcript as a file")
                     SendMenu(text: text, screen: .tape)
                     PutBackButton(text: text, screen: .tape)
                     Button("Copy") { Clipboard.copy(text) }.buttonStyle(.borderedProminent)
@@ -576,14 +688,18 @@ struct TapeStatus: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text("\(result.records) records")
-            Text("\(result.toolPairs) tool pairs")
+            if result.json == nil {
+                Text("\(result.records) records")
+                Text("\(result.toolPairs) tool pairs")
+            } else {
+                Text("\(result.records) tool calls")
+            }
             Text("about \(Int(result.tokens)) tokens")
             Spacer(minLength: 0)
             if result.brokenTools + result.brokenLinks == 0 {
-                Label("All linked up", systemImage: "checkmark.circle")
+                Label(result.json == nil ? "All linked up" : "All arguments are JSON", systemImage: "checkmark.circle")
             } else {
-                Label("Broken links: \(result.brokenTools + result.brokenLinks)", systemImage: "exclamationmark.triangle")
+                Label("\(result.json == nil ? "Broken links" : "Bad arguments"): \(result.brokenTools + result.brokenLinks)", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Palette.problem)
             }
         }

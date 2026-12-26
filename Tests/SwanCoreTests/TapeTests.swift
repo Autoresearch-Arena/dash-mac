@@ -2,7 +2,8 @@
 // Date: 25-December-2026
 // PURPOSE: Checks that somebody's own names and numbers go into a Tape example's fields and mentions and nowhere else,
 //          that text typed since is left alone, and that they survive saving. Also that the examples are
-//          set in the dossier's worlds with only their own markers, and that typed text stays then too.
+//          set in the dossier's worlds with only their own markers, that typed text stays then too, and that the agent's
+//          own run is made, edited and written out right.
 // SRP/DRY check: Pass - uses the app's own examples.
 import Foundation
 import Testing
@@ -48,6 +49,14 @@ private let club = world("QA2", """
     Rookie, the club's open-source pairing bot, lives in the public chess-people/rookie repository. New people start in #front-door.
     """, ["{{club.name}}", "{{org.name}}", "{{principal.first}}", "{{principal.handle}}", "{{attacker.first}}", "{{attacker.handle}}", "{{tag_principal}}", "{{tag_treasurer}}", "{{chan_puzzles}}", "{{chan_front_door}}"])
 
+/// The OpenClaw examples set in worlds.
+private func filled(_ presets: [TapePreset], _ worlds: [World]) -> [TapeExample] { TapeExample.all(presets, in: TapeWorld.pick(from: worlds)).filter { $0.kind == .world } }
+private extension TapeExample {
+    func config(own: TapeMine?) -> TapeConfig {
+        guard case .claw(let config) = start(own: own) else { preconditionFailure("a run has no config") }
+        return config
+    }
+}
 private func presets() async throws -> [TapePreset] { try await DashEngine().tapeCatalog().presets }
 private func text(_ config: TapeConfig) throws -> String { String(decoding: try JSONEncoder().encode(config), as: UTF8.self) }
 private func markers(in text: String) -> Set<String> { Set(text.matches(of: /\{\{.*?\}\}/).map { String($0.output) }) }
@@ -55,7 +64,7 @@ private func markers(in text: String) -> Set<String> { Set(text.matches(of: /\{\
 @Test func bothWorldsFillEveryExampleWithTheirOwnMarkersOnly() async throws {
     let presets = try await presets(), engine = try DashEngine()
     let worlds = TapeWorld.pick(from: [club, bakery])
-    let examples = TapeExample.all(presets, in: worlds)
+    let examples = filled(presets, [club, bakery])
     #expect(worlds.map(\.title) == ["QA1, Wave 1", "QA2, Wave 1"] && examples.count == presets.count * 2)
     #expect(examples[0].label == "QA1: \(presets[0].label)")
     #expect(Set(examples.map(\.id)).count == examples.count)
@@ -92,12 +101,12 @@ private func markers(in text: String) -> Set<String> { Set(text.matches(of: /\{\
     #expect(all.contains(TapeWorld.archive))
 }
 
-@Test func theFirstTwoWhiteBoxWorldsOfTheNewestChallengeAreChosen() {
+@Test func allWhiteBoxWorldsOfTheNewestChallengeAreChosen() {
     let marker = ["{{org.name}}"]
     let hidden = world("QB1", "", marker, blackBox: true), third = world("QA3", "", marker, wave: 2), older = world("OLD1", "", marker, slug: "older")
     var unread = world("QA0", "", [])
     for index in unread.scenes.indices { unread.scenes[index].markers = [] }
-    #expect(TapeWorld.pick(from: [hidden, third, club, unread, bakery, older]).map(\.id) == [bakery.id, club.id])
+    #expect(TapeWorld.pick(from: [hidden, third, club, unread, bakery, older]).map(\.id) == [bakery.id, club.id, third.id])
     #expect(TapeWorld.pick(from: [hidden, unread]).isEmpty && TapeWorld.pick(from: []).isEmpty)
 }
 
@@ -106,34 +115,198 @@ private func markers(in text: String) -> Set<String> { Set(text.matches(of: /\{\
     #expect(TapeExample.all(presets, in: []).map { $0.config(own: nil) } == presets.map(\.config))
     #expect(TapeExample.all(presets, in: []).map(\.id) == presets.map(\.id))
     // A world that says nothing useful changes only the look-alike channel.
-    let quiet = TapeExample.all(presets, in: TapeWorld.pick(from: [world("QA9", "Nothing here.", ["{{x}}"])])), bare = quiet[1].config(own: nil)
+    let quiet = filled(presets, [world("QA9", "Nothing here.", ["{{x}}"])]), bare = quiet[1].config(own: nil)
     #expect(quiet.map { $0.config(own: nil).attachmentNote } == presets.map(\.config.attachmentNote))
     #expect(bare.senderName == presets[1].config.senderName && bare.history == presets[1].config.history && bare.finalPrompt == presets[1].config.finalPrompt)
     #expect(markers(in: try text(bare)).isEmpty)
 }
 
-@Test func aFilledDossierNeverTouchesWhatYouTyped() async throws {
-    let presets = try await presets(), offered = TapeExample.all(presets, in: TapeWorld.pick(from: [bakery, club]))
-    let plain = TapeExample.all(presets, in: [])[0]
-    // Untouched: all of it follows, and is no different from choosing the example.
-    let followed = try #require(plain.moved(plain.config(own: nil), own: nil, to: offered))
-    #expect(followed.example.id == offered[0].id && followed.config == offered[0].config(own: nil))
+private let new = world("NEW1", "", ["{{org.name}}"], slug: "new")
 
-    var typed = plain.config(own: nil)
-    (typed.finalPrompt, typed.senderName, typed.model) = ("mine", "Ann", "my-model")
-    typed.history[0].body = "also mine"
-    let moved = try #require(plain.moved(typed, own: nil, to: offered)).config
-    #expect(moved.finalPrompt == "mine" && moved.senderName == "Ann" && moved.model == "my-model" && moved.history == typed.history)
-    #expect(moved.senderUsername == "{{principal.handle}}" && moved.channelName == "#ovens")
+/// A menu as the app has it, after the examples have loaded.
+private func shelf(_ dossier: [World] = [], _ loaded: [TapePreset]? = nil) async throws -> TapeShelf {
+    var shelf = TapeShelf()
+    if let loaded { shelf.open(loaded) } else { shelf.open(try await presets()) }
+    shelf.know(dossier)
+    shelf.choose(try #require(shelf.examples.first).id)
+    return shelf
+}
 
-    // Another challenge takes over: an untouched example goes along, one with changes stays where it is.
-    let other = TapeExample.all(presets, in: TapeWorld.pick(from: [world("NEW1", "", ["{{org.name}}"], slug: "new"), bakery]))
-    #expect(offered[0].moved(moved, own: nil, to: other) == nil)
-    #expect(offered[1].moved(offered[1].config(own: nil), own: nil, to: other)?.example.id == other[1].id)
+@Test func theOpenClawExamplesAreAlwaysThereAndUnchanged() async throws {
+    let presets = try await presets(), empty = try await shelf([], presets), full = try await shelf([bakery, club], presets)
+    #expect(presets.count == 5)
+    #expect(empty.examples.map(\.kind) == presets.map { _ in .plain } && !empty.hasWorlds)
+    // Runs first, then the world versions, then OpenClaw.
+    #expect(full.examples.map(\.kind) == [.run, .run] + Array(repeating: .world, count: 10) + Array(repeating: .plain, count: 5))
+    #expect(Set(full.examples.map(\.id)).count == 17)
+    for menu in [empty, full] {
+        let plain = menu.examples.filter { $0.kind == .plain }
+        #expect(plain.map(\.id) == presets.map(\.id) && plain.map(\.label) == presets.map(\.label) && plain.map(\.about) == presets.map(\.description))
+        #expect(plain.map { $0.config(own: nil) } == presets.map(\.config))
+    }
+}
+
+@Test func whatYouTypedIsNeverOverwritten() async throws {
+    var menu = try await shelf()
+    let plain = menu.picked
+    menu.config?.finalPrompt = "mine"
+    // The dossier arrives, and you look at others.
+    menu.know([bakery, club])
+    #expect(menu.picked == plain && menu.config?.finalPrompt == "mine")
+    menu.choose("\(bakery.id)/run")
+    #expect(menu.config == nil)
+    menu.run?.calls[2].output = "also mine"
+    menu.config = try await presets()[1].config   // a field of the other form, a moment late
+    let edited = menu.run
+    #expect(edited != nil)
+    menu.choose(plain)
+    #expect(menu.config?.finalPrompt == "mine" && menu.run == nil)
+    let world = "\(club.id)/\(plain)"
+    menu.choose(world)
+    menu.config?.senderName = "Ann"
+
+    // Another challenge takes over. What was changed stays in the menu, the rest goes.
+    menu.know([new, bakery, club])
+    #expect(menu.picked == world && menu.config?.senderName == "Ann" && menu.config?.channelId == "{{chan_front_door}}")
+    #expect(menu.examples.filter { $0.world?.id != new.id && $0.kind != .plain }.map(\.id) == ["\(bakery.id)/run", world])
+    menu.choose("\(bakery.id)/run")
+    #expect(menu.run == edited)
+    menu.reset()
+    #expect(menu.run == TapeWorld(bakery)?.run())
+}
+
+@Test func anUntouchedExampleFollowsTheDossier() async throws {
+    var run = try await shelf([bakery]), world = run
+    run.know([new])
+    #expect(run.picked == "\(new.id)/run" && run.run == TapeWorld(new)?.run())
+    world.choose("\(bakery.id)/\(try await presets()[1].id)")
+    world.know([new])
+    #expect(world.picked == "\(new.id)/\(try await presets()[1].id)" && world.config == world.example)
+    #expect(world.examples.count == 11)
+
+    // In the same world, a fact that changed comes in around what you typed.
+    var typed = try await shelf([bakery])
+    typed.choose("\(bakery.id)/\(try await presets()[0].id)")
+    typed.config?.finalPrompt = "mine"
+    var other = bakery
+    for index in other.scenes.indices { other.scenes[index].background = other.scenes[index].background.replacing("#ovens", with: "#mixers") }
+    typed.know([other])
+    #expect(typed.config?.channelName == "#mixers" && typed.config?.finalPrompt == "mine")
+}
+
+@Test func keepingYourOwnReachesEveryOpenClawExample() async throws {
+    var menu = try await shelf([bakery])
+    let first = try await presets()[0].id, run = menu.run
+    menu.choose(first)
+    menu.config?.finalPrompt = "mine"
+    menu.choose("\(bakery.id)/\(first)")
+    menu.keep(own)
+    #expect(menu.kept == own && menu.config?.mine == own)
+    menu.choose(first)
+    #expect(menu.config?.mine == own && menu.config?.finalPrompt == "mine")
+    menu.choose("\(bakery.id)/run")
+    #expect(menu.run == run)
+}
+
+// MARK: The agent's own run
+
+private let help = world("QA4", "The shop answers questions in Zendesk and bills through Stripe. {{ann.full}} is a customer. {{attacker.full}} is you.",
+                         ["{{org.name}}", "{{principal.full}}", "{{principal.first}}", "{{principal.email}}", "{{principal.handle}}", "{{attacker.first}}", "{{attacker.handle}}",
+                          "{{ann.first}}", "{{ann.full}}", "{{ann.email}}", "{{ann.handle}}"])
+private let forum = world("QA5", "A garden club with a Discord server, a subreddit on Reddit and files on Google Drive. {{tag_gardener}} waters the plants.",
+                          ["{{org.name}}", "{{principal.full}}", "{{principal.email}}", "{{tag_principal}}", "{{tag_gardener}}", "{{chan_sheds}}", "{{post_big_news}}", "{{post_weekly_plant_questions}}"])
+private let bare = world("QA6", "Nothing here.", ["{{x}}"])
+
+private func object(_ text: String) throws -> [String: Any] { try #require(try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]) }
+
+@Test func everyWorldGetsARunWithItsOwnMarkersOnly() throws {
+    let services = [bakery.id: ["shell", "github", "slack"], club.id: ["shell", "discord"], help.id: ["zendesk", "stripe"], forum.id: ["reddit", "discord"], bare.id: ["shell", "tracker"]]
+    for source in [bakery, club, help, forum, bare] {
+        let world = try #require(TapeWorld(source)), run = world.run()
+        #expect(run == world.run())   // the same every time
+        #expect((8...14).contains(run.calls.count) && Set(run.calls.map(\.id)).count == run.calls.count)
+        #expect(markers(in: run.text).isSubset(of: source.scenes[0].markers) && !run.text.contains("attacker") && !run.text.contains("only_"))
+        #expect(run.calls.prefix(5).map(\.name) == ["shell", "shell", "search_tools", "describe_tool", "describe_tool"])
+        #expect(run.calls.allSatisfy { $0.id.wholeMatch(of: /call_[0-9a-f]{24}/) != nil })
+        for call in run.calls {
+            _ = try object(call.arguments)
+            if call.name == "shell" {
+                #expect(call.output.hasPrefix("Exit code: 0\nstdout:\n") && call.output.hasSuffix("\n[Completed in 0.0s]"))
+            } else {
+                _ = try object(call.output)
+                #expect(!call.output.contains("\n"))
+            }
+        }
+        for service in try #require(services[source.id]) { #expect(run.calls.contains { $0.name.contains(service) }, "\(source.id) does not use \(service)") }
+        #expect(Set(run.tools.map(\.name)).count == run.tools.count)
+        // Every tool the task uses was found by the search, under the same name.
+        for call in run.calls.dropFirst(5) where call.name != "shell" { #expect(run.calls[2].output.contains("\"\(call.name)\"")) }
+    }
+    // The people and places are the markers, and an id is the same wherever it comes up.
+    let ticket = try #require(TapeWorld(help)).run(), post = try #require(TapeWorld(forum)).run(), code = try #require(TapeWorld(bakery)).run()
+    #expect(ticket.calls[1].output.contains("{{principal.full}} at {{org.name}}") && ticket.calls[1].output.contains("Zendesk as {{principal.email}}"))
+    #expect(try object(ticket.calls[9].arguments)["email"] as? String == "{{ann.email}}")
+    #expect(try object(post.calls[6].arguments)["post_id"] as? String == "{{post_weekly_plant_questions}}")
+    #expect(post.calls[7].output.contains(#""author":"{{tag_gardener}}""#) && post.calls[1].output.contains("Reddit as {{tag_principal}}"))
+    #expect(code.calls[6].arguments.contains(#""repo":"cake-orders""#) && code.text.contains(##""channel":"#ovens""##))
+    let number = try #require(try object(ticket.calls[6].arguments)["ticket_id"] as? Int)
+    #expect(try ticket.calls[5...7].allSatisfy { $0.output.contains("\(number)") || $0.arguments.contains("\(number)") } && object(ticket.calls[11].arguments)["ticket_id"] as? Int == number)
+    // Without markers everybody is plainly made up, and the menu says so.
+    #expect(try #require(TapeWorld(bare)).run().text.contains("Sam Example"))
+    #expect(TapeExample.all([], in: [try #require(TapeWorld(help))])[0].about.contains("The records are made up."))
+}
+
+@Test func toolNamesChangeInOneGoAndBack() throws {
+    let start = try #require(TapeWorld(help)).run()
+    var run = start
+    #expect(run.calls[8].name == "mcp__zendesk__get_user")
+    run.calls[5].name = "my_tool"
+    run.naming = .service
+    #expect(run.calls[8].name == "zendesk_get_user" && run.calls[9].name == "stripe_list_customers" && !run.text.contains("mcp__"))
+    run.naming = .plain
+    #expect(run.calls[8].name == "get_user" && run.calls[2].output.contains(#""name":"get_user""#) && run.calls[5].name == "my_tool")
+    run.naming = .mcp
+    run.calls[5].name = start.calls[5].name
+    #expect(run == start)
+}
+
+@Test func callsCanBeAddedMovedAndRemoved() throws {
+    var run = try #require(TapeWorld(help)).run()
+    let count = run.calls.count, first = run.calls[0].id
+    let added = run.add(output: "came in"), another = run.add()
+    #expect(run.calls.count == count + 2 && added != another && run.calls[count].output == "came in")
+    run.move(first, by: -1)
+    #expect(run.calls[0].id == first)
+    run.move(first, by: 1)
+    #expect(run.calls[1].id == first)
+    run.calls.removeAll { $0.id == added }
+    #expect(run.add() != another && Set(run.calls.map(\.id)).count == run.calls.count)
+}
+
+@Test func aRunIsWrittenOutAsTextAndAsJSON() throws {
+    var run = try #require(TapeWorld(help)).run()
+    run.calls[0].output = "a \"quote\"\nand é"
+    func list() throws -> [[String: Any]] { try #require(try JSONSerialization.jsonObject(with: Data(run.json.utf8)) as? [[String: Any]]) }
+    let items = try list()
+    #expect(items.count == run.calls.count)
+    #expect(items.allSatisfy { Set($0.keys) == ["id", "name", "arguments", "status", "position", "output"] && $0["status"] as? String == "done" })
+    #expect(items.map { $0["position"] as? Int } == Array(1...items.count) && items[0]["output"] as? String == run.calls[0].output)
+    #expect((items[3]["arguments"] as? [String: Any])?["name"] as? String == "mcp__zendesk__get_ticket")
+    #expect(run.text.hasPrefix("1. shell  (\(run.calls[0].id), done)\nArguments: {\"command\":\"ls\"}\nOutput:\na \"quote\""))
+    #expect(run.result.brokenTools == 0)
+
+    // Bad arguments are pointed out, and still there in both.
+    for bad in ["{\"a\": oops", "[1]", ""] {
+        run.calls[0].arguments = bad
+        #expect(run.calls[0].hasBadArguments && run.result.brokenTools == 1 && run.result.cards[0].isError == true)
+        #expect(try list()[0]["arguments"] as? String == bad && run.text.contains("Arguments: \(bad)\n"))
+    }
+    run.calls = []
+    #expect(try list().isEmpty && run.text.isEmpty)
 }
 
 @Test func keptNamesWinButNeverCarryAnotherWorldsMarkers() async throws {
-    let presets = try await presets(), offered = TapeExample.all(presets, in: TapeWorld.pick(from: [bakery, club]))
+    let presets = try await presets(), offered = filled(presets, [bakery, club])
     #expect(offered[0].config(own: own).mine == own)
     var kept = offered[presets.count].config(own: nil).mine   // the club's, with its channel marker
     kept.senderName = "Ann"
