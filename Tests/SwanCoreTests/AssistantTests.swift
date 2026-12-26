@@ -1,8 +1,8 @@
 // Author: Claude Opus 5.6 Low
 // Date: 26-December-2026
 // PURPOSE: Checks the connection for assistants: what is said in the protocol, that a call reaches the app's end and comes
-//          back exactly, and how each assistant is told about it. No real assistant is started.
-// SRP/DRY check: Pass - only the three Assistant files in SwanCore are under test.
+//          back exactly, and that the helper an assistant starts outlives the app and ends with the assistant.
+// SRP/DRY check: Pass - the protocol, the socket and the helper; connecting an assistant is AssistantClientTests.
 import Foundation
 import Testing
 @testable import SwanCore
@@ -57,9 +57,55 @@ private func say(_ message: String) throws -> [String: Any] {
     #expect(await ask(call).failed)
 }
 
-@Test func eachAssistantIsToldItsOwnWay() {
-    for kind in SubscriptionTool.Kind.allCases {
-        #expect(SubscriptionTool.adding(kind, program: "/A B/Swan").contains("/A B/Swan") && SubscriptionTool.adding(kind, program: "x").last == "--assistant")
-        #expect(SubscriptionTool.removing(kind).last == "swan-singer")
+/// The app's real program in helper mode, in a home folder of its own so that it cannot reach the app that is open.
+@Test(.timeLimit(.minutes(1))) func theHelperOutlivesTheAppAndEndsWithTheAssistant() async throws {
+    // It lies beside the tests, a few folders up from what they carry along.
+    let above = sequence(first: Bundle.module.bundleURL) { $0.path == "/" ? nil : $0.deletingLastPathComponent() }.map { $0.appending(path: "SwanSinger") }
+    func isProgram(_ file: URL) -> Bool { (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true && FileManager.default.isExecutableFile(atPath: file.path) }
+    let program = try #require(above.first(where: isProgram))
+    // Short, because the system allows a socket file about a hundred characters.
+    let home = URL(filePath: "/tmp/swan-\(UUID().uuidString.prefix(6))")
+    defer { try? FileManager.default.removeItem(at: home) }
+    let file = home.appending(path: "Library/Application Support/Swan Singer/assistant.sock")
+
+    func start() throws -> (process: Process, asks: FileHandle, answers: FileHandle) {
+        let process = Process(), asks = Pipe(), answers = Pipe()
+        process.executableURL = program
+        process.arguments = ["--assistant"]
+        process.environment = ["CFFIXED_USER_HOME": home.path, "HOME": home.path]
+        (process.standardInput, process.standardOutput) = (asks, answers)
+        try process.run()
+        return (process, asks.fileHandleForWriting, answers.fileHandleForReading)
     }
+    let call = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status"}}"# + "\n"
+    let helper = try start()
+    func ask() throws -> String {
+        try helper.asks.write(contentsOf: Data(call.utf8))
+        return String(decoding: helper.answers.availableData, as: UTF8.self)
+    }
+    #expect(try ask().contains("open the app"))
+    for word in ["first", "second"] {   // the app opens, closes, and opens again
+        let listener = try AssistantListener(at: file) { _ in ToolAnswer(word) }
+        #expect(try ask().contains(word))
+        listener.stop()
+        #expect(try ask().contains("open the app"))
+    }
+    try helper.asks.close()
+    helper.process.waitUntilExit()
+    #expect(helper.process.terminationStatus == 0)
+
+    // An assistant that is gone while the app still works on its call: the helper does not stay for the answer.
+    let (began, begins) = AsyncStream.makeStream(of: Void.self)
+    let slow = try AssistantListener(at: file) { _ in begins.yield(); try? await Task.sleep(for: .seconds(50)); return ToolAnswer("late") }
+    defer { slow.stop() }
+    let left = try start()
+    try left.asks.write(contentsOf: Data(call.utf8))
+    for await _ in began { break }
+    try left.asks.close()
+    try await Task.sleep(for: .seconds(1))
+    #expect(left.process.isRunning)   // somebody could still be reading
+    let closed = Date.now
+    try left.answers.close()
+    left.process.waitUntilExit()
+    #expect(closed.timeIntervalSinceNow > -10)
 }

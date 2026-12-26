@@ -1,9 +1,9 @@
 // Author: Claude Opus 5.6 Low
 // Date: 26-December-2026
 // PURPOSE: The tools an assistant such as Claude Code can use in Swan Singer: their names, what each is for, and what it
-//          takes. An assistant reads all of this at the start of every session, so it is kept short. Also how each
-//          assistant's own command adds or removes the connection.
-// SRP/DRY check: Pass - what a tool does is the app's AssistantDesk; how the list travels is AssistantProtocol.
+//          takes. An assistant reads all of this at the start of every session, so it is kept short.
+// SRP/DRY check: Pass - what a tool does is the app's AssistantDesk; how the list travels is AssistantProtocol; adding the
+//          connection to an assistant is AssistantClients.
 import Foundation
 
 public struct AssistantTool: Sendable {
@@ -71,43 +71,4 @@ public enum AssistantTools {
             .init(name: "text", kind: .text, about: "The text.", required: true),
             .init(name: "steps", kind: .steps, about: "Ids from transforms, or objects with id and param for one that has a setting.", required: true)]),
     ]
-}
-
-// MARK: Connecting an assistant
-
-extension SubscriptionTool {
-    private static let connection = "swan-singer"
-
-    /// What the tool's own command needs to add the connection, for every folder you work in.
-    static func adding(_ kind: Kind, program: String) -> [String] {
-        switch kind {
-        case .claude: ["mcp", "add", "--scope", "user", connection, "--", program, "--assistant"]
-        case .codex: ["mcp", "add", connection, "--", program, "--assistant"]
-        case .gemini: ["mcp", "add", "--scope", "user", connection, program, "--", "--assistant"]
-        }
-    }
-    static func removing(_ kind: Kind) -> [String] {
-        ["mcp", "remove"] + (kind == .codex ? [] : ["--scope", "user"]) + [connection]
-    }
-
-    /// Whether the tool has the connection now.
-    public func isConnected(environment: [String: String] = [:]) async -> Bool {
-        let asking = kind == .gemini ? ["mcp", "list"] : ["mcp", "get", Self.connection]
-        guard let answer = try? await Command.run(program, asking, seconds: 40, more: environment) else { return false }
-        return answer.succeeded && answer.text.contains(Self.connection)
-    }
-
-    /// `app` is Swan Singer's own program. An older connection, perhaps to a copy that has moved, is replaced.
-    public func connect(to app: URL, environment: [String: String] = [:]) async throws {
-        _ = try? await Command.run(program, Self.removing(kind), seconds: 40, more: environment)
-        try await change(Self.adding(kind, program: app.path(percentEncoded: false)), environment)
-    }
-    public func disconnect(environment: [String: String] = [:]) async throws { try await change(Self.removing(kind), environment) }
-
-    private func change(_ arguments: [String], _ environment: [String: String]) async throws {
-        let answer = try await Command.run(program, arguments, seconds: 40, more: environment)
-        guard answer.succeeded else {
-            throw EngineError(message: "\(kind.title) said: \(answer.text.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300))")
-        }
-    }
 }

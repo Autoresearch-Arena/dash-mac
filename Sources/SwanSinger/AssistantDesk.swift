@@ -41,7 +41,14 @@ final class AssistantDesk {
         guard isOn else { return }
         do {
             listener = try AssistantListener { [weak self] call in await self?.answer(call) ?? ToolAnswer("Swan Singer is closing.", failed: true) }
-        } catch { problem = error.localizedDescription }
+        } catch {
+            problem = error.localizedDescription
+            // Most often another copy of the app that is about to close, as after an update. Then the line is free soon.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                if let self, isOn, listener == nil { listen() }
+            }
+        }
     }
 
     func answer(_ call: ToolCall) async -> ToolAnswer {

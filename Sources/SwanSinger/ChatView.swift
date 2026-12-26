@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low)
-// Date: 25-December-2026
+// Date: 26-December-2026
 // PURPOSE: The Chat screen, laid out like the Claude Code app: the conversation with its message box on the left, the
 //          live Arena page on the right, and between them the board of markers when it is open. Your chats are in the sidebar. An answer's text can go into the page's boxes;
 //          pressing Send on the page is only ever done by you.
@@ -36,6 +36,7 @@ struct ChatView: View {
                 Divider()
                 Button("Delete Chat", role: .destructive) { if let id = model.selection { model.delete(id) } }.disabled(model.current?.messages.isEmpty != false)
             }
+            AssistantButton()
             MarkerToggle(screen: .chat)
             Toggle("Show Page", systemImage: "sidebar.right", isOn: $model.showsPage).help("Show or hide the Arena page")
         }

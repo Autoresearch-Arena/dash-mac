@@ -1,8 +1,8 @@
 // Author: Claude Opus 5.6 Low
 // Date: 26-December-2026
 // PURPOSE: What you see of the connection for assistants: a step in Settings with a switch and a Connect button for each
-//          assistant on this Mac, and a button in the Arena toolbar that lists what was asked.
-// SRP/DRY check: Pass - the switch and the list are AssistantDesk; adding the connection is SwanCore's SubscriptionTool.
+//          assistant on this Mac, and a button in the Arena and Chat toolbars that lists what was asked.
+// SRP/DRY check: Pass - the switch and the list are AssistantDesk; adding the connection is SwanCore's AssistantClient.
 import SwanCore
 import SwiftUI
 
@@ -10,14 +10,16 @@ struct AssistantStep: View {
     @Bindable var assistants: AssistantDesk
 
     var body: some View {
+        let found = AssistantClient.installed(), missing = AssistantClient.Kind.allCases.filter { kind in !found.contains { $0.kind == kind } }
         Step(number: 5, emoji: Emoji.tool, title: "Let an assistant work here", done: assistants.isOn && assistants.problem == nil, state: assistants.isOn ? "On" : "Off") {
             HStack {
-                Words("Claude Code, Codex or Gemini can read scenarios and attempts, fill in the form and use Transform. What an assistant reads goes to the company behind it.")
+                Words("Claude Code, Codex, Gemini or OpenCode can read scenarios and attempts, fill in the form and use Transform. What an assistant reads goes to the company behind it.")
                 Spacer(minLength: 8)
                 Toggle("Let an assistant work here", isOn: $assistants.isOn).toggleStyle(.switch).labelsHidden()
             }
             if let problem = assistants.problem { ProblemBar(text: problem) }
-            ForEach(SubscriptionTool.installed(), id: \.self) { AssistantLine(tool: $0, assistants: assistants) }
+            ForEach(found, id: \.self) { AssistantLine(client: $0, assistants: assistants) }
+            if !missing.isEmpty { Words("Not found on this Mac: \(missing.map(\.title).formatted(.list(type: .and))).") }
             HStack {
                 Words("Any other assistant: give it this command.")
                 Spacer(minLength: 8)
@@ -30,36 +32,47 @@ struct AssistantStep: View {
 }
 
 private struct AssistantLine: View {
-    let tool: SubscriptionTool
+    let client: AssistantClient
     let assistants: AssistantDesk
-    /// Nil while the tool is being asked.
-    @State private var isConnected: Bool?
+    /// Nil while the assistant is being asked.
+    @State private var state: AssistantClient.State?
+    @State private var isNew = false
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text(tool.kind.title)
+                Text(client.kind.title)
                 Spacer(minLength: 8)
-                Text(isConnected.map { $0 ? "Connected" : "Not connected" } ?? "Looking…").foregroundStyle(Palette.quiet)
-                Button(isConnected == true ? "Disconnect" : "Connect") { change(to: isConnected != true) }.disabled(isConnected == nil)
+                Text(words).foregroundStyle(Palette.quiet)
+                Button(state == .on ? "Disconnect" : "Connect") { change(to: state != .on) }.disabled(state == nil)
             }
             .controlSize(.small)
+            if isNew, state == .on { Words(client.kind.whenItWorks) }
             if let problem { ProblemBar(text: problem) }
         }
-        .task { isConnected = await tool.isConnected() }
+        .task { state = await client.state() }
+    }
+
+    private var words: String {
+        switch state {
+        case nil: "Looking…"
+        case .on: "Connected"
+        case .moved: "Swan Singer has moved, connect again"
+        case .off: "Not connected"
+        }
     }
 
     private func change(to wanted: Bool) {
-        (isConnected, problem) = (nil, nil)
+        (state, isNew, problem) = (nil, false, nil)
         Task {
             do {
                 if wanted {
-                    try await tool.connect(to: AssistantStep.program)
-                    assistants.isOn = true
-                } else { try await tool.disconnect() }
+                    try await client.connect(to: AssistantStep.program)
+                    (assistants.isOn, isNew) = (true, true)
+                } else { try await client.disconnect() }
             } catch { problem = error.localizedDescription }
-            isConnected = await tool.isConnected()
+            state = await client.state()
         }
     }
 }
