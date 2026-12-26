@@ -69,9 +69,9 @@ Keep this true. Write "in progress" with your name and the time before you start
 
 | Piece | Needs | State |
 |---|---|---|
-| A. Custom sites | nothing | In progress: Claude Opus 5.6 Low, since 26 December, 14:41. First, because an HTML page for the agent is what the owner asked for in the first place |
-| B. One try, several models | nothing | Not started |
-| C. Sending | nothing; for several models at once, B | Not started |
+| A. Custom sites | nothing | Built, being reviewed. Not tried on the real page yet; its tests are written but were not run |
+| B. One try, several models | nothing | In progress: Claude Opus 5.6 Low, since 26 December, 14:53 |
+| C. Sending | nothing; for several models at once, B | Next, by the same agent |
 | D. What the agent did, step by step | one fact, see below | Not started |
 | E. Looking around a scenario's world | one fact, see below | Not started |
 | F. Follow-up messages | C | Not started |
