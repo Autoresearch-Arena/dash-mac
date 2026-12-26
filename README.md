@@ -80,7 +80,7 @@ Everything you choose is kept in a settings file in your own user folder, never 
 Not in the 0.4.0 download yet.
 
 1. Each tab above the page is a page of its own, with its own form, scenario, model and unsent text. There can be eight. The mark on a tab says whether it is empty, filled in, running, or how it ended. Text for one tab never lands in another.
-2. New Tab is Control-Command-T, Close Tab is Control-Command-W, and Shift-Command-] and [ go to the next and the one before. Right-click a tab to rename it or to make 1 to 7 copies of its try.
+2. New Tab is Control-Command-T, Close Tab is Control-Command-W, and Shift-Command-] and [ go to the next and the one before. Right-click a tab to rename it or to copy its try into more tabs.
 3. Tabs come back after a restart. Only the one in front loads its page; another loads when you go to it.
 4. Name This Try, under Write, gives what you wrote a short name such as AU-01, with tags and the idea behind it. Changed text becomes its next version. When the Arena has judged an attempt with exactly that text, its result joins the try by itself. You can give an outcome of your own, which goes first.
 5. The Past list can be narrowed by outcome, technique and tag, and searched by name.
