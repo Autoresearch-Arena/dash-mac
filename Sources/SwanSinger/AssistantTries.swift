@@ -151,14 +151,14 @@ extension AssistantDesk {
             _ = try await arena.putNow(form.fillings(for: one.newest.texts, in: scenario))
             guard let now = arena.form else { throw EngineError(message: "The form could not be read back.") }
             desk.tries.hold(one, in: arena)
-            var trouble = arena.problem
+            var trouble = arena.problem, news: String?
             if let site = one.newest.site, let there = try? await arena.page?.glance().site, there.lowercased() != site.lowercased() {
-                do { try await arena.choose(site: site.isEmpty ? nil : site) } catch { trouble = [trouble, error.localizedDescription].compactMap(\.self).joined(separator: " ") }
+                do { try await arena.choose(site: site.isEmpty ? nil : site); news = site.isEmpty ? "The tab has no custom site now, as the try had none." : "The tab has the site \(site) now, as the try had." } catch { trouble = [trouble, error.localizedDescription].compactMap(\.self).joined(separator: " ") }
             }
             // Told from the page, so a box that did not take its text, or a surface of something else, is not passed over.
             let isWhole = one.newest.holds(now.texts(in: scenario))
             return ["\(one.code), version \(one.versions.count), is \(isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs.")",
-                    trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
+                    news, trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
         }
     }
 }

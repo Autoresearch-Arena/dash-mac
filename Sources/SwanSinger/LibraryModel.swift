@@ -15,6 +15,10 @@ final class LibraryModel {
         let id, said: String
         /// The item before. Nil when there was none.
         let before: Library.Item?
+        /// Files of a site that went or were replaced. They can be put back also after you typed on in the others.
+        var files: [Library.Site.File] = []
+        /// How much had been typed by then.
+        var typed = 0
     }
     /// What Undo holds on to, one for each item, so that typing in one item leaves the way back of the others alone.
     private final class Mark {
@@ -47,6 +51,8 @@ final class LibraryModel {
     /// another screen shows, so that Undo there cannot change a library you are not looking at.
     @ObservationIgnored weak var undo: UndoManager? { didSet { if undo !== oldValue { for mark in marks.values { oldValue?.removeAllActions(withTarget: mark) } } } }
     @ObservationIgnored private var marks: [String: Mark] = [:]
+    /// Sites that changed since they were last made searchable.
+    @ObservationIgnored private var unread: Set<String> = []
     /// Counts what you type, so a file that was slow to read does not open over the item you went on with.
     @ObservationIgnored private var typed = 0
     @ObservationIgnored private var store: LibraryStore
@@ -176,6 +182,8 @@ final class LibraryModel {
 
     /// Away from the main thread, as papers are long.
     private func matches(_ query: String) async -> [String] {
+        for id in unread { if let item = library.item(id) { index.put(item) } }
+        unread = []
         let index = index
         let ids = await Task.detached { index.search(query) }.value
         return ids.filter { library.item($0)?.isHidden == false }
@@ -212,10 +220,13 @@ final class LibraryModel {
     /// Typing in an editor. It has the text boxes' own Undo.
     func edit(_ item: Library.Item) {
         typed += 1
+        let before = library.item(item.id)
         staying { library.put(item) }
-        index.put(item)
-        // Taking an earlier change back now would take what you typed along.
-        if step?.id == item.id { step = nil }
+        // A site can be long, so it is made searchable when somebody searches and not at every key.
+        if case .site = item { unread.insert(item.id) } else { index.put(item) }
+        // Taking an earlier change back now would take what you typed along. A file that went is put back by itself, unless it
+        // is that very file you type in.
+        if let step, step.id == item.id, step.files.isEmpty || Self.differences(from: before, to: item).contains(where: { one in step.files.contains { $0.path == one } }) { self.step = nil }
         if let mark = marks[item.id] { undo?.removeAllActions(withTarget: mark) }
         saveSoon()
         if isSearching { search(again: true) }
@@ -242,7 +253,7 @@ final class LibraryModel {
         case .site(var one):
             // The Arena takes a domain once, so the copy needs its own.
             (one.id, one.title, one.domain, one.made, one.changed) = (Library.Kind.site.newID(), one.title + " copy", "", .now, .now)
-            (one.uploaded, one.uploadedMark) = (nil, nil)
+            (one.uploaded, one.uploadedMark, one.uploadedDomain) = (nil, nil, nil)
             add(.site(one))
         case .source, nil: break   // a second copy of a paper is of no use
         }
@@ -273,11 +284,27 @@ final class LibraryModel {
     func put(_ item: Library.Item, said: String) {
         let before = library.item(item.id)
         set(item.id, to: item, named: "Library Change")
-        step = Step(id: item.id, said: said, before: before)
+        var lost: [Library.Site.File] = []
+        if case .site(let old) = before { lost = Self.differences(from: before, to: item).compactMap { old.file($0) } }
+        step = Step(id: item.id, said: said, before: before, files: lost, typed: typed)
+    }
+
+    /// The paths of a site's files that are not the same any more.
+    private static func differences(from before: Library.Item?, to after: Library.Item) -> [String] {
+        guard case .site(let old) = before, case .site(let new) = after else { return [] }
+        return Set(old.files.map(\.path) + new.files.map(\.path)).filter { path in
+            let (one, other) = (old.file(path), new.file(path))
+            return one?.blob != other?.blob || (one?.text).map { Array($0.utf8) } != (other?.text).map { Array($0.utf8) }
+        }
     }
 
     func takeBack() {
         guard let step else { return }
+        if !step.files.isEmpty, case .site(var site) = library.item(step.id), typed != step.typed {
+            step.files.forEach { site.put($0) }
+            set(step.id, to: .site(site), named: "Library Change")
+            return show(step.id)
+        }
         set(step.id, to: step.before, named: "Library Change")
         if step.before != nil { show(step.id) }
     }
@@ -310,7 +337,7 @@ final class LibraryModel {
                 wanted = .source(source)
             } else if case .site(var site) = wanted, case .site(let now) = before {
                 // Taking a change back does not take back the upload.
-                (site.uploaded, site.uploadedMark) = (now.uploaded, now.uploadedMark)
+                (site.uploaded, site.uploadedMark, site.uploadedDomain) = (now.uploaded, now.uploadedMark, now.uploadedDomain)
                 wanted = .site(site)
             }
             var trial = library
@@ -343,26 +370,39 @@ final class LibraryModel {
         }
     }
 
-    /// Something dropped on the screen. While the list of sites is open, web pages, zips and folders with a page in them become
-    /// sites, and any other file goes in the site that is open. Everything else is a source.
+    /// Something dropped on the screen. While the list of sites is open, web pages, zips and folders become sites, and any other
+    /// file goes in the site that is open. A page dropped with its style and pictures is one site. Everything else is a source.
+    /// What is dropped on a site's editor goes in that site; see addFiles.
     func add(_ places: [URL]) {
         guard part == .site, !isSearching, places.allSatisfy(\.isFileURL) else { return addSources(places) }
         let isSite = { (place: URL) in
-            ["html", "htm", "zip"].contains(place.pathExtension.lowercased()) || FileManager.default.fileExists(atPath: place.appending(path: Library.Site.index).path)
+            ["html", "htm", "zip"].contains(place.pathExtension.lowercased()) || (try? place.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         }
         let sites = places.filter(isSite), files = places.filter { !isSite($0) }
-        if !sites.isEmpty { addSites(sites) }
-        if !files.isEmpty { if let id = selection, sites.isEmpty { addFiles(files, to: id) } else { addSites(files) } }   // says what is wrong with them
+        if files.isEmpty { return addSites(sites) }
+        let pages = sites.filter { ["html", "htm"].contains($0.pathExtension.lowercased()) }
+        if let page = pages.first(where: { $0.lastPathComponent.lowercased() == Library.Site.index }) ?? pages.first {
+            return addSites([page], with: places.filter { $0 != page })
+        }
+        if let id = selection, sites.isEmpty { addFiles(files, to: id) } else { addSites(places) }   // says what is wrong with them
     }
 
-    func addSites(_ places: [URL]) {
+    /// `others` go in the first of them.
+    func addSites(_ places: [URL], with others: [URL] = []) {
         actionProblem = nil
         adding += places.count
         let store = store
         Task {
             var problems: [String] = []
             for place in places {
-                do { add(.site(try await Task.detached { try await store.site(from: place) }.value)) } catch { problems.append(error.localizedDescription) }
+                let more = place == places.first ? others : []
+                do {
+                    add(.site(try await Task.detached {
+                        var site = try await store.site(from: place)
+                        try store.siteFiles(from: more).forEach { site.put($0) }
+                        return site
+                    }.value))
+                } catch { problems.append(error.localizedDescription) }
                 adding -= 1
             }
             if !problems.isEmpty { actionProblem = problems.joined(separator: "\n") }
@@ -393,9 +433,9 @@ final class LibraryModel {
     }
 
     /// The Arena has the site as it was then, or, without a mark, no longer has it.
-    func wasUploaded(_ id: String, _ mark: String?) {
+    func wasUploaded(_ id: String, _ mark: String?, _ domain: String?) {
         guard case .site(var site) = library.item(id) else { return }
-        (site.uploaded, site.uploadedMark) = (mark == nil ? nil : .now, mark)
+        (site.uploaded, site.uploadedMark, site.uploadedDomain) = (mark == nil ? nil : .now, mark, domain)
         library.put(.site(site))
         saveSoon()
     }

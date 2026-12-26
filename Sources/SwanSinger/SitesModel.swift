@@ -23,7 +23,12 @@ final class SitesModel {
     /// Whether the Arena has this one, as far as is known.
     func isThere(_ site: Library.Site) -> Bool {
         let domain = Library.Site.domain(site.domain)
-        return !domain.isEmpty && (onArena.map { $0.contains { $0.domain == domain } } ?? (site.uploaded != nil))
+        return !domain.isEmpty && (onArena.map { $0.contains { $0.domain == domain } } ?? (site.uploadedDomain == domain))
+    }
+    /// What to know about one that is there but is not the same as here. Nil when it is the same, or not there.
+    func difference(_ site: Library.Site) -> String? {
+        guard isThere(site), site.uploadedMark != site.mark else { return nil }
+        return site.uploadedDomain == Library.Site.domain(site.domain) ? "The Arena still has the page as it was before your last changes." : "The Arena has a site at this domain that is not known to be this one."
     }
 
     // MARK: Buttons
@@ -34,8 +39,11 @@ final class SitesModel {
     /// For this tab. One the Arena does not have yet is uploaded first.
     func use(_ site: Library.Site, in tab: ArenaModel) {
         run { model in
+            // Only the Arena's own list tells for sure, and it is not known yet after a launch.
+            if model.onArena == nil { try await model.readNow() }
             if !model.isThere(site) { _ = try await model.uploadNow(site.id) }
             try await model.useNow(Library.Site.domain(site.domain), in: tab)
+            if case .site(let now) = model.desk?.library.library.item(site.id) { model.said = model.difference(now).map { "\($0) Upload Again replaces it." } }
         }
     }
     /// By domain or name, or none.
@@ -48,7 +56,7 @@ final class SitesModel {
 
     // MARK: The same for assistants
 
-    func readNow() async throws { onArena = try await onPage("", "Reading the Arena’s list") { try await $0.sites() } }
+    func readNow() async throws { onArena = try await onPage("", "Reading the Arena’s list") { try await $0.sites() }; forgetGone() }
 
     @discardableResult func uploadNow(_ id: String, replacing: Bool = false) async throws -> String {
         guard let desk, case .site(let site) = desk.library.library.item(id) else { throw EngineError(message: "This site is not in the library any more.") }
@@ -58,18 +66,30 @@ final class SitesModel {
         let mark = site.mark, domain = Library.Site.domain(site.domain), name = site.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let zip = try await desk.library.packed(site)
         doing = nil
-        onArena = try await onPage(id, "Opening the Arena’s window for sites") { [self] page in
-            try await page.upload(site: zip, domain: domain, name: name, replacing: replacing) { doing = (id, $0) }
-        }
-        desk.library.wasUploaded(id, mark)
+        do {
+            onArena = try await onPage(id, "Opening the Arena’s window for sites") { [self] page in
+                try await page.upload(site: zip, domain: domain, name: name, replacing: replacing) { doing = (id, $0) }
+            }
+        } catch { await lookAgain(); throw error }
+        desk.library.wasUploaded(id, mark, domain)
         said = "\(name) is on the Arena at \(domain)."
         return domain
     }
 
     func removeNow(_ domain: String) async throws {
-        onArena = try await onPage("", "Taking \(domain) off the Arena") { try await $0.remove(site: domain) }
+        do { onArena = try await onPage("", "Taking \(domain) off the Arena") { try await $0.remove(site: domain) } } catch { await lookAgain(); throw error }
         said = "\(domain) is off the Arena."
-        for site in desk?.library.library.sites ?? [] where Library.Site.domain(site.domain) == domain { desk?.library.wasUploaded(site.id, nil) }
+        forgetGone()
+    }
+
+    /// After something went wrong halfway, so that nothing here says a site is there that is gone.
+    private func lookAgain() async {
+        onArena = nil
+        try? await readNow()
+    }
+    private func forgetGone() {
+        guard let onArena else { return }
+        for site in desk?.library.library.sites ?? [] { if let there = site.uploadedDomain, !onArena.contains(where: { $0.domain == there }) { desk?.library.wasUploaded(site.id, nil, nil) } }
     }
 
     func useNow(_ name: String?, in tab: ArenaModel) async throws {

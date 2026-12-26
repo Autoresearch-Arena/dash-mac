@@ -9,7 +9,7 @@ extension AssistantTools {
         AssistantTool(name: "new_tab", title: "New tab", about: "Opens another tab at the open challenge, behind the one the user is in. Use one for each try.", inputs: [
             .init(name: "scenario", kind: .text, about: "Its code or name. Left out: the one of the tab in front."), .init(name: "model", kind: .text, about: "The model's exact name, from challenge."),
             .init(name: "name", kind: .text, about: "A short name for the try.")], changes: true),
-        AssistantTool(name: "copy_tab", title: "Copy tab", about: "Puts the same try in more tabs: scenario, model and the text of every box.", inputs: [
+        AssistantTool(name: "copy_tab", title: "Copy tab", about: "Puts the same try in more tabs: scenario, models, custom site and the text of every box.", inputs: [
             tab, .init(name: "copies", kind: .number, about: "How many. Left out: 1.")], changes: true),
         AssistantTool(name: "show_tab", title: "Show tab", about: "Brings a tab to the front for the user. The other tools work in any tab without this.", inputs: [
             .init(name: "tab", kind: .text, about: "Its number or name.", required: true)], changes: true),

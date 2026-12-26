@@ -16,6 +16,8 @@ extension LibraryStore {
     private static let mostUnpacked = 200_000_000
     /// Longer text files are kept beside the library, which is written again at every change.
     private static let longestText = 2_000_000
+    /// The same for all text files of a site together, apart from the page itself.
+    private static let mostText = 4_000_000
 
     // MARK: Bringing in
 
@@ -92,15 +94,20 @@ extension LibraryStore {
         if name == nil, !places.contains(where: { $0.path == [Library.Site.index] }), let first = places.first?.path.first, places.allSatisfy({ $0.path.count > 1 && $0.path[0] == first }) {
             places = places.map { (Array($0.path.dropFirst()), $0.file) }
         }
-        return try places.map { try file($0.file, at: ((name.map { [$0] } ?? []) + $0.path).joined(separator: "/")) }.sorted { ($0.path == Library.Site.index ? 0 : 1, $0.path) < ($1.path == Library.Site.index ? 0 : 1, $1.path) }
+        var text = 0
+        return try places.map { place in
+            let one = try file(place.file, at: ((name.map { [$0] } ?? []) + place.path).joined(separator: "/"), asText: text < Self.mostText || place.path == [Library.Site.index])
+            if one.text != nil { text += one.size }
+            return one
+        }.sorted { ($0.path == Library.Site.index ? 0 : 1, $0.path) < ($1.path == Library.Site.index ? 0 : 1, $1.path) }
     }
 
     /// One file: its text when it is text, or else a copy beside the library.
-    private func file(_ place: URL, at path: String) throws -> Library.Site.File {
+    private func file(_ place: URL, at path: String, asText: Bool = true) throws -> Library.Site.File {
         guard let path = Library.Site.path(path) else { throw EngineError(message: "\(place.lastPathComponent) has a name that a site cannot use.") }
         guard try place.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 <= Self.mostUnpacked else { throw EngineError(message: "\(place.lastPathComponent) is too large for a site.") }
         let data = try Data(contentsOf: place)
-        if data.count <= Self.longestText, !data.contains(0), let text = String(validating: data, as: UTF8.self) { return Library.Site.File(path: path, text: text) }
+        if asText, data.count <= Self.longestText, !data.contains(0), let text = String(validating: data, as: UTF8.self) { return Library.Site.File(path: path, text: text) }
         let mark = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(), kept = blobs.appending(path: mark)
         try FileManager.default.createDirectory(at: blobs, withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: kept.path) { try data.write(to: kept, options: .atomic) }
@@ -127,7 +134,7 @@ extension LibraryStore {
             guard let data = data(of: file) else { throw EngineError(message: "The file \(file.path) is gone from the library’s folder. Add it again.") }
             let place = folder.appending(path: path)
             try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: place)
+            try data.write(to: place, options: .withoutOverwriting)
         }
         guard try await Command.run(URL(filePath: "/usr/bin/ditto"), ["-c", "-k", "--norsrc", "--noextattr", "--noacl", folder.path, zip.path], seconds: 120).succeeded else { throw EngineError(message: "The site could not be zipped.") }
         let data = try Data(contentsOf: zip)

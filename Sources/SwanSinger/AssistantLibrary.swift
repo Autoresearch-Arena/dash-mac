@@ -11,7 +11,7 @@ extension AssistantDesk {
     func library(_ call: ToolCall, _ desk: Desk) async throws -> String? {
         switch call.tool {
         case "library": try await list(call, desk.library)
-        case "library_read": try await read(call, desk.library)
+        case "library_read": try await read(call, desk)
         case "library_save": try save(call, desk)
         case "library_delete": try delete(call, desk.library)
         default: nil
@@ -69,7 +69,8 @@ extension AssistantDesk {
         return ([item.title] + about + [tags]).filter { !$0.isEmpty }.joined(separator: " | ")
     }
 
-    private func read(_ call: ToolCall, _ library: LibraryModel) async throws -> String {
+    private func read(_ call: ToolCall, _ desk: Desk) async throws -> String {
+        let library = desk.library
         func block(_ name: String, _ text: String) -> String? { text.isEmpty ? nil : "\(name):\n\(Markup.fenced(text, as: "text"))" }
         let item = try item(call, library)
         let head = ["\(item.title) (\(item.id))", item.tags.isEmpty ? nil : "Tags: \(item.tags.joined(separator: ", "))"]
@@ -85,7 +86,7 @@ extension AssistantDesk {
                      block("Tools", one.tools), block("Called", one.called), block("Result", one.result), block("Notes", one.notes)]
         case .site(let one):
             parts = ["Domain: \(one.domain.isEmpty ? "none yet" : one.domain)"] + one.files.map { file in file.text.map { "File \(file.path)\n\(Markup.fenced($0, as: "text"))" } ?? "File \(file.path), not text, \(file.size) bytes" }
-            parts += [block("Notes", one.notes), Self.state(one)]
+            parts += [block("Notes", one.notes), Self.state(one, desk)]
         case .source(let one):
             parts = [one.link.isEmpty ? nil : "Link: \(one.link)", block("Notes", one.notes), try await file(of: one, from: max(0, call.number("offset") ?? 0), library)]
         }
@@ -93,9 +94,9 @@ extension AssistantDesk {
     }
 
     /// What is wrong with a site, in the words the screen has too.
-    private static func state(_ site: Library.Site) -> String {
+    private static func state(_ site: Library.Site, _ desk: Desk) -> String {
         let wrong = site.problems + site.warnings
-        return wrong.isEmpty ? "Ready to upload." : "To mend:\n\(wrong.map { "- \($0)" }.joined(separator: "\n"))"
+        return wrong.isEmpty ? there(site, desk) ?? "Ready to upload." : "To mend:\n\(wrong.map { "- \($0)" }.joined(separator: "\n"))"
     }
 
     /// One part of a source's text, last, with nothing after it.
@@ -192,7 +193,7 @@ extension AssistantDesk {
         }
         library.put(byAssistant: new)
         library.save()
-        let state = if case .site(let site) = new { "\n\n\(Self.state(site))" } else { "" }
+        let state = if case .site(let site) = new { "\n\n\(Self.state(site, desk))" } else { "" }
         return "\(old == nil ? "Added" : "Changed"): \(new.id) | \(Self.line(new))\(state)" + (library.fileProblem.map { "\n\n\($0)" } ?? "")
     }
 

@@ -32,6 +32,8 @@ extension Library {
         /// When it last went to the Arena, and the fingerprint of what went.
         public var uploaded: Date?
         public var uploadedMark: String?
+        /// The domain it went to. Nil in a library from before this was kept.
+        public var uploadedDomain: String?
         public init() {}
 
         public static let index = "index.html"
@@ -72,8 +74,6 @@ extension Library.Site {
         }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
-    /// Whether the Arena has an older one than this.
-    public var isChangedSinceUpload: Bool { uploadedMark.map { $0 != mark } ?? false }
 
     /// A domain as it was typed or pasted, without what a browser puts around it.
     public static func domain(_ typed: String) -> String {
@@ -100,10 +100,16 @@ extension Library.Site {
         var found: [String] = []
         let page = file(Self.index)?.text ?? "", name = Self.domain(domain)
         if file(Self.index) == nil { found.append("There is no index.html. The page the agent opens has to have that name.") }
-        else if SiteText.read(page).allSatisfy({ $0.words.isEmpty }) { found.append("index.html is still empty.") }
+        else if file(Self.index)?.text == nil { found.append("index.html is not saved as UTF-8 text, or is far too long.") }
+        // A page can be nothing but a picture or a script.
+        else if SiteText.read(page).isEmpty, SiteText.loads(page).isEmpty { found.append("index.html is still empty.") }
         if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { found.append("The site needs a name.") }
         if name.isEmpty { found.append("The site needs a domain, which is the address the agent finds it at.") }
         else if !Self.looksRight(name) { found.append("“\(name)” does not look like a domain. It should be like made-up-shop.com, without anything behind it.") }
+        // On most Macs these two are one file, so the second would be packed over the first.
+        for (_, same) in Dictionary(grouping: files.map(\.path), by: { $0.lowercased() }).sorted(by: { $0.key < $1.key }) where same.count > 1 {
+            found.append("\(same.formatted(.list(type: .and))) differ only in capitals. Rename one of them.")
+        }
         // A zip can be smaller than its files, so only one far over the limit is stopped here. The zip itself is measured later.
         if bytes > Self.mostBytes * 4 { found.append("The files are \(bytes.formatted(.byteCount(style: .file))) together. The zip may be 25 MB at most.") }
         return found
@@ -111,16 +117,24 @@ extension Library.Site {
 
     /// What will not work in the sandbox, though the Arena takes the site.
     public var warnings: [String] {
-        let known = Set(files.map(\.path))
+        let known = Set(files.map(\.path)), pages = files.map(\.path).filter { $0.lowercased().hasSuffix(".html") || $0.lowercased().hasSuffix(".htm") }
         return files.flatMap { file -> [String] in
             guard let text = file.text else { return [] }
-            let loads = SiteText.loads(text, isStyle: file.path.lowercased().hasSuffix(".css"), isScript: file.path.lowercased().hasSuffix(".js"))
+            let isScript = file.path.lowercased().hasSuffix(".js"), isPage = pages.contains(file.path)
+            guard isScript || isPage || file.path.lowercased().hasSuffix(".css") else { return [] }
+            let loads = SiteText.loads(text, isStyle: !isScript && !isPage, isScript: isScript)
+            // A page can say itself where its addresses begin. Then only other hosts are looked for.
+            let hasBase = isPage && SiteText.hasBase(text)
             var hosts: [String] = [], missing: [String] = []
             for address in loads {
                 if let host = Self.host(of: address) {
                     // Its own address is the site itself.
                     if host != Self.domain(domain), !hosts.contains(host) { hosts.append(host) }
-                } else if let path = Self.resolve(address, from: file.path), !known.contains(path), !missing.contains(path) { missing.append(path) }
+                } else if !hasBase, let path = Self.resolve(address, from: file.path), !known.contains(path), !missing.contains(path) {
+                    // What a script fetches is found from the page that runs it, what it imports from its own folder.
+                    if isScript, pages.contains(where: { Self.resolve(address, from: $0).map(known.contains) == true }) { continue }
+                    missing.append(path)
+                }
             }
             return (hosts.isEmpty ? [] : ["\(file.path) loads something from \(hosts.formatted(.list(type: .and))). That does not load in the sandbox; put the file in the site instead."])
                 + (missing.isEmpty ? [] : ["\(file.path) asks for \(missing.formatted(.list(type: .and))), which \(missing.count == 1 ? "is" : "are") not in the site."])

@@ -2,7 +2,8 @@
 // Date: 26-December-2026
 // PURPOSE: Draws a site from the Library the way the sandbox will: with its own files and nothing from anywhere else. The files
 //          are handed over by the app under an address of its own; every other address is refused, by the browser's own block
-//          list and once more when the page wants to go somewhere.
+//          list and once more when the page wants to go somewhere. Scripts run only when asked for, as one could reach out in ways
+//          that list does not know.
 // SRP/DRY check: Pass - looks only. The Arena's page is ArenaPage; what is wrong with a site is SwanCore's Site.
 import SwanCore
 import SwiftUI
@@ -13,6 +14,7 @@ struct SitePreview: NSViewRepresentable {
     let site: Library.Site
     /// The file to show, which has to be a page.
     let path: String
+    let runsScripts: Bool
     let data: (Library.Site.File) -> Data?
 
     static let scheme = "swan-site"
@@ -41,19 +43,20 @@ struct SitePreview: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: WKWebView, context: Context) { context.coordinator.show(site, path, data) }
+    func updateNSView(_ view: WKWebView, context: Context) { context.coordinator.show(site, path, runsScripts, data) }
 
     @MainActor final class Coordinator: NSObject, WKURLSchemeHandler, WKNavigationDelegate {
         weak var view: WKWebView?
         var isReady = false
         private var site: Library.Site?, path = "", shown = ""
+        private var runsScripts = false
         private var data: (Library.Site.File) -> Data? = { _ in nil }
         private var later: Task<Void, Never>?
 
-        func show(_ site: Library.Site, _ path: String, _ data: @escaping (Library.Site.File) -> Data?) {
-            let mark = path + site.mark, isFirst = shown.isEmpty
+        func show(_ site: Library.Site, _ path: String, _ runsScripts: Bool, _ data: @escaping (Library.Site.File) -> Data?) {
+            let mark = "\(runsScripts) \(path) \(site.mark)", isFirst = shown.isEmpty
             guard mark != shown else { return }
-            (self.site, self.path, self.data, shown) = (site, path, data, mark)
+            (self.site, self.path, self.runsScripts, self.data, shown) = (site, path, runsScripts, data, mark)
             later?.cancel()
             // Not at every key you press.
             later = Task {
@@ -84,8 +87,9 @@ struct SitePreview: NSViewRepresentable {
         }
         func webView(_ view: WKWebView, stop task: any WKURLSchemeTask) {}   // it was answered at once
 
-        func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-            ["about", "data", "blob", SitePreview.scheme].contains(action.request.url?.scheme ?? "") ? .allow : .cancel
+        func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+            preferences.allowsContentJavaScript = runsScripts
+            return (["about", "data", "blob", SitePreview.scheme].contains(action.request.url?.scheme ?? "") ? .allow : .cancel, preferences)
         }
     }
 }

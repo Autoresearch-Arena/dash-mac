@@ -47,12 +47,14 @@ extension ArenaPage {
     /// Uploads a zip as a site and waits until the page says that it is ready. Gives all sites there are then. `replacing` takes
     /// the one at the same domain away first. `told` hears what is happening.
     public func upload(site zip: Data, domain: String, name: String, replacing: Bool = false, told: (String) -> Void = { _ in }) async throws -> [ArenaSite] {
+        var isOldGone = false
         do {
             var there = try await openWindow()
             if there.contains(where: { $0.domain == domain }) {
                 guard replacing else { throw EngineError(message: "The Arena has a site at \(domain) already. Use another domain, or upload it again in place of that one.") }
                 told("Taking the old one off the Arena")
                 there = try await remove(domain)
+                isOldGone = true
             }
             guard there.count < ArenaSite.most else { throw EngineError(message: "The Arena holds \(ArenaSite.most) sites, and all places are taken. Remove one first.") }
             told("Uploading")
@@ -66,7 +68,10 @@ extension ArenaPage {
             let now: Window = try await ask("siteWindow", [500])
             await closeSites()
             return now.open ? now.sites : try await sites()
-        } catch { await closeSites(); throw error }
+        } catch {
+            await closeSites()
+            throw isOldGone ? EngineError(message: "\(error.localizedDescription) The old one was already taken off the Arena.") : error
+        }
     }
 
     /// Removes the site at this domain. Whoever calls this has asked the owner.

@@ -17,6 +17,7 @@ struct SiteEditor: View {
     @Environment(Desk.self) private var desk
     @State private var path = Library.Site.index
     @AppStorage("siteSide") private var side = Side.looks
+    @State private var runsScripts = false
     @State private var words = ""
     @State private var problems: [String] = []
     @State private var warnings: [String] = []
@@ -49,7 +50,7 @@ struct SiteEditor: View {
                 ShortField(name: "Name") { TextField("What the Arena’s list calls it", text: bind(\.title)) }
                 ShortField(name: "Domain") {
                     TextField("Such as made-up-shop.com. Nobody may own it", text: bind(\.domain)).onSubmit { change { $0.domain = Library.Site.domain($0.domain) } }
-                    Text(state).foregroundStyle(site.isChangedSinceUpload && sites.isThere(site) ? Palette.pending : Palette.quiet).lineLimit(1).fixedSize()
+                    Text(state).help(sites.difference(site) ?? "").foregroundStyle(sites.difference(site) != nil ? Palette.pending : Palette.quiet).lineLimit(1).fixedSize()
                 }
                 ShortField(name: "Tags") { TagField(tags: bind(\.tags)) }
             }
@@ -74,7 +75,7 @@ struct SiteEditor: View {
                     .controlSize(.small).padding(.horizontal, 8).frame(height: 30)
                     Palette.line.frame(height: 1)
                     if let file, file.text != nil {
-                        ExactTextView(text: Binding { now.file(file.path)?.text ?? "" } set: { new in change { $0.put(.init(path: file.path, text: new)) } }, onFiles: model.add)
+                        ExactTextView(text: Binding { now.file(file.path)?.text ?? "" } set: { new in change { $0.put(.init(path: file.path, text: new)) } }, onFiles: { model.addFiles($0, to: site.id) })
                             .id(file.path)   // Undo in one file must not bring its text into another
                     } else if let file {
                         EmptyPane(emoji: Emoji.attached, title: file.path, text: "This file is not text, so there is nothing to edit here.")
@@ -83,11 +84,14 @@ struct SiteEditor: View {
                 .frame(minWidth: 180, maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(nsColor: .textBackgroundColor))
                 VStack(spacing: 0) {
-                    Picker("Show", selection: $side) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                        .pickerStyle(.segmented).labelsHidden().controlSize(.small).padding(.horizontal, 8).frame(height: 30)
+                    HStack(spacing: 8) {
+                        Picker("Show", selection: $side) { ForEach(Side.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+                        if side == .looks { Toggle("Scripts", isOn: $runsScripts).fixedSize().help("Runs the page's scripts here. Leave it off for a page you did not write.") }
+                    }
+                    .controlSize(.small).padding(.horizontal, 8).frame(height: 30)
                     Palette.line.frame(height: 1)
                     switch side {
-                    case .looks: SitePreview(site: site, path: isPage ? path : Library.Site.index, data: model.data)
+                    case .looks: SitePreview(site: site, path: isPage ? path : Library.Site.index, runsScripts: runsScripts, data: model.data)
                     case .reads: ExactTextView(text: .constant(words), editable: false, font: .systemFont(ofSize: 13))
                     }
                 }
@@ -112,6 +116,12 @@ struct SiteEditor: View {
             let found = await Task.detached { (SiteText.plain(site.file(path)?.text ?? ""), site.problems, site.warnings) }.value
             if !Task.isCancelled { (words, problems, warnings) = found }
         }
+        // Here, not in the list, whatever is dropped goes in this site, another page included.
+        .dropDestination(for: URL.self) { places, _ in
+            let files = places.filter(\.isFileURL)
+            if !files.isEmpty { model.addFiles(files, to: site.id) }
+            return !files.isEmpty
+        }
         .onChange(of: site.files.map(\.path)) { if site.file(path) == nil { path = Library.Site.index } }
         .fileImporter(isPresented: $isAdding, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { if case .success(let files) = $0 { model.addFiles(files, to: site.id) } }
         .alert(naming == .new ? "New Text File" : "Name of This File", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) { naming in
@@ -129,8 +139,9 @@ struct SiteEditor: View {
 
     private var state: String {
         guard desk.sites.isThere(site) else { return "Not on the Arena" }
-        guard let date = site.uploaded else { return "On the Arena" }
-        return site.isChangedSinceUpload ? "Changed since it was uploaded" : "On the Arena since \(date.formatted(date: .abbreviated, time: .shortened))"
+        guard let date = site.uploaded else { return "Another site has this domain" }
+        if let difference = desk.sites.difference(site) { return site.uploadedDomain == Library.Site.domain(site.domain) ? "Changed since it was uploaded" : difference }
+        return "On the Arena since \(date.formatted(date: .abbreviated, time: .shortened))"
     }
 
     // MARK: Changing
@@ -157,7 +168,7 @@ struct SiteEditor: View {
     }
 
     private func name(_ naming: Naming) {
-        guard let new = Library.Site.path(typed), now.file(new) == nil else {
+        guard let new = Library.Site.path(typed), !now.files.contains(where: { $0.path.lowercased() == new.lowercased() && !(naming == .change && $0.path == path) }) else {
             desk.sites.problem = "“\(typed)” cannot be the name of a file here, or there is one by that name already."
             return
         }
@@ -250,7 +261,7 @@ struct SiteBar: View {
                     Button("No Site") { sites.use(String?.none, in: model) }.disabled(site.isEmpty)
                     Divider()
                     ForEach(own) { one in
-                        Button("\(Library.Item.site(one).title)  \(sites.isThere(one) ? one.domain : "uploads it first")") { sites.use(one, in: model) }
+                        Button("\(Library.Item.site(one).title)  \(!sites.isThere(one) ? "uploads it first" : sites.difference(one) == nil ? one.domain : "\(one.domain), not the newest")") { sites.use(one, in: model) }
                     }
                     ForEach(others) { one in Button([one.name, one.domain].filter { !$0.isEmpty }.joined(separator: "  ")) { sites.use(one.id, in: model) } }
                     Divider()

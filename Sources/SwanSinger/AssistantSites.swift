@@ -19,6 +19,8 @@ extension AssistantDesk {
         case "upload_site":
             let site = try own(call.text("id"), desk)
             if let problem = site.problems.first { throw EngineError(message: "Nothing was uploaded. \(problem)") }
+            if desk.sites.onArena == nil { try await desk.sites.readNow() }
+            if desk.sites.isThere(site) { throw EngineError(message: "Nothing was uploaded. \(Self.there(site, desk) ?? "")") }
             let domain = try await desk.sites.uploadNow(site.id)
             let warnings = site.warnings.isEmpty ? "" : "\n\nWorth a look:\n\(site.warnings.map { "- \($0)" }.joined(separator: "\n"))"
             return "\(site.title) is on the Arena at \(domain). use_site chooses it for a tab.\(warnings)"
@@ -28,9 +30,16 @@ extension AssistantDesk {
             if name.lowercased() == "none" { try await desk.sites.useNow(nil, in: arena) } else {
                 try await desk.sites.useNow((try? own(name, desk)).map { Library.Site.domain($0.domain) } ?? name, in: arena)
             }
-            return "Tab \(number(of: arena, desk)) has \(arena.site.map { $0.isEmpty ? "no site" : "the site \($0)" } ?? "no form that shows a site")."
+            let old = (try? own(name, desk)).flatMap(desk.sites.difference).map { " \($0) Only the user can replace it, with Upload Again in the Library." } ?? ""
+            return "Tab \(number(of: arena, desk)) has \(arena.site.map { $0.isEmpty ? "no site" : "the site \($0)" } ?? "no form that shows a site").\(old)"
         default: return nil
         }
+    }
+
+    /// What an assistant has to know about a site that is on the Arena already. Nil when it is not.
+    static func there(_ site: Library.Site, _ desk: Desk) -> String? {
+        guard desk.sites.isThere(site) else { return nil }
+        return desk.sites.difference(site).map { "\($0) Only the user can replace it, with Upload Again in the Library." } ?? "It is on the Arena as it is here; use_site chooses it."
     }
 
     /// One from the library, by id, domain or name.
@@ -44,7 +53,7 @@ extension AssistantDesk {
 
     private func list(_ desk: Desk) -> String {
         let own = desk.library.library.sites.map { site in
-            let state = !desk.sites.isThere(site) ? "not on the Arena" : site.isChangedSinceUpload ? "on the Arena, changed since" : "on the Arena"
+            let state = !desk.sites.isThere(site) ? "not on the Arena" : desk.sites.difference(site) ?? "on the Arena"
             return "- \(site.id) | \(Library.Item.site(site).title) | \(site.domain.isEmpty ? "no domain" : site.domain) | \(state)"
         }
         let all = desk.sites.onArena?.map { "- \($0.name) | \($0.domain)\($0.state.isEmpty ? "" : " | \($0.state)")" }

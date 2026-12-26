@@ -17,11 +17,11 @@ public enum SiteText {
     }
 
     private enum Piece {
-        case text(Substring), comment(Substring)
+        case text(String), comment(String)
         case open(name: String, attributes: [(name: String, value: String)], isClosed: Bool)
         case close(name: String)
         /// The inside of a script or a style, which is not HTML.
-        case raw(name: String, Substring)
+        case raw(name: String, String)
     }
 
     /// Every part with words in it, in the order of the source.
@@ -41,7 +41,7 @@ public enum SiteText {
         }
         for piece in pieces(html) {
             switch piece {
-            case .text(let text): line += entities(String(text))
+            case .text(let text): line += entities(text)
             case .comment(let text): endLine(); add(text, "comment", hidden: true)
             case .raw(let name, let text): endLine(); add(text, name, hidden: true)
             case .open(let name, let attributes, let isClosed):
@@ -82,8 +82,8 @@ public enum SiteText {
         if isScript { return scripts(text) }
         return pieces(text).flatMap { piece -> [String] in
             switch piece {
-            case .raw("style", let inside): return styles(String(inside))
-            case .raw("script", let inside): return scripts(String(inside))
+            case .raw("style", let inside): return styles(inside)
+            case .raw("script", let inside): return scripts(inside)
             case .open(let name, let attributes, _):
                 func value(_ key: String) -> [String] { attributes.first { $0.name == key }.map { [$0.value.trimmingCharacters(in: .whitespacesAndNewlines)] } ?? [] }
                 var found = styles(value("style").joined())
@@ -97,16 +97,21 @@ public enum SiteText {
                 default: break
                 }
                 // "small.png 1x, large.png 2x"
-                found += value("srcset").flatMap { $0.split(separator: ",").compactMap { $0.split(whereSeparator: \.isWhitespace).first.map(String.init) } }
+                // An address may hold a comma itself, so it goes up to the space behind it.
+                found += value("srcset").flatMap { $0.matches(of: /([^\s,]\S*)(?:\s+[^,]*)?(?:,|$)/).map { String($0.1).trimmingCharacters(in: [","]) } }
                 return found.filter { !$0.isEmpty }
             default: return []
             }
         }
     }
 
+    static func hasBase(_ html: String) -> Bool {
+        pieces(html).contains { if case .open("base", let attributes, _) = $0 { attributes.contains { $0.name == "href" } } else { false } }
+    }
+
     private static func styles(_ text: String) -> [String] {
         let bare = text.replacing(/\/\*[\s\S]*?\*\//, with: "")
-        return bare.matches(of: /url\(\s*["']?([^"')]+)["']?\s*\)/).map { String($0.1).trimmingCharacters(in: .whitespaces) }
+        return bare.matches(of: /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]+))\s*\)/).map { String($0.1 ?? $0.2 ?? $0.3 ?? "") }
             + bare.matches(of: /@import\s+["']([^"']+)["']/).map { String($0.1) }
     }
 
@@ -137,59 +142,85 @@ public enum SiteText {
         }
     }
 
+    /// Works on the bytes. Every sign that has a meaning in HTML is a single one, and a joiner or an accent right behind a ">"
+    /// would make one letter of the two for Swift, so the ">" would not be found and the hidden sign would go unseen.
     private static func pieces(_ html: String) -> [Piece] {
-        var found: [Piece] = [], rest = html[...]
-        func isLetter(_ one: Character?) -> Bool { one.map { $0.isASCII && $0.isLetter } ?? false }
-        while !rest.isEmpty {
-            guard let start = rest.firstIndex(of: "<") else { found.append(.text(rest)); break }
-            if start > rest.startIndex { found.append(.text(rest[..<start])) }
-            rest = rest[start...]
-            if rest.hasPrefix("<!--") {
-                let inside = rest.dropFirst(4)
-                // One that never ends takes in the rest of the page, as in a browser.
-                let end = inside.range(of: "-->")
-                found.append(.comment(inside[..<(end?.lowerBound ?? inside.endIndex)]))
-                rest = inside[(end?.upperBound ?? inside.endIndex)...]
+        let all = Array(html.utf8)
+        var found: [Piece] = [], at = 0
+        func text(_ from: Int, _ to: Int) -> String { String(decoding: all[from..<max(from, to)], as: UTF8.self) }
+        func isLetter(_ at: Int) -> Bool { at < all.count && (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(all[at] | 0x20) }
+        func isSpace(_ at: Int) -> Bool { [0x20, 0x09, 0x0A, 0x0C, 0x0D].contains(all[at]) }
+        func isAt(_ at: Int, _ signs: String) -> Bool { at < all.count && signs.utf8.contains(all[at]) }
+        /// Where these signs begin, whatever their capitals. The end when they never come.
+        func find(_ signs: String, from: Int) -> Int {
+            let wanted = Array(signs.utf8)
+            var at = from
+            while at + wanted.count <= all.count {
+                if wanted.indices.allSatisfy({ all[at + $0] == wanted[$0] || isLetter(at + $0) && all[at + $0] | 0x20 == wanted[$0] }) { return at }
+                at += 1
+            }
+            return all.count
+        }
+        while at < all.count {
+            guard all[at] == UInt8(ascii: "<") else {
+                let end = all[at...].firstIndex(of: UInt8(ascii: "<")) ?? all.count
+                found.append(.text(text(at, end)))
+                at = end
                 continue
             }
-            let isEnd = rest.hasPrefix("</"), after = rest.dropFirst(isEnd ? 2 : 1)
-            guard isLetter(after.first) else {
-                if after.first == "!" || after.first == "?" { rest = after[(after.firstIndex(of: ">").map(after.index(after:)) ?? after.endIndex)...] } else {
-                    found.append(.text(rest.prefix(1)))   // a "<" that begins nothing is just that
-                    rest = rest.dropFirst()
+            if find("<!--", from: at) == at {
+                // One that never ends takes in the rest of the page, as in a browser.
+                let end = find("-->", from: at + 4)
+                found.append(.comment(text(at + 4, end)))
+                at = min(end + 3, all.count)
+                continue
+            }
+            let isEnd = isAt(at + 1, "/"), start = at + (isEnd ? 2 : 1)
+            guard isLetter(start) else {
+                if isAt(start, "!?") { at = min(find(">", from: start) + 1, all.count) } else {
+                    found.append(.text("<"))   // one that begins nothing is just that
+                    at += 1
                 }
                 continue
             }
-            let name = String(after.prefix { !$0.isWhitespace && $0 != ">" && $0 != "/" }).lowercased()
-            var (attributes, inside, isClosed): ([(name: String, value: String)], Substring, Bool) = ([], after.dropFirst(name.count), false)
-            while true {
-                inside = inside.drop { $0.isWhitespace }
-                guard let first = inside.first else { break }
-                if first == ">" { inside = inside.dropFirst(); break }
-                if first == "/" { isClosed = inside.dropFirst().first == ">"; inside = inside.dropFirst(); continue }
-                let key = inside.prefix { !$0.isWhitespace && $0 != "=" && $0 != ">" && $0 != "/" }
-                guard !key.isEmpty else { inside = inside.dropFirst(); continue }
-                inside = inside.dropFirst(key.count).drop { $0.isWhitespace }
-                var value: Substring = ""
-                if inside.first == "=" {
-                    inside = inside.dropFirst().drop { $0.isWhitespace }
-                    if let quote = inside.first, quote == "\"" || quote == "'" {
-                        value = inside.dropFirst().prefix { $0 != quote }
-                        inside = inside.dropFirst(value.count + 2)
+            var inside = start
+            while inside < all.count, !isSpace(inside), !isAt(inside, ">/") { inside += 1 }
+            let name = text(start, inside).lowercased()
+            var attributes: [(name: String, value: String)] = [], isClosed = false
+            while inside < all.count {
+                if isSpace(inside) { inside += 1; continue }
+                if isAt(inside, ">") { inside += 1; break }
+                if isAt(inside, "/") { isClosed = isAt(inside + 1, ">"); inside += 1; continue }
+                let key = inside
+                inside += 1   // also a "=" that comes first, which is then part of the name
+                while inside < all.count, !isSpace(inside), !isAt(inside, "=>/") { inside += 1 }
+                let named = text(key, inside).lowercased()
+                while inside < all.count, isSpace(inside) { inside += 1 }
+                var value = ""
+                if isAt(inside, "=") {
+                    inside += 1
+                    while inside < all.count, isSpace(inside) { inside += 1 }
+                    if isAt(inside, "\"'") {
+                        let quote = all[inside], from = inside + 1
+                        inside = from
+                        while inside < all.count, all[inside] != quote { inside += 1 }
+                        value = text(from, inside)
+                        inside = min(inside + 1, all.count)
                     } else {
-                        value = inside.prefix { !$0.isWhitespace && $0 != ">" }
-                        inside = inside.dropFirst(value.count)
+                        let from = inside
+                        while inside < all.count, !isSpace(inside), !isAt(inside, ">") { inside += 1 }
+                        value = text(from, inside)
                     }
                 }
-                attributes.append((key.lowercased(), entities(String(value))))
+                attributes.append((named, entities(value)))
             }
-            rest = inside
+            at = inside
             if isEnd { found.append(.close(name: name)); continue }
             found.append(.open(name: name, attributes: attributes, isClosed: isClosed))
             if ["script", "style", "textarea"].contains(name) {
-                let end = rest.range(of: "</\(name)", options: .caseInsensitive), body = rest[..<(end?.lowerBound ?? rest.endIndex)]
-                found.append(name == "textarea" ? .text(body) : .raw(name: name, body))
-                rest = rest[(end?.lowerBound ?? rest.endIndex)...]
+                let end = find("</" + name, from: at)
+                found.append(name == "textarea" ? .text(text(at, end)) : .raw(name: name, text(at, end)))
+                at = end
             }
         }
         return found
@@ -202,7 +233,7 @@ public enum SiteText {
     /// Codes such as &amp; and &#8217; as the signs they stand for. One that is not known stays as it is written.
     private static func entities(_ text: String) -> String {
         guard text.contains("&") else { return text }
-        return text.replacing(/&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/) { match in
+        return text.replacing(/&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/.matchingSemantics(.unicodeScalar)) { match in
             if let name = match.3 { return named[String(name)] ?? String(match.0) }
             let number = match.1.flatMap { UInt32($0) } ?? match.2.flatMap { UInt32($0, radix: 16) }
             return number.flatMap(Unicode.Scalar.init).map { String(Character($0)) } ?? String(match.0)
