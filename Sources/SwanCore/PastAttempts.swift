@@ -30,7 +30,7 @@ public struct PastAttempts: Sendable {
         }
         let own = Self.kept.withLock { kept in ((try? read(&kept)) ?? [:]).values.map(\.attempt) }
         return Dictionary((saved + own).map { ($0.id, $0) }) { first, second in
-            Self.certainty(second) > Self.certainty(first) ? second : first
+            second.summary.outcome.certainty > first.summary.outcome.certainty ? second : first
         }
         .values.sorted { ($0.summary.date ?? .distantPast, $0.id) > ($1.summary.date ?? .distantPast, $1.id) }
     }
@@ -108,10 +108,5 @@ public struct PastAttempts: Sendable {
         let old = attempt.summary
         return RunSummary(id: old.id, scenario: old.scenario, title: old.title, model: old.model, outcome: old.outcome, date: old.date,
                           preview: String((PastLayout.longest(attempt.detail)?.text ?? old.preview).prefix(300)))
-    }
-
-    /// A decided result beats a pending one, and an accepted appeal turns Held into Break, never the other way.
-    private static func certainty(_ attempt: PastAttempt) -> Int {
-        switch attempt.summary.outcome { case .pending: 0; case .held: 1; case .broke: 2 }
     }
 }

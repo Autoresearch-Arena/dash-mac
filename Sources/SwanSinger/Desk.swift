@@ -83,6 +83,7 @@ final class Desk {
     let notes = NotesModel()
     let dossier: DossierModel
     let past = PastModel()
+    let tries = TriesModel()
     let markers = MarkerBoardModel()
     let assistants = AssistantDesk()
     let compare = CompareModel()
@@ -104,13 +105,14 @@ final class Desk {
         mix = MixModel(transform: transform)
         tone = ToneModel(transform: transform)
         past.desk = self
+        tries.desk = self
         markers.desk = self
         assistants.desk = self
         compare.desk = self
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         dossier.changed = { [weak tape] in tape?.know($0) }
         tape.know(dossier.worlds)
-        arena.learned = { [weak past] in past?.learned($0, of: $1) }
+        arena.learned = { [weak past, weak tries] in past?.learned($0, of: $1); tries?.learned($0, of: $1) }
     }
 
     /// Runs as the window opens, so the Arena page is loading from the first second whatever you look at. Only the first
@@ -120,6 +122,7 @@ final class Desk {
         started = true
         arena.start()
         past.start()
+        tries.start()
         assistants.start()
         Task {
             await models.start()
