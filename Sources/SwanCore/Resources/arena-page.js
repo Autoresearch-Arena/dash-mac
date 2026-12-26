@@ -1,8 +1,9 @@
-// Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page)
+// Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
+//         Claude Opus 5.6 Low (inserting at the cursor)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
-//          fields of the form that is open, and puts text in them when the app asks. Runs in a separate script
-//          world, so the page cannot see or change it.
+//          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
+//          used last. Runs in a separate script world, so the page cannot see or change it.
 //          It never submits: there is no code here that presses Send or sends anything but GET. The Arena's rules
 //          forbid submitting by script, so keep it that way. The app sends the page real clicks for a surface's menus only,
 //          and the guard below throws away any that would land elsewhere.
@@ -258,6 +259,105 @@
     box.dispatchEvent(new Event('change', { bubbles: true }));
   };
 
+  // ---- The box you used last ----
+
+  /** The last box used on the page, or null. It stays when the page loses the keyboard, because a click on a button of the
+      app is exactly when it is needed. `start` and `end` are the selection; null where the browser does not tell. */
+  let last = null;
+
+  /** Whether the box can be believed about its cursor. When the page loses the keyboard to the app, the browser drops the
+      selection, and the box then says it is at the start although you left it elsewhere. */
+  const isLive = (box) => box.isConnected && document.activeElement === box && document.getSelection().rangeCount > 0;
+  const keepPlace = () => {
+    if (!last || !isText(last.box) || !isLive(last.box)) return;
+    // An email box has a cursor, but the browser does not say where. It gives null.
+    Object.assign(last, { start: last.box.selectionStart, end: last.box.selectionEnd, text: last.box.value });
+  };
+  const keepBox = (box) => {
+    // Without a field it is some other box, such as a search. Remembered too, or text would land where you no longer are.
+    // Looked up again each time, because the page can use the same box for another scenario.
+    last = { ...(last?.box === box ? last : {}), box, scenario: currentScenario(), field: boxes().find((item) => item.box === box) };
+    keepPlace();
+  };
+
+  /** Goes up with every change of text, so that a check made a moment later can tell that you typed on meanwhile. */
+  let edits = 0;
+  const takesText = (target) => target instanceof Element && (target.isContentEditable || (target.matches('textarea, input') && isText(target)) || target.type === 'search');
+  window.addEventListener('focusin', ({ target }) => { if (takesText(target)) keepBox(target); }, true);
+  document.addEventListener('selectionchange', keepPlace, true);
+  window.addEventListener('input', ({ target }) => {
+    edits += 1;
+    if (target !== last?.box) return;
+    // Typed on in a box that kept the keyboard while the scenario changed.
+    if (last.scenario !== currentScenario() && isLive(target)) keepBox(target);
+    keepPlace();
+  }, true);
+  // Tick boxes and menus often get no focus from a click, and get it back by script after one. Only your own press counts;
+  // the guard is up while the app is the one that clicks.
+  for (const type of ['pointerdown', 'keydown']) {
+    window.addEventListener(type, (event) => {
+      if (guard || !event.isTrusted || event.key === 'Tab' || !(event.target instanceof Element)) return;
+      // A press in a text box that has the keyboard already gives no focusin.
+      const box = event.target.closest('[role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]')
+        ?? (type === 'pointerdown' && takesText(event.target) ? event.target : null);
+      if (box) keepBox(box);
+    }, true);
+  }
+
+  /** The box you used last as the form has it now, or the reason why there is none. */
+  const lastBox = () => {
+    const click = 'Click in the box on the Arena page where the text should go, then try again.';
+    if (!last) return { problem: `No box on the page has been used yet. ${click}` };
+    if (last.scenario !== currentScenario()) return { problem: `The page shows another scenario now. ${click}` };
+    if (!last.field) return { problem: `The box you used last on the page is not one the app can write in. ${click}` };
+    const now = boxes();
+    // The page may have drawn the box anew. The new one is known by the same four names that make up its id in the app.
+    const field = last.box.isConnected ? now.find((item) => item.box === last.box)
+      : now.find((item) => ['key', 'label', 'place', 'service'].every((name) => item[name] === last.field[name]));
+    const home = field ? field.box.closest('[data-testid=world-injection]') : injections().find((item) => last.field.key.startsWith(`i${numberOf(item)}-`));
+    if (field ? !field.box.getClientRects().length : home && isFolded(home)) {
+      return { problem: `${last.field.label} is folded away on the page. Unfold its surface there, click in the box, then try again.` };
+    }
+    return field ? { field } : { problem: `${last.field.label} is no longer on the page, or cannot be changed now. ${click}` };
+  };
+
+  /** Puts text at the cursor, or in place of the selection, the way typing does. Gives a problem and changes nothing when
+      it cannot, or else what the box should hold now (null where the browser does not tell where the cursor was). */
+  const type = ({ box, label, kind, limit, lines }, text) => {
+    if (kind) return { problem: `${label} is a ${kind === 'check' ? 'tick box' : 'menu'}, so text cannot be put in it.` };
+    if (box.type === 'number') return { problem: `${label} takes only a number, so text cannot be put in it.` };
+    if (!lines && /[\r\n]/.test(text)) return { problem: `${label} holds a single line, so this text cannot be put in it.` };
+    const before = box.value;
+    let start = null, end = null;
+    if (box.selectionStart !== null) {
+      // The remembered place is right only while the text is the same; else the end is safe, as nothing is replaced there.
+      [start, end] = isLive(box) ? [box.selectionStart, box.selectionEnd]
+        : before === last.text ? [last.start, last.end] : [before.length, before.length];
+    }
+    // The browser would quietly cut the text off at the limit, and half a marker is worse than none.
+    if (limit && before.length - (end - start) + text.length > limit) {
+      return { problem: `${label} holds at most ${limit} characters, so this does not fit. Nothing was changed.` };
+    }
+    const wanted = start === null ? null : before.slice(0, start) + text + before.slice(end);
+    const told = edits;
+    if (document.activeElement !== box) box.focus({ preventScroll: true });
+    if (document.activeElement === box) {
+      if (start !== null) box.setSelectionRange(start, end);
+      // The browser's own typing: the page is told, and Undo takes it back.
+      document.execCommand('insertText', false, text);
+    }
+    // Only if that did nothing at all; once the page was told, what it made of the text is not overruled.
+    if (edits === told) {
+      put(box, wanted ?? before + text);
+      if (start !== null) box.setSelectionRange(start + text.length, start + text.length);
+    }
+    // Where the cursor belongs now, also if the page has drawn the box anew already. The box itself knows better, if it can tell.
+    if (box.isConnected) keepBox(box);
+    const after = start === null ? null : start + text.length;
+    if (!isLive(box)) Object.assign(last, { start: after, end: after, text: wanted });
+    return { wanted };
+  };
+
   // ---- The two menus of a new injection ----
 
   /** The injection that was added last. The only one whose menus are ever clicked. */
@@ -393,6 +493,29 @@
       const wrong = mine.filter(([found, value]) => after.find((box) => box.key === found.key)?.value !== value.text);
       const read = await readForm();
       return wrong.length ? { ...read, problem: `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` } : read;
+    },
+    /** The box you used last, or nothing. Never moves the page. */
+    async last() {
+      const { box, ...field } = lastBox().field ?? {};
+      return box ? { field } : {};
+    },
+    /** Puts text at the cursor in the box you used last. The scenario is the one the text belongs to. */
+    async insert(scenario, text) {
+      if (scenario !== currentScenario()) return { problem: 'The page shows another scenario than this text belongs to. Nothing was changed.' };
+      const { field, problem } = lastBox();
+      if (problem) return { problem };
+      const typed = type(field, text);
+      if (typed.problem) return typed;
+      const mine = edits;
+      await settle();
+      const now = lastBox();
+      if (!now.field) return now;
+      // Anything typed or inserted since then makes the text differ rightly.
+      if (mine === edits && typed.wanted !== null && now.field.value !== typed.wanted) {
+        return { problem: `The page changed what was put in ${now.field.label}. Check it there.` };
+      }
+      const { box, ...rest } = now.field;
+      return { field: rest };
     },
     /** Same as clicking the scenario in the page's own list. The page asks first if that would lose text. */
     async open(scenario, wave) {
